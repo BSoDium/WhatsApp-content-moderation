@@ -8,7 +8,7 @@ import { logMessage, getAuditLog, getLastActionAt, setLoggedAction } from '../st
 import { getMonitored } from '../store/monitored-contacts.ts';
 import { getRawSetting, getNumberSetting, getBoolSetting } from '../store/settings.ts';
 import { toConversationHistory } from './history.ts';
-import { maybeBlockContact, blockOutlook } from './escalation.ts';
+import { maybeBlockContact, blockOutlook, refreshStaleBlock } from './escalation.ts';
 import type { WAMessageKey } from '@whiskeysockets/baileys';
 import type { Classification, IncomingMessage } from '../types.ts';
 
@@ -21,6 +21,7 @@ interface BurstActions {
   deleteForMe: (contactId: string, key: WAMessageKey, timestamp: number) => Promise<unknown>;
   sendWarning: (contactId: string, text: string) => Promise<unknown>;
   block: (contactId: string) => Promise<unknown>;
+  syncBlock?: (contactId: string) => Promise<void>;
   classify?: typeof classifyMessage;
   generateWarning?: typeof generateWarningMessage;
   // Re-checked before acting on every message, not just once when the
@@ -35,6 +36,7 @@ const logger = createLogger('pipeline');
 
 const WARNING_SENT_ACTION = 'warning_sent';
 const LANGUAGE_SAMPLE_MESSAGES = 3;
+const LANGUAGE_FALLBACK_MESSAGES = 5;
 const MAX_DETAIL_ERROR_LENGTH = 120;
 
 interface Incident {
@@ -136,7 +138,7 @@ export function pendingBursts(): Promise<unknown>[] {
 
 async function runBurst(
   { contactId, messages }: Burst,
-  { deleteForMe, sendWarning, block, classify = classifyMessage, generateWarning = generateWarningMessage, isPaused = () => false }: BurstActions,
+  { deleteForMe, sendWarning, block, syncBlock, classify = classifyMessage, generateWarning = generateWarningMessage, isPaused = () => false }: BurstActions,
 ): Promise<{ strikeCount: number }> {
   const history = loadHistory(contactId, Math.min(...messages.map((m) => m.timestamp)));
   let strikeCount = getStrikeCount(contactId);
@@ -206,7 +208,8 @@ async function runBurst(
   }
 
   if (incident) {
-    const warning = await warnAboutIncident(contactId, incident, strikeCount + 1, strikeThreshold, { sendWarning, generateWarning });
+    await refreshStaleBlock(contactId, strikeCount + 1, strikeThreshold, syncBlock);
+    const warning = await warnAboutIncident(contactId, incident, strikeCount + 1, strikeThreshold, recentContactTexts(history), { sendWarning, generateWarning });
     if (warning === null) {
       setLoggedAction(incident.openerRowId, 'warn_failed');
     } else {
@@ -219,11 +222,19 @@ async function runBurst(
         classification: { ok: true, flagged: false, category: 'warning', reason: `automated warning sent (${warning.detail})` },
         action: WARNING_SENT_ACTION,
       });
-      await maybeBlockContact(contactId, strikeCount, strikeThreshold, block);
+      await maybeBlockContact(contactId, strikeCount, strikeThreshold, block, syncBlock);
     }
   }
 
   return { strikeCount };
+}
+
+function recentContactTexts(history: ConversationMessage[]): string[] {
+  return history
+    .filter((m) => m.from === 'them' && !m.automated)
+    .map((m) => m.text)
+    .reverse()
+    .slice(0, LANGUAGE_FALLBACK_MESSAGES);
 }
 
 // Returns the text that went out, or null when the contact was never told; the fallback is used only when generation fails open, because the contact still has to learn their messages were removed.
@@ -232,10 +243,12 @@ async function warnAboutIncident(
   { texts, reasons }: Incident,
   strikeCount: number,
   strikeThreshold: number,
+  recentMessages: string[],
   { sendWarning, generateWarning }: Pick<Required<BurstActions>, 'sendWarning' | 'generateWarning'>,
 ): Promise<{ text: string; detail: string } | null> {
   const warningResult = await generateWarning({
     message: texts.slice(0, LANGUAGE_SAMPLE_MESSAGES).join('\n'),
+    recentMessages,
     deletedCount: texts.length,
     reasons,
     strikeCount,
