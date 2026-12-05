@@ -73,6 +73,8 @@ export type AuditAction =
   | 'none'
   | 'delete+warn'
   | 'delete'
+  | 'delete_failed'
+  | 'warn_failed'
   | 'warning_sent'
   | 'outgoing'
   | 'classifier_error'
@@ -85,6 +87,17 @@ export type AuditAction =
   | 'call_reject_failed'
   | 'call_warn_failed'
   | 'call_shadow';
+
+export type CorrectionKind = 'false_positive' | 'false_negative';
+
+// Matches the `correction` field of GET /api/audit-log entries (src/web/control-server.ts).
+export interface Correction {
+  id: number;
+  kind: CorrectionKind;
+  note: string | null;
+  strikeReverted: boolean;
+  createdAt: number;
+}
 
 export interface AuditLogEntry {
   id: number;
@@ -99,6 +112,7 @@ export interface AuditLogEntry {
   error: string | null;
   action: AuditAction;
   createdAt: number;
+  correction?: Correction | null;
 }
 
 export interface AuditLogPage {
