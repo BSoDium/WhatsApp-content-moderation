@@ -2,6 +2,8 @@ import type { AuditLogEntry, AuditLogPage, Contact, OverrideCommand, RosterEntry
 import { DEMO_PEOPLE, SELF_ID, SELF_NAME, type DemoPerson } from './people';
 import { DEMO_POLICY_TEXT, DEMO_SETTINGS, validateSettingValue } from './settings';
 
+const SECRET_MASK = '••••••••';
+
 export type ControlTopic = 'contacts' | 'roster' | 'settings' | 'policy' | 'audit-log';
 
 export interface ContactState {
@@ -237,9 +239,12 @@ export class DemoBackend {
   setSetting(key: string, value: string): CommandResult {
     const definition = this.settings.find((setting) => setting.key === key);
     if (!definition) return { ok: false, status: 400, error: `unknown setting: ${key}` };
+    // Mirrors src/store/settings.ts: a secret is only ever listed as a mask, and the mask sent back means "unchanged".
+    if (definition.secret && value === SECRET_MASK) return { ok: true, body: { key, value } };
     const error = validateSettingValue(definition, value);
     if (error) return { ok: false, status: 400, error };
-    this.settings = this.settings.map((setting) => (setting.key === key ? { ...setting, value } : setting));
+    const stored = definition.secret && value !== '' ? SECRET_MASK : value;
+    this.settings = this.settings.map((setting) => (setting.key === key ? { ...setting, value: stored } : setting));
     this.emit('settings');
     return { ok: true, body: { key, value } };
   }

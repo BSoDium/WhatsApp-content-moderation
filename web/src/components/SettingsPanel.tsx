@@ -7,6 +7,7 @@ import { Separator } from '@/components/ui/separator';
 import { ErrorBanner } from './ErrorBanner';
 import { SettingRow } from './SettingRow';
 import { ModelSelect } from './ModelSelect';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { MissingModelHint } from './MissingModelHint';
 import { MODEL_SETTINGS, isModelMissing } from '@/lib/modelSettings';
 import { useInstalledModels, type InstalledModel } from '@/lib/useInstalledModels';
@@ -69,6 +70,9 @@ function clientValidationError(setting: Setting, raw: string): string | undefine
   return undefined;
 }
 
+// Saving any of these can change which models exist, so the model pickers reload.
+const PROVIDER_SETTINGS = ['LLM_PROVIDER', 'LLM_BASE_URL', 'LLM_API_KEY', 'OLLAMA_HOST'];
+
 interface SettingFieldProps {
   setting: Setting;
   pending: boolean;
@@ -77,20 +81,26 @@ interface SettingFieldProps {
   onValidationChange: (key: string, error: string | undefined) => void;
 }
 
+// A secret's field starts empty: the server only sends a mask, and typing after a mask in a password box would save the mask as part of the key.
+function editableValue(setting: Setting, value: string): string {
+  return setting.secret ? '' : value;
+}
+
 function SettingField({ setting, pending, installedModels, onSave, onValidationChange }: SettingFieldProps) {
-  const [draft, setDraft] = useState(setting.value);
-  const lastSyncedValue = useRef(setting.value);
+  const [draft, setDraft] = useState(editableValue(setting, setting.value));
+  const lastSyncedValue = useRef(editableValue(setting, setting.value));
 
   // A live update from elsewhere only applies while there's no unsaved local edit.
   useEffect(() => {
-    if (draft === lastSyncedValue.current) setDraft(setting.value);
-    lastSyncedValue.current = setting.value;
+    const next = editableValue(setting, setting.value);
+    if (draft === lastSyncedValue.current) setDraft(next);
+    lastSyncedValue.current = next;
   }, [setting.value]);
 
   async function commit(next: string) {
     const ok = await onSave(setting.key, next);
     // A rejected value was never applied, so revert instead of leaving invalid text with no other sign the edit failed.
-    const synced = ok ? next : setting.value;
+    const synced = editableValue(setting, ok ? next : setting.value);
     lastSyncedValue.current = synced;
     setDraft(synced);
   }
@@ -106,6 +116,30 @@ function SettingField({ setting, pending, installedModels, onSave, onValidationC
           commit(next);
         }}
       />
+    );
+  }
+
+  if (setting.options) {
+    return (
+      <Select
+        value={draft}
+        disabled={pending}
+        onValueChange={(next) => {
+          setDraft(next);
+          commit(next);
+        }}
+      >
+        <SelectTrigger className="w-40" aria-label={setting.label}>
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {setting.options.map((option) => (
+            <SelectItem key={option} value={option}>
+              {option}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
     );
   }
 
@@ -128,7 +162,9 @@ function SettingField({ setting, pending, installedModels, onSave, onValidationC
   return (
     <Input
       value={draft}
-      type={setting.type === 'string' ? 'text' : 'number'}
+      type={setting.secret ? 'password' : setting.type === 'string' ? 'text' : 'number'}
+      autoComplete={setting.secret ? 'off' : undefined}
+      placeholder={setting.secret && setting.value !== '' ? 'Saved, type to replace' : undefined}
       step={setting.type === 'float' ? 'any' : undefined}
       min={setting.min}
       disabled={pending}
@@ -138,7 +174,7 @@ function SettingField({ setting, pending, installedModels, onSave, onValidationC
         onValidationChange(setting.key, undefined);
       }}
       onBlur={() => {
-        if (draft === setting.value) return;
+        if (draft === editableValue(setting, setting.value)) return;
         const validationError = clientValidationError(setting, draft);
         onValidationChange(setting.key, validationError);
         if (validationError) return;
@@ -150,7 +186,8 @@ function SettingField({ setting, pending, installedModels, onSave, onValidationC
 
 export function SettingsPanel({ open, onOpenChange, skipInitialAnimation }: SettingsPanelProps) {
   const { settings, loading, error, pendingKeys, saveStatus, refresh, save } = useSettingsList({ open });
-  const installedModels = useInstalledModels({ open });
+  const providerKey = PROVIDER_SETTINGS.map((key) => settings?.find((setting) => setting.key === key)?.value ?? '').join('\n');
+  const installedModels = useInstalledModels({ open, providerKey });
   const [validationErrors, setValidationErrors] = useState<Record<string, string | undefined>>({});
 
   function setValidationError(key: string, validationError: string | undefined) {
