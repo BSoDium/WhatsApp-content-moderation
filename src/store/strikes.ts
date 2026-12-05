@@ -43,7 +43,12 @@ export function recordStrike(contactId: string): number {
  * and announces the change a single time.
  */
 export function resetStrikes(contactId: string): void {
-  getOrm().update(strikes).set({ count: 0, updated_at: Date.now() }).where(eq(strikes.contact_id, contactId)).run();
+  const now = Date.now();
+  getOrm().update(strikes).set({ count: 0, updated_at: now, reset_at: now }).where(eq(strikes.contact_id, contactId)).run();
+}
+
+export function getStrikeResetAt(contactId: string): number | null {
+  return getOrm().select({ reset_at: strikes.reset_at }).from(strikes).where(eq(strikes.contact_id, contactId)).get()?.reset_at ?? null;
 }
 
 /**
