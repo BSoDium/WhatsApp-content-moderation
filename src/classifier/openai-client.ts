@@ -17,21 +17,48 @@ function withoutTrailingSlashes(url: string): string {
   return url.replace(/\/+$/, '');
 }
 
-function requestBody({ model, messages, options }: ChatRequest, responseFormat: object | undefined) {
+type Downgrade = 'json_mode' | 'no_temperature' | 'max_completion_tokens';
+
+// Which request features a server/model pair has refused, so later calls skip the doomed first attempt instead of paying for it every time.
+const knownDowngrades = new Map<string, Set<Downgrade>>();
+
+// Matched against a 400's body: each names a parameter some servers or models reject (json_schema on many open servers, temperature and max_tokens on OpenAI reasoning models).
+const DOWNGRADE_TRIGGERS: readonly [Downgrade, RegExp][] = [
+  ['json_mode', /response_format|json_schema/i],
+  ['no_temperature', /temperature/i],
+  ['max_completion_tokens', /max_tokens/i],
+];
+
+// Not every OpenAI-compatible server accepts a JSON schema; plain JSON mode plus the schema spelled out in the prompt is the widely supported fallback.
+function withSchemaInPrompt(request: ChatRequest): ChatRequest['messages'] {
+  const schemaNote = `Reply with a single JSON object matching this JSON schema, and nothing else:\n${JSON.stringify(request.format)}`;
+  return [...request.messages, { role: 'system', content: schemaNote }];
+}
+
+function requestBody(request: ChatRequest, downgrades: ReadonlySet<Downgrade>) {
+  const { model, messages, format, options } = request;
+  const jsonMode = format !== undefined && downgrades.has('json_mode');
+  const tokenLimitKey = downgrades.has('max_completion_tokens') ? 'max_completion_tokens' : 'max_tokens';
   return {
     model,
-    messages,
+    messages: jsonMode ? withSchemaInPrompt(request) : messages,
     stream: false,
-    temperature: options?.temperature,
-    max_tokens: options?.num_predict,
-    response_format: responseFormat,
+    temperature: downgrades.has('no_temperature') ? undefined : options?.temperature,
+    [tokenLimitKey]: options?.num_predict,
+    // strict is off because OpenAI's strict mode rejects any schema lacking additionalProperties:false, which would make every call a 400 plus a retry.
+    response_format: format === undefined ? undefined : jsonMode ? { type: 'json_object' } : { type: 'json_schema', json_schema: { name: 'response', strict: false, schema: format } },
   };
 }
 
-// Not every OpenAI-compatible server accepts a JSON schema; plain JSON mode plus the schema spelled out in the prompt is the widely supported fallback.
-function jsonModeRequest(request: ChatRequest): ChatRequest {
-  const schemaNote = `Reply with a single JSON object matching this JSON schema, and nothing else:\n${JSON.stringify(request.format)}`;
-  return { ...request, messages: [...request.messages, { role: 'system', content: schemaNote }] };
+function nextDowngrade(errorBody: string, request: ChatRequest, applied: ReadonlySet<Downgrade>): Downgrade | null {
+  for (const [downgrade, trigger] of DOWNGRADE_TRIGGERS) {
+    if (applied.has(downgrade) || !trigger.test(errorBody)) continue;
+    if (downgrade === 'json_mode' && request.format === undefined) continue;
+    if (downgrade === 'no_temperature' && request.options?.temperature === undefined) continue;
+    if (downgrade === 'max_completion_tokens' && request.options?.num_predict === undefined) continue;
+    return downgrade;
+  }
+  return null;
 }
 
 /**
@@ -43,30 +70,34 @@ function jsonModeRequest(request: ChatRequest): ChatRequest {
 export function createOpenAiClient({ baseUrl, apiKey, timeoutMs }: OpenAiClientConfig): LlmClient {
   const root = withoutTrailingSlashes(baseUrl.trim());
 
-  async function call(path: string, init: RequestInit): Promise<Response> {
+  async function call(path: string, init: RequestInit, signal: AbortSignal): Promise<Response> {
     if (!root) throw new Error('LLM base URL is not set');
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
     if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
-    return fetch(`${root}${path}`, { ...init, headers, signal: AbortSignal.timeout(timeoutMs) });
+    return fetch(`${root}${path}`, { ...init, headers, signal });
   }
 
-  async function failure(res: Response): Promise<Error> {
-    const body = (await res.text().catch(() => '')).slice(0, ERROR_BODY_PREVIEW_CHARS);
-    return new Error(`LLM provider returned ${res.status}${body ? `: ${body}` : ''}`);
-  }
-
-  async function complete(request: ChatRequest, responseFormat: object | undefined): Promise<Response> {
-    return call('/chat/completions', { method: 'POST', body: JSON.stringify(requestBody(request, responseFormat)) });
+  function failure(status: number, body: string): Error {
+    const preview = body.slice(0, ERROR_BODY_PREVIEW_CHARS);
+    return new Error(`LLM provider returned ${status}${preview ? `: ${preview}` : ''}`);
   }
 
   return {
     async chat(request) {
-      // strict is off because OpenAI's strict mode rejects any schema lacking additionalProperties:false, which would make every call a 400 plus the JSON-mode retry.
-      let res = await complete(request, request.format ? { type: 'json_schema', json_schema: { name: 'response', strict: false, schema: request.format } } : undefined);
-      if (!res.ok && res.status === HTTP_BAD_REQUEST && request.format) {
-        res = await complete(jsonModeRequest(request), { type: 'json_object' });
+      // One budget for the whole call, retries included, so a call never outlasts the configured timeout.
+      const signal = AbortSignal.timeout(timeoutMs);
+      const cacheKey = `${root}|${request.model}`;
+      const downgrades = new Set(knownDowngrades.get(cacheKey));
+
+      let res = await call('/chat/completions', { method: 'POST', body: JSON.stringify(requestBody(request, downgrades)) }, signal);
+      while (!res.ok) {
+        const body = await res.text().catch(() => '');
+        const downgrade = res.status === HTTP_BAD_REQUEST ? nextDowngrade(body, request, downgrades) : null;
+        if (!downgrade) throw failure(res.status, body);
+        downgrades.add(downgrade);
+        knownDowngrades.set(cacheKey, new Set(downgrades));
+        res = await call('/chat/completions', { method: 'POST', body: JSON.stringify(requestBody(request, downgrades)) }, signal);
       }
-      if (!res.ok) throw await failure(res);
 
       const choice = ((await res.json()) as CompletionResponse).choices?.[0];
       const content = choice?.message?.content;
@@ -77,8 +108,8 @@ export function createOpenAiClient({ baseUrl, apiKey, timeoutMs }: OpenAiClientC
     },
 
     async listModels() {
-      const res = await call('/models', { method: 'GET' });
-      if (!res.ok) throw await failure(res);
+      const res = await call('/models', { method: 'GET' }, AbortSignal.timeout(timeoutMs));
+      if (!res.ok) throw failure(res.status, await res.text().catch(() => ''));
       const { data } = (await res.json()) as { data?: { id?: unknown }[] };
       const models: InstalledModel[] = (data ?? []).flatMap(({ id }) => (typeof id === 'string' ? [{ name: id, sizeBytes: null }] : []));
       return models;

@@ -99,7 +99,7 @@ function buildUserPrompt({ strikeCount, strikeThreshold, blockOutlook }: Warning
  * their message was removed.
  *
  * @param {{ message: string, strikeCount: number, strikeThreshold: number, model?: string }} input
- * @param {{ client?: LlmClient }} [deps] - injectable Ollama client for tests.
+ * @param {{ client?: LlmClient }} [deps] - injectable LLM client for tests.
  * @returns {Promise<{ ok: true, text: string } | { ok: false, error: string }>}
  */
 export async function generateWarningMessage(
