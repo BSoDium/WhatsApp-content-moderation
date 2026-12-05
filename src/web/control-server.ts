@@ -75,7 +75,7 @@ const logger = createLogger('control-server');
 const STARTED_AT = Date.now();
 const BAD_GATEWAY = 502;
 const CONFLICT = 409;
-const SUGGESTION_ERROR_STATUS = { 'no-labels': 422, 'not-monitored': 404, 'proposal-failed': BAD_GATEWAY } as const;
+const SUGGESTION_ERROR_STATUS = { 'no-labels': 422, 'not-monitored': 404, 'proposal-failed': BAD_GATEWAY, cancelled: 499 } as const;
 
 // A suggestion occupies the model for minutes on CPU-only hardware, so a second one is refused rather than queued behind live moderation.
 let suggestionInFlight = false;
@@ -526,9 +526,15 @@ async function handleApi(
       return true;
     }
     suggestionInFlight = true;
+    // A suggestion can run for minutes; once the browser or the proxy drops the request, nobody will read the answer, so stop spending the model on it.
+    const cancel = new AbortController();
+    res.on('close', () => {
+      if (!res.writableEnded) cancel.abort();
+    });
     try {
-      const result = await (deps.suggestRule ?? suggestRule)(scope === 'global' ? 'global' : { contactId: scope });
+      const result = await (deps.suggestRule ?? suggestRule)(scope === 'global' ? 'global' : { contactId: scope }, { signal: cancel.signal });
       if (!result.ok) {
+        logger.warn({ scope, reason: result.reason, error: result.error }, 'rule suggestion failed');
         sendJson(res, SUGGESTION_ERROR_STATUS[result.reason], { error: result.error });
         return true;
       }
@@ -833,7 +839,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse, deps: Co
  *   auditLog: { getPage: (filter: object) => object[], getStats: () => object },
  *   corrections: {
  *     forAuditLogIds: (ids: number[]) => Map<number, object>,
- *     mark: (auditLogId: number, kind: 'false_positive' | 'false_negative', note?: string) => { ok: true, correction: object } | { ok: false, reason: string, error: string },
+ *     mark: (auditLogId: number, kind: 'false_positive' | 'false_negative' | 'confirmed_flag' | 'confirmed_pass', note?: string) => { ok: true, correction: object } | { ok: false, reason: string, error: string },
  *   },
  *   blocks: { countActive: () => number },
  *   allowedLogin: string | undefined,

@@ -60,7 +60,7 @@ test('proposes from that contact\'s labels with their current context, then back
   assert.deepEqual(proposals[0].examples.map(({ message, verdict, note }) => ({ message, verdict, note })), [
     { message: 'answer me right now', verdict: 'unacceptable', note: 'should be flagged' },
   ]);
-  assert.deepEqual(backtests, [{ scope: 'contact', candidate: 'Flag demands to answer.', examples: backtests[0].examples }]);
+  assert.deepEqual(backtests, [{ scope: 'contact', candidate: 'Flag demands to answer.', examples: backtests[0].examples, signal: undefined }]);
 });
 
 test('global scope draws on every contact\'s labels', async () => {
@@ -84,5 +84,31 @@ test('a failed proposal is returned as proposal-failed and nothing is backtested
   });
 
   assert.deepEqual(result.ok === false && [result.reason, result.error], ['proposal-failed', 'model unreachable']);
+  assert.equal(backtested, false);
+});
+
+test('a suggestion cancelled while the model is proposing is not backtested', async () => {
+  const contact = 'cancelled@s.whatsapp.net';
+  addMonitored(contact);
+  labelled(contact, 'answer me');
+  const controller = new AbortController();
+  let backtested = false;
+
+  const result = await suggestRule(
+    { contactId: contact },
+    {
+      signal: controller.signal,
+      propose: async () => {
+        controller.abort();
+        return { ok: true, rule: 'rule', rationale: '' };
+      },
+      backtest: async () => {
+        backtested = true;
+        return EMPTY_BACKTEST;
+      },
+    },
+  );
+
+  assert.equal(result.ok === false && result.reason, 'cancelled');
   assert.equal(backtested, false);
 });

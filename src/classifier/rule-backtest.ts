@@ -1,6 +1,7 @@
 import { classifyMessage } from './classifier.ts';
 import { conversationBefore } from './example-context.ts';
 import { getAuditLog } from '../store/audit-log.ts';
+import { getCorrectionsByAuditLogId } from '../store/corrections.ts';
 import { getMonitored } from '../store/monitored-contacts.ts';
 import type { LabelledExample } from '../store/corrections.ts';
 
@@ -9,6 +10,8 @@ export interface BacktestInput {
   candidate: string;
   examples: LabelledExample[];
   classify?: typeof classifyMessage;
+  // Stops the backtest before its next classification, e.g. once nobody is waiting for the answer.
+  signal?: AbortSignal;
 }
 
 export interface LabelledOutcome {
@@ -64,6 +67,7 @@ async function verdictWith(input: BacktestInput, contactId: string, auditLogId: 
 export async function backtestRule(input: BacktestInput): Promise<BacktestResult> {
   const labelled: LabelledOutcome[] = [];
   for (const example of input.examples) {
+    if (input.signal?.aborted) break;
     const nowFlagged = await verdictWith(input, example.contactId, example.auditLogId, example.createdAt, example.message);
     const unacceptable = example.verdict === 'unacceptable';
     labelled.push({
@@ -77,15 +81,19 @@ export async function backtestRule(input: BacktestInput): Promise<BacktestResult
     });
   }
 
-  const labelledIds = new Set(input.examples.map((example) => example.auditLogId));
+  const exampleIds = new Set(input.examples.map((example) => example.auditLogId));
   const contacts = [...new Set(input.examples.map((example) => example.contactId))].slice(0, MAX_CONTACTS_CHECKED_FOR_FLIPS);
   const flips: Flip[] = [];
   let checkedUnlabelled = 0;
   for (const contactId of contacts) {
-    const rows = getAuditLog(contactId, UNLABELLED_LOOKBACK_ROWS)
-      .filter((row) => row.direction === 'them' && row.classification_ok === 1 && row.flagged !== null && CHECKABLE_ACTIONS.includes(row.action) && !labelledIds.has(row.id))
+    const recent = getAuditLog(contactId, UNLABELLED_LOOKBACK_ROWS);
+    // Every labelled row is left out, not only the batch above: a label past MAX_LABELLED_EXAMPLES is still the operator's answer, not a side effect.
+    const alreadyLabelled = getCorrectionsByAuditLogId(recent.map((row) => row.id));
+    const rows = recent
+      .filter((row) => row.direction === 'them' && row.classification_ok === 1 && row.flagged !== null && CHECKABLE_ACTIONS.includes(row.action) && !exampleIds.has(row.id) && !alreadyLabelled.has(row.id))
       .slice(0, UNLABELLED_PER_CONTACT);
     for (const row of rows) {
+      if (input.signal?.aborted) break;
       const nowFlagged = await verdictWith(input, contactId, row.id, row.created_at, row.message);
       checkedUnlabelled += 1;
       if (nowFlagged !== null && nowFlagged !== (row.flagged === 1)) {
@@ -99,7 +107,8 @@ export async function backtestRule(input: BacktestInput): Promise<BacktestResult
     flips,
     summary: {
       labelled: labelled.length,
-      correctBefore: labelled.filter((outcome) => outcome.wasCorrect).length,
+      // Over the same messages as correctNow, so a classifier failure never reads as the candidate doing worse.
+      correctBefore: labelled.filter((outcome) => outcome.wasCorrect && outcome.nowFlagged !== null).length,
       correctNow: labelled.filter((outcome) => outcome.nowCorrect).length,
       failed: labelled.filter((outcome) => outcome.nowFlagged === null).length,
       checkedUnlabelled,

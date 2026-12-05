@@ -12,12 +12,15 @@ export type RuleScope = 'global' | { contactId: string };
 
 export type RuleSuggestionResult =
   | { ok: true; currentRule: string; candidate: string; rationale: string; backtest: BacktestResult }
-  | { ok: false; reason: 'no-labels' | 'not-monitored' | 'proposal-failed'; error: string };
+  | { ok: false; reason: 'no-labels' | 'not-monitored' | 'proposal-failed' | 'cancelled'; error: string };
 
 interface RuleSuggestionDependencies {
   propose?: typeof proposeRule;
   backtest?: typeof backtestRule;
+  signal?: AbortSignal;
 }
+
+const CANCELLED = { ok: false, reason: 'cancelled', error: 'the suggestion was cancelled' } as const;
 
 // Keeps both the prompt and the backtest within what a local model can finish in a few minutes.
 const MAX_LABELLED_EXAMPLES = 24;
@@ -31,7 +34,7 @@ const PROPOSER_CONTEXT_MESSAGES = 6;
  * setters. Fails open: a missing label set, an unreachable model or a
  * malformed answer returns { ok: false } and leaves every rule as it was.
  */
-export async function suggestRule(scope: RuleScope, { propose = proposeRule, backtest = backtestRule }: RuleSuggestionDependencies = {}): Promise<RuleSuggestionResult> {
+export async function suggestRule(scope: RuleScope, { propose = proposeRule, backtest = backtestRule, signal }: RuleSuggestionDependencies = {}): Promise<RuleSuggestionResult> {
   const contactId = scope === 'global' ? undefined : scope.contactId;
   const monitored = contactId === undefined ? undefined : getMonitored(contactId);
   if (contactId !== undefined && !monitored) return { ok: false, reason: 'not-monitored', error: 'this contact is not monitored' };
@@ -53,8 +56,10 @@ export async function suggestRule(scope: RuleScope, { propose = proposeRule, bac
   };
 
   const proposal = await propose(proposalInput);
+  if (signal?.aborted) return CANCELLED;
   if (!proposal.ok) return { ok: false, reason: 'proposal-failed', error: proposal.error };
 
-  const result = await backtest({ scope: proposalInput.scope, candidate: proposal.rule, examples });
+  const result = await backtest({ scope: proposalInput.scope, candidate: proposal.rule, examples, signal });
+  if (signal?.aborted) return CANCELLED;
   return { ok: true, currentRule, candidate: proposal.rule, rationale: proposal.rationale, backtest: result };
 }

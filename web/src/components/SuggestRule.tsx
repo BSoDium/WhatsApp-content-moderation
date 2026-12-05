@@ -68,6 +68,7 @@ export function SuggestRule({ scope, onUse, disabled, replacesUnsaved }: Suggest
 function Suggestion({ suggestion, replacesUnsaved, onUse, onDiscard }: { suggestion: RuleSuggestion; replacesUnsaved?: boolean; onUse: (rule: string) => void; onDiscard: () => void }) {
   const { summary, flips } = suggestion.backtest;
   const worse = summary.correctNow < summary.correctBefore;
+  const checked = summary.labelled - summary.failed;
 
   return (
     <div className="flex flex-col gap-3 rounded-xl border border-border bg-card px-4 py-3.5">
@@ -79,7 +80,7 @@ function Suggestion({ suggestion, replacesUnsaved, onUse, onDiscard }: { suggest
       <div className="flex flex-col gap-1 text-sm">
         <p className="font-medium">Tested on your labels</p>
         <p>
-          Judged correctly: {summary.correctBefore} of {summary.labelled} before, <span className={worse ? 'text-destructive' : undefined}>{summary.correctNow} of {summary.labelled}</span> with this rule.
+          Judged correctly: {summary.correctBefore} of {checked} when they arrived, <span className={worse ? 'text-destructive' : undefined}>{summary.correctNow} of {checked}</span> with this rule.
         </p>
         {summary.failed > 0 && <p className="text-muted-foreground">{summary.failed} could not be classified and are not counted.</p>}
         {replacesUnsaved && <p className="text-muted-foreground">Written against the saved rule, not your unsaved edits; using it replaces them.</p>}

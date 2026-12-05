@@ -109,10 +109,11 @@ export async function proposeRule(input: RuleProposalInput, { client }: { client
 
     const parsed: unknown = JSON.parse(response.message.content);
     const { rule, rationale } = (typeof parsed === 'object' && parsed !== null ? parsed : {}) as Record<string, unknown>;
-    if (typeof rule !== 'string' || rule.trim() === '') throw new Error(`the model returned no rule: ${response.message.content}`);
-    if (rule.length > input.maxLength) throw new Error(`the proposed rule is ${rule.length} characters, over the ${input.maxLength} limit`);
+    const trimmed = typeof rule === 'string' ? rule.trim() : '';
+    if (trimmed === '') throw new Error(`the model returned no rule: ${response.message.content}`);
+    if (trimmed.length > input.maxLength) throw new Error(`the proposed rule is ${trimmed.length} characters, over the ${input.maxLength} limit`);
 
-    return { ok: true, rule: rule.trim(), rationale: typeof rationale === 'string' ? rationale.trim() : '' };
+    return { ok: true, rule: trimmed, rationale: typeof rationale === 'string' ? rationale.trim() : '' };
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : String(err) };
   }

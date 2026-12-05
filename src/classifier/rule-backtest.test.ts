@@ -6,6 +6,7 @@ process.env.DB_PATH = 'data/test-rule-backtest.test.sqlite';
 
 const { backtestRule } = await import('./rule-backtest.ts');
 const { logMessage } = await import('../store/audit-log.ts');
+const { markCorrection } = await import('../store/corrections.ts');
 
 after(() => {
   for (const ext of ['', '-wal', '-shm']) rmSync(`${process.env.DB_PATH}${ext}`, { force: true });
@@ -59,6 +60,7 @@ test('a classifier failure is counted as failed, never as a verdict or a flip', 
 
   assert.equal(result.summary.failed, 1);
   assert.equal(result.summary.correctNow, 0);
+  assert.equal(result.summary.correctBefore, 0, 'a failed message is left out of both scores');
   assert.equal(result.labelled[0].nowCorrect, null);
   assert.deepEqual(result.flips, []);
 });
@@ -78,4 +80,47 @@ test('the candidate is passed as the policy for global scope and as contact cont
 
   assert.deepEqual(calls[0], { contactContext: undefined, policy: 'GLOBAL RULE' });
   assert.deepEqual(calls[1], { contactContext: 'CONTACT RULE', policy: undefined });
+});
+
+test('a message labelled outside the example batch is never reported as a flip', async () => {
+  const contact = 'bt-labelled@s.whatsapp.net';
+  const inBatch = log(contact, 'call me back', false, 1000);
+  const outsideBatch = log(contact, 'call me now', false, 2000);
+  markCorrection(outsideBatch, 'false_negative');
+
+  const result = await backtestRule({
+    scope: 'contact',
+    candidate: 'flag call demands',
+    classify,
+    examples: [{ auditLogId: inBatch, contactId: contact, message: 'call me back', createdAt: 1000, verdict: 'unacceptable', note: null, flagged: false }],
+  });
+
+  assert.deepEqual(result.flips, []);
+  assert.equal(result.summary.checkedUnlabelled, 0);
+});
+
+test('an aborted signal stops the backtest before its next classification', async () => {
+  const contact = 'bt-abort@s.whatsapp.net';
+  const first = log(contact, 'one', false, 1000);
+  const second = log(contact, 'two', false, 2000);
+  const controller = new AbortController();
+  let calls = 0;
+  const abortingClassify = (async () => {
+    calls += 1;
+    controller.abort();
+    return PASSED;
+  }) as never;
+
+  await backtestRule({
+    scope: 'contact',
+    candidate: 'rule',
+    classify: abortingClassify,
+    signal: controller.signal,
+    examples: [
+      { auditLogId: first, contactId: contact, message: 'one', createdAt: 1000, verdict: 'acceptable', note: null, flagged: false },
+      { auditLogId: second, contactId: contact, message: 'two', createdAt: 2000, verdict: 'acceptable', note: null, flagged: false },
+    ],
+  });
+
+  assert.equal(calls, 1);
 });
