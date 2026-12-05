@@ -93,13 +93,61 @@ test('retries in plain JSON mode, with the schema in the prompt, when the server
     reply(res, 200, { choices: [{ message: { content: '{"flagged":true}' } }] });
   };
 
-  const result = await client().chat({ model: 'm', messages: [{ role: 'user', content: 'hi' }], format: SCHEMA });
+  const result = await client().chat({ model: 'json-mode', messages: [{ role: 'user', content: 'hi' }], format: SCHEMA });
 
   assert.equal(result.message.content, '{"flagged":true}');
   assert.equal(seen.length, 2);
   assert.deepEqual(seen[1].body.response_format, { type: 'json_object' });
   const messages = seen[1].body.messages as { role: string; content: string }[];
   assert.match(messages.at(-1)?.content ?? '', /JSON schema/);
+});
+
+test('remembers a refused json_schema, so the next call for that model goes straight to JSON mode', async () => {
+  responder = (entry, res) => {
+    const format = entry.body.response_format as { type: string };
+    if (format.type === 'json_schema') return reply(res, 400, { error: 'response_format json_schema is not supported' });
+    reply(res, 200, { choices: [{ message: { content: '{"flagged":false}' } }] });
+  };
+
+  await client().chat({ model: 'remembered', messages: [], format: SCHEMA });
+  const second = client();
+  await second.chat({ model: 'remembered', messages: [], format: SCHEMA });
+
+  assert.equal(seen.length, 1);
+  assert.deepEqual(seen[0].body.response_format, { type: 'json_object' });
+});
+
+test('a 400 that names no adjustable parameter is not retried', async () => {
+  responder = (_seen, res) => reply(res, 400, { error: 'model not found' });
+
+  await assert.rejects(client().chat({ model: 'missing', messages: [], format: SCHEMA }), /returned 400.*model not found/);
+  assert.equal(seen.length, 1);
+});
+
+test('drops temperature and renames max_tokens for models that refuse them', async () => {
+  responder = (entry, res) => {
+    if ('temperature' in entry.body) return reply(res, 400, { error: { message: "Unsupported value: 'temperature' does not support 0" } });
+    if ('max_tokens' in entry.body) return reply(res, 400, { error: { message: "Unsupported parameter: 'max_tokens'. Use 'max_completion_tokens' instead." } });
+    reply(res, 200, { choices: [{ message: { content: 'ok' } }] });
+  };
+
+  const result = await client().chat({ model: 'reasoning', messages: [], options: { temperature: 0, num_predict: 40 } });
+
+  assert.equal(result.message.content, 'ok');
+  assert.equal(seen.length, 3);
+  assert.equal('temperature' in seen[2].body, false);
+  assert.equal(seen[2].body.max_completion_tokens, 40);
+});
+
+test('the timeout covers the retry too, not each request separately', async () => {
+  responder = (entry, res) => {
+    const format = entry.body.response_format as { type: string };
+    if (format.type === 'json_schema') setTimeout(() => reply(res, 400, { error: 'json_schema unsupported' }), 60);
+  };
+
+  const started = Date.now();
+  await assert.rejects(client({ timeoutMs: 100 }).chat({ model: 'slow', messages: [], format: SCHEMA }));
+  assert.ok(Date.now() - started < 180);
 });
 
 test('a non-2xx status throws with a short preview of the body', async () => {

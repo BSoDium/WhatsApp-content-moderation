@@ -8,7 +8,8 @@ export interface InstalledModel {
 }
 
 // null means the provider could not be asked, so the model fields fall back to free text instead of an empty picker.
-export function useInstalledModels({ open }: { open: boolean }): InstalledModel[] | null {
+// providerKey changes whenever the provider settings do, so the list follows the provider being edited.
+export function useInstalledModels({ open, providerKey = '' }: { open: boolean; providerKey?: string }): InstalledModel[] | null {
   const [models, setModels] = useState<InstalledModel[] | null>(null);
 
   useEffect(() => {
@@ -20,7 +21,7 @@ export function useInstalledModels({ open }: { open: boolean }): InstalledModel[
     return () => {
       cancelled = true;
     };
-  }, [open]);
+  }, [open, providerKey]);
 
   return models;
 }

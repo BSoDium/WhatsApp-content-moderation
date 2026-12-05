@@ -157,7 +157,7 @@ function formatHistory(history: ConversationMessage[]): string {
  *
  * @param {{ message: string, history?: { from: 'me'|'them', text: string }[], model?: string, contactContext?: string }} input
  * @param {{ client?: LlmClient, policy?: string }} [deps] - injectable for
- *   tests: `client` in place of a real Ollama connection, `policy` in place
+ *   tests: `client` in place of a real LLM connection, `policy` in place
  *   of reading the configured policy (which may not exist yet on a fresh
  *   install with no policy entered).
  * @returns {Promise<{ ok: true, flagged: boolean, category: string, reason: string } | { ok: false, error: string }>}
