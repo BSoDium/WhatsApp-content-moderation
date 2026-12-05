@@ -8,6 +8,7 @@ export interface DemoResponse {
 }
 
 const OVERRIDE_COMMANDS: ReadonlySet<string> = new Set<OverrideCommand>(['pause', 'resume', 'unblock', 'reset-strikes']);
+const MAX_CORRECTION_NOTE_LENGTH = 500;
 
 function fromResult(result: CommandResult, status = 200): DemoResponse {
   return result.ok ? { status, body: result.body } : { status: result.status, body: { error: result.error } };
@@ -95,6 +96,9 @@ export function handleDemoRequest(backend: DemoBackend, method: string, url: URL
 
   if (method === 'POST' && segments.length === 3 && segments[0] === 'audit-log' && segments[2] === 'correction') {
     if (body.kind !== 'false_positive' && body.kind !== 'false_negative') return badRequest("kind must be 'false_positive' or 'false_negative'");
+    if (body.note !== undefined && (typeof body.note !== 'string' || body.note.length > MAX_CORRECTION_NOTE_LENGTH)) {
+      return badRequest(`note must be a string of at most ${MAX_CORRECTION_NOTE_LENGTH} characters`);
+    }
     return fromResult(backend.markCorrection(Number(segments[1]), body.kind, typeof body.note === 'string' ? body.note : undefined), 201);
   }
 

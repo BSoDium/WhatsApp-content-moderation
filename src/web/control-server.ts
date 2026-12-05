@@ -300,12 +300,12 @@ function rosterEntry(
 const MAX_CORRECTION_NOTE_LENGTH = 500;
 const CORRECTION_ERROR_STATUS = { 'not-found': 404, 'already-marked': 409, ineligible: 422 } as const;
 
-// snake_case DB row -> camelCase API shape, matching every other endpoint's convention.
 function correctionEntry(correction: CorrectionRecord | undefined) {
   if (!correction) return null;
   return { id: correction.id, kind: correction.kind, note: correction.note, strikeReverted: Boolean(correction.strike_reverted), createdAt: correction.created_at };
 }
 
+// snake_case DB row -> camelCase API shape, matching every other endpoint's convention.
 function auditLogEntry(row: AuditLogRecord, contactName: string, correction?: CorrectionRecord) {
   return {
     id: row.id,

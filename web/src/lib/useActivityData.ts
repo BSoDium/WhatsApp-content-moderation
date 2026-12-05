@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiFetch } from './api';
 import { mergeLatestEntries } from './mergeLatestEntries';
-import type { AuditLogEntry, AuditLogPage, CorrectionKind, Stats } from './types';
+import type { AuditLogEntry, AuditLogPage, Correction, CorrectionKind, Stats } from './types';
 
 const SEARCH_DEBOUNCE_MS = 300;
 
@@ -113,14 +113,15 @@ export function useActivityData({ open, initialContactId }: UseActivityDataOptio
     }
   }, [fetchPage, nextBefore]);
 
-  // Throws on failure so the popover can keep the note and show the reason; on success the live refresh picks up the new badge.
+  // Throws on failure so the popover can keep the note and show the reason. The row is patched locally because refresh() only reloads the first page, so a row from "Load more" would otherwise keep offering the action.
   const markCorrection = useCallback(
     async (entryId: number, kind: CorrectionKind, note: string) => {
-      await apiFetch(`/api/audit-log/${entryId}/correction`, {
+      const correction = await apiFetch<Correction>(`/api/audit-log/${entryId}/correction`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ kind, note: note.trim() || undefined }),
       });
+      setEntries((prev) => prev.map((entry) => (entry.id === entryId ? { ...entry, correction } : entry)));
       await refresh();
     },
     [refresh],
