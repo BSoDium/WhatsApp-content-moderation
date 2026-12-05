@@ -229,7 +229,7 @@ export class DemoBackend {
     if (!correctionOptions(entry).some((option) => option.kind === kind)) return { ok: false, status: 422, error: 'the marked kind does not match what the classifier decided' };
 
     const state = this.contacts.get(entry.contactId);
-    const strikeReverted = kind === 'false_positive' && entry.action === 'delete+warn' && state !== undefined && state.strikeCount > 0;
+    const strikeReverted = kind === 'false_positive' && entry.action === 'delete+warn' && state !== undefined && state.strikeCount > this.strikesEarnedAfter(entry);
     if (strikeReverted) state.strikeCount -= 1;
     entry.correction = { id: entryId, kind, note: note || null, strikeReverted, createdAt: now };
     this.emit('audit-log');
@@ -268,6 +268,11 @@ export class DemoBackend {
       },
     };
     return { ok: true, body: suggestion };
+  }
+
+  // Same rule as src/store/corrections.ts: decay forgives the oldest strike first.
+  private strikesEarnedAfter(opener: AuditLogEntry): number {
+    return this.audit.filter((e) => e.contactId === opener.contactId && e.id > opener.id && e.action === 'delete+warn' && !e.correction?.strikeReverted).length;
   }
 
   status(now: number): ServerStatus {

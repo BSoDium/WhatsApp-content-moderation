@@ -7,6 +7,8 @@ export const strikes = sqliteTable('strikes', {
   contact_id: text().primaryKey(),
   count: integer().notNull().default(0),
   updated_at: integer().notNull(),
+  // When the strikes were last reset by hand, so a correction can tell that an older strike is already gone.
+  reset_at: integer(),
 });
 
 export const callStrikes = sqliteTable('call_strikes', {

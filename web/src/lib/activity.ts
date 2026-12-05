@@ -9,10 +9,12 @@ interface ActionMeta {
   className?: string;
 }
 
-// Red is reserved for classifier_error/action_failed; a delete is the system working as intended, not a failure needing an alarm color.
+// Red is reserved for failures (classifier_error and the *_failed actions); a delete is the system working as intended, not a failure needing an alarm color.
 export const ACTION_META: Record<AuditAction, ActionMeta> = {
   'delete+warn': { label: 'Deleted', badgeVariant: 'default' },
   delete: { label: 'Deleted (grouped)', badgeVariant: 'default', description: 'Deleted without a new strike or warning: same burst, or recently warned' },
+  delete_failed: { label: 'Delete failed', badgeVariant: 'destructive' },
+  warn_failed: { label: 'Warning failed', badgeVariant: 'destructive', description: 'Deleted, but the warning could not be sent, so no strike was recorded' },
   warning_sent: { label: 'Warning sent', badgeVariant: 'secondary' },
   outgoing: { label: 'Sent by you', badgeVariant: 'outline', description: 'Your own message, kept only as classifier context' },
   none: { label: 'Passed', badgeVariant: 'outline' },
@@ -32,6 +34,8 @@ export const ACTION_META: Record<AuditAction, ActionMeta> = {
 export const ACTION_FILTER_OPTIONS: AuditAction[] = [
   'delete+warn',
   'delete',
+  'delete_failed',
+  'warn_failed',
   'warning_sent',
   'outgoing',
   'none',
@@ -83,7 +87,7 @@ export function formatCategory(category: string): string {
 }
 
 // Mirrors markCorrection's eligibility in src/store/corrections.ts, so the UI only offers what the server will accept.
-const FLAGGED_ACTIONS: ReadonlySet<AuditAction> = new Set(['delete+warn', 'delete', 'shadow']);
+const FLAGGED_ACTIONS: ReadonlySet<AuditAction> = new Set(['delete+warn', 'delete', 'warn_failed', 'shadow']);
 const UNFLAGGED_ACTIONS: ReadonlySet<AuditAction> = new Set(['none', 'shadow']);
 
 export interface CorrectionOption {

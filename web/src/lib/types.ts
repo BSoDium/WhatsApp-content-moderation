@@ -76,6 +76,8 @@ export type AuditAction =
   | 'none'
   | 'delete+warn'
   | 'delete'
+  | 'delete_failed'
+  | 'warn_failed'
   | 'warning_sent'
   | 'outgoing'
   | 'classifier_error'
