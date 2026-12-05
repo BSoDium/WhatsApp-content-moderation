@@ -1,4 +1,4 @@
-import type { AuditAction } from './types';
+import type { AuditAction, AuditLogEntry, CorrectionKind } from './types';
 
 type BadgeVariant = 'default' | 'secondary' | 'destructive' | 'outline';
 
@@ -9,10 +9,12 @@ interface ActionMeta {
   className?: string;
 }
 
-// Red is reserved for classifier_error/action_failed; a delete is the system working as intended, not a failure needing an alarm color.
+// Red is reserved for failures (classifier_error and the *_failed actions); a delete is the system working as intended, not a failure needing an alarm color.
 export const ACTION_META: Record<AuditAction, ActionMeta> = {
   'delete+warn': { label: 'Deleted', badgeVariant: 'default' },
   delete: { label: 'Deleted (grouped)', badgeVariant: 'default', description: 'Deleted without a new strike or warning: same burst, or recently warned' },
+  delete_failed: { label: 'Delete failed', badgeVariant: 'destructive' },
+  warn_failed: { label: 'Warning failed', badgeVariant: 'destructive', description: 'Deleted, but the warning could not be sent, so no strike was recorded' },
   warning_sent: { label: 'Warning sent', badgeVariant: 'secondary' },
   outgoing: { label: 'Sent by you', badgeVariant: 'outline', description: 'Your own message, kept only as classifier context' },
   none: { label: 'Passed', badgeVariant: 'outline' },
@@ -32,6 +34,8 @@ export const ACTION_META: Record<AuditAction, ActionMeta> = {
 export const ACTION_FILTER_OPTIONS: AuditAction[] = [
   'delete+warn',
   'delete',
+  'delete_failed',
+  'warn_failed',
   'warning_sent',
   'outgoing',
   'none',
@@ -80,4 +84,59 @@ export function formatTimestamp(ms: number): string {
 export function formatCategory(category: string): string {
   const spaced = category.replace(/_/g, ' ');
   return spaced.charAt(0).toUpperCase() + spaced.slice(1);
+}
+
+// Mirrors markCorrection's eligibility in src/store/corrections.ts, so the UI only offers what the server will accept.
+const FLAGGED_ACTIONS: ReadonlySet<AuditAction> = new Set(['delete+warn', 'delete', 'warn_failed', 'shadow']);
+const UNFLAGGED_ACTIONS: ReadonlySet<AuditAction> = new Set(['none', 'shadow']);
+
+export interface CorrectionOption {
+  kind: CorrectionKind;
+  verdict: 'acceptable' | 'unacceptable';
+  label: string;
+  explanation: string;
+}
+
+const FALSE_POSITIVE: CorrectionOption = {
+  kind: 'false_positive',
+  verdict: 'acceptable',
+  label: 'Acceptable',
+  explanation: 'The classifier was wrong to flag it. The strike this message opened is given back; a deleted message cannot be restored on WhatsApp, and any block stays until you unblock the contact.',
+};
+const CONFIRMED_FLAG: CorrectionOption = {
+  kind: 'confirmed_flag',
+  verdict: 'unacceptable',
+  label: 'Not acceptable',
+  explanation: 'The classifier was right. Recorded as an example for suggesting rules; nothing else changes.',
+};
+const FALSE_NEGATIVE: CorrectionOption = {
+  kind: 'false_negative',
+  verdict: 'unacceptable',
+  label: 'Not acceptable',
+  explanation: 'The classifier should have flagged it. Recorded as an example for suggesting rules; nothing is sent to the contact and no strike is added.',
+};
+const CONFIRMED_PASS: CorrectionOption = {
+  kind: 'confirmed_pass',
+  verdict: 'acceptable',
+  label: 'Acceptable',
+  explanation: 'The classifier was right. Recorded as an example for suggesting rules; nothing else changes.',
+};
+
+// The verdicts the operator can give a row, each tied to whether it overrules the classifier or confirms it; empty once marked or for rows that were never classified.
+export function correctionOptions(entry: AuditLogEntry): CorrectionOption[] {
+  if (entry.correction || entry.direction !== 'them' || !entry.classificationOk) return [];
+  if (entry.flagged === true && FLAGGED_ACTIONS.has(entry.action)) return [CONFIRMED_FLAG, FALSE_POSITIVE];
+  if (entry.flagged === false && UNFLAGGED_ACTIONS.has(entry.action)) return [CONFIRMED_PASS, FALSE_NEGATIVE];
+  return [];
+}
+
+const CORRECTION_LABEL: Record<CorrectionKind, string> = {
+  false_positive: 'Acceptable (false positive)',
+  false_negative: 'Not acceptable (false negative)',
+  confirmed_flag: 'Not acceptable',
+  confirmed_pass: 'Acceptable',
+};
+
+export function correctionLabel(kind: CorrectionKind): string {
+  return CORRECTION_LABEL[kind];
 }

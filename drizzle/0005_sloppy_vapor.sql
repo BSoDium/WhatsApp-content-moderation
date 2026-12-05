@@ -1,0 +1,1 @@
+ALTER TABLE `strikes` ADD `reset_at` integer;

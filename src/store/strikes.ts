@@ -43,5 +43,27 @@ export function recordStrike(contactId: string): number {
  * and announces the change a single time.
  */
 export function resetStrikes(contactId: string): void {
-  getOrm().update(strikes).set({ count: 0, updated_at: Date.now() }).where(eq(strikes.contact_id, contactId)).run();
+  const now = Date.now();
+  getOrm().update(strikes).set({ count: 0, updated_at: now, reset_at: now }).where(eq(strikes.contact_id, contactId)).run();
+}
+
+export function getStrikeResetAt(contactId: string): number | null {
+  return getOrm().select({ reset_at: strikes.reset_at }).from(strikes).where(eq(strikes.contact_id, contactId)).get()?.reset_at ?? null;
+}
+
+/**
+ * Takes one strike back without restarting the decay timer, so undoing a
+ * mistaken strike never extends how long the others linger. Returns the new
+ * count; a contact already at zero stays there.
+ */
+export function removeStrike(contactId: string): number {
+  const { count, updatedAt } = readSettled(contactId);
+  const next = Math.max(count - 1, 0);
+  getOrm()
+    .insert(strikes)
+    .values({ contact_id: contactId, count: next, updated_at: updatedAt })
+    .onConflictDoUpdate({ target: strikes.contact_id, set: { count: next, updated_at: excluded(strikes.updated_at) } })
+    .run();
+  emitControlEvent('roster');
+  return next;
 }

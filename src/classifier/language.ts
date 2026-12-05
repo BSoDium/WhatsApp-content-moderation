@@ -1,4 +1,4 @@
-import type { Ollama } from 'ollama';
+import type { LlmClient } from './llm-client.ts';
 
 const LANGUAGES = [
   'English', 'French', 'Spanish', 'Portuguese', 'Italian', 'German', 'Dutch', 'Polish', 'Romanian', 'Russian',
@@ -41,7 +41,7 @@ type LanguageResult = { ok: true; language: string } | { ok: false; error: strin
  * supported language list, returns { ok: false } and the caller falls back to
  * the static warning.
  */
-export async function detectLanguage(text: string, ollama: Ollama, model: string, fallbackTexts: string[] = []): Promise<LanguageResult> {
+export async function detectLanguage(text: string, ollama: LlmClient, model: string, fallbackTexts: string[] = []): Promise<LanguageResult> {
   const sample = [text, ...fallbackTexts].find((candidate) => LETTER.test(candidate));
   if (sample === undefined) return { ok: true, language: DEFAULT_LANGUAGE };
 
