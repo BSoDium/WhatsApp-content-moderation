@@ -10,6 +10,7 @@ import { handleCallEvent, pendingCallEvents } from './src/pipeline/call-pipeline
 import { startUnblockScheduler } from './src/pipeline/unblock-scheduler.ts';
 import { extractIncomingMessage } from './src/pipeline/incoming-message.ts';
 import { extractEditedMessage } from './src/pipeline/edited-message.ts';
+import { markWarningFalsePositive, ownThumbsDownTarget } from './src/pipeline/warning-reaction.ts';
 import { extractOutgoingMessage, recordOutgoingMessage } from './src/pipeline/outgoing-message.ts';
 import { createManualOverride } from './src/override/manual-override.ts';
 import { createContactDirectory, canonicalContactId, canonicalMessageContactId } from './src/whatsapp/contact-directory.ts';
@@ -214,6 +215,19 @@ async function start() {
 
           logger.info({ contactId }, 'message edited; queued for reclassification');
           buffer.push(contactId, edited);
+        }
+      });
+      s.ev.on('messages.reaction', (reactions) => {
+        for (const event of reactions) {
+          const warningId = ownThumbsDownTarget(event);
+          if (!warningId) continue;
+          const contactId = canonicalMessageContactId(event.key);
+          if (!contactId || !isMonitored(contactId)) continue;
+          try {
+            markWarningFalsePositive(contactId, warningId);
+          } catch (err) {
+            logger.error({ contactId, error: err instanceof Error ? err.message : String(err) }, 'recording a thumbs-down on a warning failed');
+          }
         }
       });
       s.ev.on('call', (calls) => {

@@ -80,6 +80,10 @@ const FULLY_MIGRATED_SHAPE = {
     columns: ['contact_id text', 'count integer', 'reset_at integer', 'updated_at integer'],
     indexes: [],
   },
+  audit_log: {
+    columns: ['action text', 'category text', 'classification_ok integer', 'contact_id text', 'created_at integer', 'direction text', 'error text', 'flagged integer', 'id integer', 'message text', 'reason text', 'wa_message_id text'],
+    indexes: ['audit_log_contact_cursor_idx(contact_id,id)', 'audit_log_contact_idx(contact_id,created_at)', 'audit_log_wa_message_idx(wa_message_id)'],
+  },
   monitored_contacts: {
     columns: ['added_at integer', 'block_backoff_max_ms integer', 'call_nuisance_threshold integer', 'contact_id text', 'context text', 'escalation_enabled integer'],
     indexes: [],

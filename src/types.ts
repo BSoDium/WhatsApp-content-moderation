@@ -30,6 +30,7 @@ export interface AuditLogRecord {
   error: string | null;
   action: string;
   created_at: number;
+  wa_message_id: string | null;
 }
 
 export interface ContactRecord {

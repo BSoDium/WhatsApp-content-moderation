@@ -12,6 +12,7 @@ interface AuditLogInput {
   classification: Classification;
   action: string;
   createdAt?: number;
+  waMessageId?: string | null;
 }
 
 export interface AuditLogPageFilter {
@@ -34,6 +35,7 @@ const DEFAULT_PAGE_LIMIT = 50;
 const FLAGGED_DELETED_ACTIONS = ['delete+warn', 'delete'];
 const SHADOW_ACTION = 'shadow';
 const WARNING_SENT_ACTION = 'warning_sent';
+const STRIKE_OPENER_ACTION = 'delete+warn';
 const CLASSIFIER_ERROR_ACTION = 'classifier_error';
 
 /**
@@ -54,7 +56,7 @@ const CLASSIFIER_ERROR_ACTION = 'classifier_error';
  *   history stays in chat order when classification finishes after a later
  *   message was already logged.
  */
-export function logMessage({ contactId, direction, message, classification, action, createdAt = Date.now() }: AuditLogInput): number {
+export function logMessage({ contactId, direction, message, classification, action, createdAt = Date.now(), waMessageId = null }: AuditLogInput): number {
   const { lastInsertRowid } = getOrm()
     .insert(auditLog)
     .values({
@@ -68,6 +70,7 @@ export function logMessage({ contactId, direction, message, classification, acti
       error: classification.ok ? null : classification.error,
       action,
       created_at: createdAt,
+      wa_message_id: waMessageId,
     })
     .run();
   emitControlEvent('audit-log');
@@ -90,6 +93,31 @@ export function getAuditLog(contactId: string, limit = DEFAULT_PAGE_LIMIT, upTo?
     .orderBy(desc(auditLog.created_at))
     .limit(limit)
     .all();
+}
+
+/**
+ * Finds the message that opened the strike a sent warning announced: the
+ * contact's latest 'delete+warn' row logged before that warning. Null when
+ * no warning with that WhatsApp id was logged for the contact, so a reaction
+ * to any other message never resolves to a strike.
+ */
+export function findWarnedOpener(contactId: string, warningWaMessageId: string): AuditLogRecord | null {
+  const orm = getOrm();
+  const warning = orm
+    .select({ id: auditLog.id })
+    .from(auditLog)
+    .where(and(eq(auditLog.contact_id, contactId), eq(auditLog.wa_message_id, warningWaMessageId), eq(auditLog.action, WARNING_SENT_ACTION)))
+    .get();
+  if (!warning) return null;
+  return (
+    orm
+      .select()
+      .from(auditLog)
+      .where(and(eq(auditLog.contact_id, contactId), eq(auditLog.action, STRIKE_OPENER_ACTION), lt(auditLog.id, warning.id)))
+      .orderBy(desc(auditLog.id))
+      .limit(1)
+      .get() ?? null
+  );
 }
 
 export function getLastActionAt(contactId: string, action: string): number | null {
