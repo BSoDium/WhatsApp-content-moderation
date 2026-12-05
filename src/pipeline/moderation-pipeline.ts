@@ -221,6 +221,7 @@ async function runBurst(
         message: warning.text,
         classification: { ok: true, flagged: false, category: 'warning', reason: `automated warning sent (${warning.detail})` },
         action: WARNING_SENT_ACTION,
+        waMessageId: warning.waMessageId,
       });
       await maybeBlockContact(contactId, strikeCount, strikeThreshold, block, syncBlock);
     }
@@ -245,7 +246,7 @@ async function warnAboutIncident(
   strikeThreshold: number,
   recentMessages: string[],
   { sendWarning, generateWarning }: Pick<Required<BurstActions>, 'sendWarning' | 'generateWarning'>,
-): Promise<{ text: string; detail: string } | null> {
+): Promise<{ text: string; detail: string; waMessageId: string | null } | null> {
   const warningResult = await generateWarning({
     message: texts.slice(0, LANGUAGE_SAMPLE_MESSAGES).join('\n'),
     recentMessages,
@@ -261,13 +262,21 @@ async function warnAboutIncident(
   const warningText = warningResult.ok ? warningResult.text : getRawSetting('WARNING_MESSAGE');
   const detail = warningResult.ok ? (warningResult.detail ?? 'sent') : `fallback message; ${warningResult.error.slice(0, MAX_DETAIL_ERROR_LENGTH)}`;
 
+  let sent: unknown;
   try {
-    await sendWarning(contactId, warningText);
+    sent = await sendWarning(contactId, warningText);
   } catch (err) {
     logger.error({ contactId, warnError: String(err) }, 'sendWarning failed');
     return null;
   }
-  return { text: warningText, detail };
+  return { text: warningText, detail, waMessageId: sentMessageId(sent) };
+}
+
+// Baileys' sendMessage resolves to the sent message, whose key id is what a later reaction to the warning points at.
+function sentMessageId(sent: unknown): string | null {
+  if (typeof sent !== 'object' || sent === null || !('key' in sent)) return null;
+  const { key } = sent as { key?: { id?: unknown } };
+  return typeof key?.id === 'string' ? key.id : null;
 }
 
 function isWithinStrikeCooldown(contactId: string): boolean {

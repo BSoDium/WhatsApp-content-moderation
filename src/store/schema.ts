@@ -47,9 +47,12 @@ export const auditLog = sqliteTable(
     error: text(),
     action: text().notNull(),
     created_at: integer().notNull(),
+    // WhatsApp's id for a warning this app sent, so a reaction to that warning can be traced back to it.
+    wa_message_id: text(),
   },
   (table) => [
     index('audit_log_contact_idx').on(table.contact_id, table.created_at),
+    index('audit_log_wa_message_idx').on(table.wa_message_id),
     index('audit_log_contact_cursor_idx').on(table.contact_id, table.id),
   ],
 );
