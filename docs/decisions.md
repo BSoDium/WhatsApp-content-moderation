@@ -1954,3 +1954,11 @@ output writes to the stream directly, so it is unaffected. The closed/opened
 session events themselves are not preserved in a redacted form: they carry no
 information the app acts on, and a dump that is safe today is one libsignal
 version away from not being.
+
+## Ask WhatsApp Web for the protocol version on every connect
+
+Baileys ships a fixed protocol version. Once WhatsApp stops accepting it, every
+connect closes with 405 and the app reconnects forever, which is what happened
+to a deployment on 1 December 2026. `connectWhatsApp` now fetches the current
+version before opening each socket. A failed or slow fetch falls back to the
+bundled version, and the next reconnect tries again.
