@@ -153,7 +153,17 @@ const ASSET_CONTENT_TYPES: Record<string, string> = {
   '.svg': 'image/svg+xml',
   '.woff2': 'font/woff2',
   '.woff': 'font/woff',
+  '.png': 'image/png',
+  '.webmanifest': 'application/manifest+json',
 };
+
+// Served without an identity check: none of it says anything about the operator or their contacts, and a browser may fetch some of it outside the page's own session.
+const PUBLIC_FILES = new Set(['/favicon.svg', '/manifest.webmanifest', '/sw.js']);
+const PUBLIC_DIRECTORIES = ['/assets/', '/icons/'];
+
+function isPublicFile(pathname: string): boolean {
+  return PUBLIC_FILES.has(pathname) || PUBLIC_DIRECTORIES.some((directory) => pathname.startsWith(directory));
+}
 
 // Read per-request, not cached at startup — see docs/decisions.md's "Control page styling". A single try/catch (not existsSync+readFileSync) avoids racing a concurrent `vite build --watch`.
 function serveDistFile(res: ServerResponse, pathname: string): boolean {
@@ -650,7 +660,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse, deps: Co
   const { allowedLogin } = deps;
   const { pathname, searchParams } = new URL(req.url ?? '/', `http://${LOOPBACK_HOST}`);
 
-  if (req.method === 'GET' && (pathname === '/favicon.svg' || pathname.startsWith('/assets/')) && serveDistFile(res, pathname)) {
+  if (req.method === 'GET' && isPublicFile(pathname) && serveDistFile(res, pathname)) {
     return;
   }
 

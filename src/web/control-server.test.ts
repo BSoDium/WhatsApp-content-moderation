@@ -188,6 +188,17 @@ test('GET /assets/* (the built frontend bundle) is served with no auth headers a
   });
 });
 
+test('the files that make the app installable are served with no auth headers at all', async () => {
+  const expected = { '/manifest.webmanifest': /manifest\+json/, '/sw.js': /javascript/, '/icons/icon-192.png': /image\/png/ };
+  await withServer({}, async (base) => {
+    for (const [path, contentType] of Object.entries(expected)) {
+      const res = await fetch(`${base}${path}`);
+      assert.equal(res.status, 200, path);
+      assert.match(res.headers.get('content-type'), contentType);
+    }
+  });
+});
+
 test('rejects a request with no Tailscale-User-Login header', async () => {
   await withServer({}, async (base) => {
     const res = await fetch(`${base}/api/roster`);
