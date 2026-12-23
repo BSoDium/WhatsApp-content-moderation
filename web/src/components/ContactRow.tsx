@@ -50,6 +50,8 @@ export const ContactRow = memo(function ContactRow({ contact, monitored, entry, 
 
   return (
     <li
+      data-reorder-key={contact.id}
+      data-reorder-fill=""
       className={cn(
         ROW_LAYOUT,
         groupEdges(first, last),
