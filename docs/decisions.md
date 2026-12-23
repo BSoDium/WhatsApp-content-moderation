@@ -1988,7 +1988,11 @@ more show than a settings form needs.
 The profile menu is `GlassMorph`, not the kit's popover. The popover hands over
 between the control's glass and the panel's, so the contents vanish, an empty
 bubble reshapes, and the label returns in one frame. `GlassMorph` resizes a
-single `GlassPill` on a spring and cross-fades the contents on it.
+single `GlassPill` on a spring and cross-fades the contents on it. While
+it grows it dips, drifts up and outwards, and settles a moment later, as the
+kit's does: pinned to one corner it only stretches. The corner radius goes
+straight from the pill's to the panel's, because a rounder shape half way reads
+as the corners growing and shrinking back.
 
 Glass pictures everything on the page under its box, including what lies above
 it, and keeps that picture until it next redraws. Anything that slides over a
