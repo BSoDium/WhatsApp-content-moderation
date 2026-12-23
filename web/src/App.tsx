@@ -281,7 +281,7 @@ function App() {
               initial={false}
               animate={headerPaddingTarget(isDesktop, panelOpen)}
               transition={paneTransition}
-              className="@container/header flex-none px-4 pb-4 lg:px-8"
+              className="@container/header relative flex-none has-data-glass-expanded:z-30 px-4 pb-4 lg:px-8"
             >
               <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3">
                 {(!metaSettled || (meta && (meta.user || !meta.authRequired))) && (

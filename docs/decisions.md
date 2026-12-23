@@ -1978,6 +1978,11 @@ through `GlassLayer`'s `optics` prop; the profile pill and the toolbar use it.
 It also keeps the glass from swelling: a bar that grows leaves its tabs behind,
 and the light the kit adds on a press hid the label in dark mode.
 
+The profile menu is `GlassMorph`, not the kit's popover. The popover hands over
+between the control's glass and the panel's, so the contents vanish, an empty
+bubble reshapes, and the label returns in one frame. `GlassMorph` resizes a
+single `GlassPill` on a spring and cross-fades the contents on it.
+
 On phones the Settings/Policy/Activity actions moved from the header to a bar
 floating over the contact list, which is where the refraction has something to
 bend and where a thumb reaches. They are tabs, with a Contacts tab selected

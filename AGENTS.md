@@ -77,7 +77,8 @@ diff in this repo.
   `@ui-sdk/*` at the exact version the kit names. Glass is for controls; rows,
   cards, tables and sheets stay plain shadcn. Use `GlassSwitch`, not the kit's
   `Switch` directly: it adds the failed-save revert and the no-WebGL2 fallback.
-  Put clear glass on the page through `GlassPill`: the kit's default lighting
+  Put clear glass on the page through `GlassPill` (`GlassMorph` when it opens
+  into a panel): the kit's default lighting
   turns grey on a white page.
 - `web/src/demo/` is the fake backend behind the Vercel live demo
   (`web/demo.html`). Nothing in `main.tsx` or the real components may import
