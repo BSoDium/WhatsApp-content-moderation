@@ -2007,3 +2007,26 @@ renders the shadcn switch in that case.
 The cost is bundle size (about 125 kB more gzipped JavaScript) and a dependency
 on `@ui-sdk/*`, which is in beta and therefore pinned exactly. Both are
 acceptable for a single-operator app served over a LAN or tailnet.
+
+## The main page as grouped lists
+
+The overview and the contact list follow the inset grouped lists of iOS and macOS
+Settings: borderless grey groups, hairlines inset to the text, one switch per
+row. They share the `--group` tokens in `web/src/index.css`.
+
+**Colour marks exceptions.** The KPI tiles each had a gradient, an icon pattern
+and a coloured number, so a routine count was as loud as an error. Numbers and
+text are now in ink and only the small badge beside them is tinted. Likewise a row
+shows strikes and a block only when there are some; "0/3" and "Not blocked" on
+every line hid the few contacts that needed a look.
+
+**The overview no longer collapses on phones.** Its two compact rows are shorter
+than the collapsed tiles were, so the scroll-driven `--collapse` machinery went.
+The Activity panel still uses `StatTile`, at a fixed size.
+
+**Rows use `ModerationSwitch`, not `GlassSwitch`.** A glass switch draws on its own
+canvas and sets `touch-action: none`, so one per contact would cost a canvas each
+and stop the list from scrolling when a touch lands on a switch.
+
+**Message history is hidden on touch screens**, where nothing can hover to reveal
+it. It is one tap away on the contact's page.
