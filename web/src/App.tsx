@@ -10,7 +10,7 @@ import { useAnimatePanes } from '@/lib/useAnimatePanes';
 import { useMeta } from '@/lib/useMeta';
 import { useShadowMode } from '@/lib/useShadowMode';
 import { warmGlassControls } from '@/lib/warmGlassControls';
-import { useScrollLinkedStyle } from '@/lib/useScrollLinkedStyle';
+import { clamp01, useScrollLinkedStyle } from '@/lib/useScrollLinkedStyle';
 import { planPopState } from '@/lib/popStatePlan';
 import { historyIndex, popUrlStateIfPrevious, readUrlState, sameUrlState, toUrlState, writeUrlState, type PanelName, type UrlState } from '@/lib/urlState';
 import { TooltipProvider } from '@/components/ui/tooltip';
@@ -34,10 +34,7 @@ const DESKTOP_QUERY = '(min-width: 1024px)';
 const HEADER_PT_BROWSING = '5rem';
 const HEADER_PT_OPEN = '1.5rem';
 const HEADER_PT_MOBILE = '1rem';
-const COLLAPSE_AFTER_PX = 48;
-const EXPAND_BELOW_PX = 0;
-// How much shorter the KPI block gets when collapsed (see StatTile's COLLAPSE styles).
-const COLLAPSE_HEIGHT_DELTA_PX = 80;
+const FADE_RANGE_PX = 32;
 
 // Material 3's "emphasized decelerate" curve.
 const EMPHASIZED_DECELERATE_EASE: [number, number, number, number] = [0.19, 0, 0, 1];
@@ -169,23 +166,16 @@ function App() {
 
   const listPaneRef = useRef<HTMLElement>(null);
   const headerRef = useRef<HTMLDivElement>(null);
-  // `--collapse` lives on the sticky KPI block, not the scroller: a custom property is inherited, so setting it higher up restyles every contact row on each flip.
+  // `--fade` lives on the sticky block, not the scroller: a custom property is inherited, so setting it higher up restyles every contact row on each frame.
   const stickyRef = useRef<HTMLDivElement>(null);
-  // Mobile only: the pane scrolls as a whole, and the KPI block sticks once the header has scrolled away. `--collapse` flips between 0 and 1 and the tiles' CSS transitions animate it — scrubbing it with the scroll position re-laid-out the list every frame.
-  const applyCollapse = useCallback((scroller: HTMLElement) => {
-    const headerHeight = headerRef.current?.offsetHeight ?? 0;
-    const pastHeader = scroller.scrollTop - headerHeight;
-    const sticky = stickyRef.current;
-    if (!sticky) return;
-    const collapsed = sticky.style.getPropertyValue('--collapse') === '1';
-    // Collapsing shortens the pane; without this guard a short list would clamp scrollTop back under EXPAND_BELOW_PX and flip straight back.
-    const roomToCollapse = scroller.scrollHeight - scroller.clientHeight - COLLAPSE_HEIGHT_DELTA_PX > headerHeight + COLLAPSE_AFTER_PX;
-    if (!collapsed && pastHeader > COLLAPSE_AFTER_PX && roomToCollapse) sticky.style.setProperty('--collapse', '1');
-    else if (collapsed && pastHeader < EXPAND_BELOW_PX) sticky.style.setProperty('--collapse', '0');
+  // Mobile only: the pane scrolls as a whole, and the KPI block sticks once the header has scrolled away.
+  const applyFade = useCallback((scroller: HTMLElement) => {
+    const pastHeader = scroller.scrollTop - (headerRef.current?.offsetHeight ?? 0);
+    stickyRef.current?.style.setProperty('--fade', String(clamp01(pastHeader / FADE_RANGE_PX)));
   }, []);
-  useScrollLinkedStyle(listPaneRef, !isDesktop, applyCollapse);
+  useScrollLinkedStyle(listPaneRef, !isDesktop, applyFade);
   useEffect(() => {
-    if (isDesktop) stickyRef.current?.style.removeProperty('--collapse');
+    if (isDesktop) stickyRef.current?.style.removeProperty('--fade');
   }, [isDesktop]);
 
   function showPanel(panel: PanelName, contactId: string | null = null) {

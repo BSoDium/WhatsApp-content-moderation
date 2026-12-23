@@ -8,25 +8,10 @@ interface StatTileProps {
   value: number;
 }
 
-// `--collapse` (0 expanded, 1 collapsed) is flipped by the list pane's scroll handler on mobile; unset elsewhere, so tiles stay fully expanded. The transitions below animate the flip.
-const COLLAPSE = 'var(--collapse, 0)';
-const COLLAPSE_EASE = 'duration-300 ease-out motion-reduce:transition-none';
-
-const CARD_LAYOUT = cn('relative flex flex-col items-start justify-end overflow-hidden rounded-xl border border-border bg-card transition-[min-height,padding]', COLLAPSE_EASE);
-const CARD_STYLE: CSSProperties = {
-  minHeight: `calc(8rem - ${COLLAPSE} * 4.75rem)`,
-  padding: `calc(0.75rem - ${COLLAPSE} * 0.375rem) 1rem`,
-};
-// Scaled and faded rather than resized: animating width/height or font-size re-lays-out the tile every frame, which is what made the collapse drop frames.
-const ICON_STYLE: CSSProperties = {
-  transform: `scale(calc(1 - ${COLLAPSE}))`,
-  transformOrigin: 'top right',
-  opacity: `calc(1 - ${COLLAPSE})`,
-};
+const CARD_LAYOUT = 'relative flex min-h-32 flex-col items-start justify-end overflow-hidden rounded-xl border border-border bg-card px-4 py-3';
 // Center of the corner icon: its inset plus half its size. The pattern is masked out around it so the two layers never overlap.
 const CORNER_ICON_CENTER = '3rem';
 const PATTERN_STYLE: CSSProperties = {
-  opacity: `calc(1 - ${COLLAPSE})`,
   maskImage: `radial-gradient(circle at calc(100% - ${CORNER_ICON_CENTER}) ${CORNER_ICON_CENTER}, transparent 2.6rem, black 3.4rem), linear-gradient(to bottom left, black 15%, transparent 75%)`,
   maskComposite: 'intersect',
   WebkitMaskComposite: 'source-in',
@@ -43,11 +28,7 @@ const ICON_CLEARANCE_STYLE: CSSProperties = {
 const PATTERN_CELL_PX = 36;
 const PATTERN_ICON_PX = 14;
 const PATTERN_ICON_OFFSET_PX = (PATTERN_CELL_PX / 2 - PATTERN_ICON_PX) / 2;
-const VALUE_EXPANDED_SCALE = 1.5;
-const VALUE_STYLE: CSSProperties = {
-  transform: `scale(calc(${VALUE_EXPANDED_SCALE} - ${COLLAPSE} * ${VALUE_EXPANDED_SCALE - 1}))`,
-  transformOrigin: 'left bottom',
-};
+
 interface TileTone {
   card: string;
   value: string;
@@ -88,7 +69,7 @@ function IconPattern({ icon: Icon, className }: { icon: StatTileDef['icon']; cla
   const id = useId();
   const half = PATTERN_CELL_PX / 2;
   return (
-    <svg className={cn('pointer-events-none absolute inset-0 size-full transition-opacity', COLLAPSE_EASE, className)} style={PATTERN_STYLE} aria-hidden="true">
+    <svg className={cn('pointer-events-none absolute inset-0 size-full', className)} style={PATTERN_STYLE} aria-hidden="true">
       <defs>
         <pattern id={id} width={PATTERN_CELL_PX} height={PATTERN_CELL_PX} patternUnits="userSpaceOnUse">
           <Icon x={PATTERN_ICON_OFFSET_PX} y={PATTERN_ICON_OFFSET_PX} width={PATTERN_ICON_PX} height={PATTERN_ICON_PX} strokeWidth={1.5} />
@@ -106,12 +87,12 @@ export function StatTile({ def, value }: StatTileProps) {
   const tone = def.tone && !empty ? TONES[def.tone] : NEUTRAL_TONE;
 
   return (
-    <div className={cn(CARD_LAYOUT, 'text-left', tone.card)} style={CARD_STYLE}>
+    <div className={cn(CARD_LAYOUT, 'text-left', tone.card)}>
       <IconPattern icon={Icon} className={tone.pattern} />
       <div className="pointer-events-none absolute inset-0" style={{ ...ICON_CLEARANCE_STYLE, '--digits': String(value).length } as CSSProperties} aria-hidden="true">
-        <Icon className={cn('absolute top-3 right-3 size-18 transition-[transform,opacity]', COLLAPSE_EASE, tone.icon)} style={ICON_STYLE} strokeWidth={0.5} />
+        <Icon className={cn('absolute top-3 right-3 size-18', tone.icon)} strokeWidth={0.5} />
       </div>
-      <dd className={cn('order-1 text-2xl leading-none font-bold tracking-tight tabular-nums transition-transform', COLLAPSE_EASE, empty && 'text-muted-foreground/40', tone.value)} style={VALUE_STYLE}>
+      <dd className={cn('order-1 text-4xl leading-none font-bold tracking-tight tabular-nums', empty && 'text-muted-foreground/40', tone.value)}>
         {value}
       </dd>
       <dt className="order-2 mt-1 text-sm leading-tight font-medium text-muted-foreground">{def.label}</dt>
@@ -121,7 +102,7 @@ export function StatTile({ def, value }: StatTileProps) {
 
 export function StatTileSkeleton() {
   return (
-    <div className={CARD_LAYOUT} style={CARD_STYLE} aria-hidden="true">
+    <div className={CARD_LAYOUT} aria-hidden="true">
       <Skeleton className="absolute top-3 right-3 size-12" />
       <Skeleton className="h-9 w-14" />
       <Skeleton className="mt-2 h-4 w-20" />

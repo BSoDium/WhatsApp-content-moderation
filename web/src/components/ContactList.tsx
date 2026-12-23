@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { useAutoAnimate } from '@formkit/auto-animate/react';
+import { Search } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { matchesQuery } from '@/lib/contact';
 import { clamp01, useScrollLinkedStyle } from '@/lib/useScrollLinkedStyle';
@@ -55,7 +56,7 @@ export function ContactList({ contacts, roster, strikeLimits, selectedId, onSele
     [listRef],
   );
 
-  // On desktop the list scrolls inside a fixed pane; on mobile the whole pane scrolls and App drives `--fade` from `--collapse` instead.
+  // On desktop the list scrolls inside a fixed pane; on mobile the whole pane scrolls and App drives `--fade` instead.
   const applyFade = useCallback((scroller: HTMLElement) => {
     rootRef.current?.style.setProperty('--fade', String(clamp01(scroller.scrollTop / FADE_RANGE_PX)));
   }, []);
@@ -75,38 +76,43 @@ export function ContactList({ contacts, roster, strikeLimits, selectedId, onSele
     <div ref={rootRef} className="flex flex-col lg:h-full">
       <div ref={stickyRef} className="relative z-20 flex-none bg-background pt-2 pb-4 max-lg:sticky max-lg:top-0 lg:pt-0 lg:pb-0">
         {stickyTop && <div className="pb-4">{stickyTop}</div>}
-        <Input
-          type="search"
-          placeholder="Search by name or number…"
-          aria-label="Search by name or number"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          className="h-10 flex-none px-4"
-        />
+        <div className="relative">
+          <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+          <Input
+            type="search"
+            placeholder="Search by name or number"
+            aria-label="Search by name or number"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            className="h-10 rounded-full border-transparent bg-group pr-4 pl-10 dark:bg-group [&::-webkit-search-cancel-button]:opacity-60 [&::-webkit-search-cancel-button]:grayscale"
+          />
+        </div>
         <div
           aria-hidden="true"
           style={{ opacity: 'var(--fade, 0)' }}
-          className="pointer-events-none absolute inset-x-0 top-full h-8 bg-linear-to-b from-background to-transparent max-lg:transition-opacity max-lg:duration-300 max-lg:[--fade:var(--collapse,0)] lg:mt-4"
+          className="pointer-events-none absolute inset-x-0 top-full h-8 bg-linear-to-b from-background to-transparent lg:mt-4"
         />
       </div>
       <div className="relative min-h-0 flex-1 lg:mt-4">
         <ul
           ref={setListRef}
-          className="@container pb-24 lg:h-full lg:pb-8 lg:overflow-y-auto"
+          className="@container pb-28 lg:h-full lg:overflow-y-auto lg:pb-8"
           aria-label="Contacts"
           aria-busy={!initialLoadComplete}
         >
-          {!initialLoadComplete && Array.from({ length: SKELETON_ROW_COUNT }, (_, i) => <ContactRowSkeleton key={`skeleton-${i}`} />)}
+          {!initialLoadComplete && Array.from({ length: SKELETON_ROW_COUNT }, (_, i) => <ContactRowSkeleton key={`skeleton-${i}`} first={i === 0} last={i === SKELETON_ROW_COUNT - 1} />)}
           {initialLoadComplete && filtered.length === 0 && (
             <li className="py-6 text-center text-muted-foreground">{contacts.length === 0 ? 'No contacts to show.' : 'No contacts match your search.'}</li>
           )}
-          {moderated.length > 0 && <SectionHeading key="heading-moderated">Moderated</SectionHeading>}
-          {moderated.map((contact) => (
+          {moderated.length > 0 && <SectionHeading key="heading-moderated" title="Moderated" count={moderated.length} />}
+          {moderated.map((contact, index) => (
             <ContactRow
               key={contact.id}
               contact={contact}
               monitored={true}
               selected={contact.id === selectedId}
+              first={index === 0}
+              last={index === moderated.length - 1}
               onSelect={onSelect}
               entry={rosterById.get(contact.id)}
               strikeLimits={strikeLimits}
@@ -115,14 +121,15 @@ export function ContactList({ contacts, roster, strikeLimits, selectedId, onSele
               onUnblock={onUnblock}
             />
           ))}
-          {moderated.length > 0 && others.length > 0 && <li key="divider" role="separator" className="mx-2 my-2 border-t" />}
-          {others.length > 0 && <SectionHeading key="heading-others">Other contacts</SectionHeading>}
-          {others.map((contact) => (
+          {others.length > 0 && <SectionHeading key="heading-others" title="Other contacts" count={others.length} />}
+          {others.map((contact, index) => (
             <ContactRow
               key={contact.id}
               contact={contact}
               monitored={false}
               selected={contact.id === selectedId}
+              first={index === 0}
+              last={index === others.length - 1}
               onSelect={onSelect}
               entry={rosterById.get(contact.id)}
               strikeLimits={strikeLimits}
@@ -137,12 +144,13 @@ export function ContactList({ contacts, roster, strikeLimits, selectedId, onSele
   );
 }
 
-function SectionHeading({ children }: { children: string }) {
+function SectionHeading({ title, count }: { title: string; count: number }) {
   return (
-    <li className="px-2 pb-1 pt-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground first:pt-0">
-      <span role="heading" aria-level={2}>
-        {children}
+    <li className="flex items-baseline gap-2 px-4 pt-6 pb-2 first:pt-0">
+      <span role="heading" aria-level={2} className="font-semibold">
+        {title}
       </span>
+      <span className="text-sm text-muted-foreground tabular-nums">{count}</span>
     </li>
   );
 }
