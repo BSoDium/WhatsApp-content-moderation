@@ -22,13 +22,19 @@ const TABS: { name: PanelName | typeof CONTACTS; label: string; icon: LucideIcon
   { name: 'activity', label: 'Activity', icon: Activity },
 ];
 
+/** The kit raises a second lens under a press held on an unselected tab. Ending that press for it leaves only the lens that travels there on the click. */
+function keepLensDown(pointerId: number): void {
+  window.dispatchEvent(new PointerEvent('pointercancel', { pointerId }));
+}
+
 export function PanelToolbar({ floating, openPanel, onSelect }: PanelToolbarProps) {
   const selected = openPanel ?? CONTACTS;
 
   return (
     <Tabs.Root value={selected} activationMode="manual">
       <Tabs.List asChild aria-label="Control panels">
-        <GlassPill className="isolate gap-0.5 p-1">
+        {/* The second canvas is the lens. It takes no optics, and the kit's shading makes it darker than the bar it slides over. */}
+        <GlassPill className="isolate gap-0.5 p-1 [&>canvas~canvas]:transition-[filter] [&>canvas~canvas]:duration-200 data-glass-traveling:[&>canvas~canvas]:brightness-110 dark:data-glass-traveling:[&>canvas~canvas]:brightness-135">
           <GlassLens value={selected} orientation="horizontal" />
           {TABS.map(({ name, label, icon: Icon }) => (
             <Tabs.Trigger
@@ -42,6 +48,9 @@ export function PanelToolbar({ floating, openPanel, onSelect }: PanelToolbarProp
                 floating ? 'h-13 w-18 flex-col gap-0.5 text-[11px] font-medium' : 'h-9 gap-2 px-4 text-sm font-semibold @max-[42rem]/header:px-3',
                 name === selected ? 'text-foreground' : 'text-foreground/70 hover:bg-foreground/6 hover:text-foreground',
               )}
+              onPointerDown={(event) => {
+                if (name !== selected) keepLensDown(event.pointerId);
+              }}
               onClick={() => {
                 if (name !== selected) onSelect(name === CONTACTS ? null : name);
               }}
