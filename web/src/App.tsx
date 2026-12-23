@@ -6,14 +6,15 @@ import { useStrikeLimits } from '@/lib/useStrikeLimits';
 import { useMediaQuery } from '@/lib/useMediaQuery';
 import { useTitleBarArea } from '@/lib/useTitleBarArea';
 import { useViewportWidth } from '@/lib/useViewportWidth';
-import { detailPaneTarget, isWideViewport, listPaneTarget, PANE_SIDE_PADDING_PX } from '@/lib/paneLayout';
+import { detailPaneTarget, detailPaneWidth, isWideViewport, listPaneTarget, PANE_SIDE_PADDING_PX } from '@/lib/paneLayout';
 import { useAnimatePanes } from '@/lib/useAnimatePanes';
 import { titleBarRowInsets, titleBarRowTop, type TitleBarArea } from '@/lib/titleBar';
 import { useMeta } from '@/lib/useMeta';
 import { useShadowMode } from '@/lib/useShadowMode';
 import { warmGlassControls } from '@/lib/warmGlassControls';
 import { clamp01, useScrollLinkedStyle } from '@/lib/useScrollLinkedStyle';
-import type { SaveStatus } from '@/lib/useSettings';
+import { saveFeedback } from '@/lib/saveFeedback';
+import { useSaveFeedback } from '@/lib/useSaveFeedback';
 import { planPopState } from '@/lib/popStatePlan';
 import { historyIndex, popUrlStateIfPrevious, readUrlState, sameUrlState, toUrlState, writeUrlState, type PanelName, type UrlState } from '@/lib/urlState';
 import { TooltipProvider } from '@/components/ui/tooltip';
@@ -25,7 +26,7 @@ import { DiagnosticsPopover } from '@/components/DiagnosticsPopover';
 import { SignedInUserSkeleton } from '@/components/SignedInUser';
 import { PanelToolbar } from '@/components/PanelToolbar';
 import { PolicyEditor } from '@/components/PolicyEditor';
-import { SaveStatusIndicator } from '@/components/SaveStatusIndicator';
+import { SaveToast } from '@/components/SaveToast';
 import { SettingsPanel } from '@/components/SettingsPanel';
 import { BannerReveal } from '@/components/BannerReveal';
 import { ErrorBanner } from '@/components/ErrorBanner';
@@ -46,9 +47,9 @@ const MOVE_TRANSITION = { duration: 0.5, ease: EMPHASIZED_DECELERATE_EASE };
 const FADE_TRANSITION = { duration: 0.5, ease: EMPHASIZED_DECELERATE_EASE };
 const INSTANT_TRANSITION = { duration: 0 };
 
-const PAGE_HEADINGS: Record<PanelName | 'contacts', { title: string; description?: string }> = {
+const PAGE_HEADINGS: Record<PanelName | 'contacts', { title: string; description: string }> = {
   contacts: { title: 'WhatsApp moderation control', description: 'Flip a switch to moderate a contact, or tap their name for detailed controls.' },
-  settings: { title: 'Settings' },
+  settings: { title: 'Settings', description: 'Changes are saved automatically.' },
   policy: { title: 'Moderation policy', description: "The rules every message is judged against. Exceptions for one person go on that contact's page." },
   activity: { title: 'Moderation activity', description: 'Every message this app has classified, warned about or deleted.' },
 };
@@ -70,7 +71,6 @@ function App() {
     selectedId,
     setSelectedId,
     error,
-    dismissError,
     setMonitored,
     runCommand,
     setEscalation,
@@ -95,7 +95,7 @@ function App() {
   // Bumped on every request for the Activity page, so it remounts with that request's contact filter.
   const [activitySeq, setActivitySeq] = useState(0);
   const [policyDraft, setPolicyDraft] = useState<string | null>(null);
-  const [settingsSaveStatus, setSettingsSaveStatus] = useState<SaveStatus>('idle');
+  const saveFeedbackState = useSaveFeedback();
 
   useEffect(warmGlassControls, []);
 
@@ -294,7 +294,8 @@ function App() {
 
   return (
     <TooltipProvider>
-      <div className="relative min-h-screen overflow-x-hidden bg-background text-foreground">
+      {/* A failed save stays on screen, so every page gets room to scroll its last controls clear of the pill. */}
+      <div className={cn('relative min-h-screen overflow-x-hidden bg-background text-foreground', saveFeedbackState.failures.length > 0 && '[--save-failure-room:4rem]')}>
         {/* The detail pane below is deliberately not a flex item: an absolutely positioned one with a percentage right/width resolves against the wrong containing block in Chrome under this row's overflow-hidden. */}
         <div className="flex min-h-screen">
           <motion.section
@@ -333,7 +334,7 @@ function App() {
                     isWide && openPanel === null && 'max-w-[35.5rem]',
                   )}
                 >
-                  {openPanel === 'settings' ? <SaveStatusIndicator status={settingsSaveStatus} /> : heading.description}
+                  {heading.description}
                 </p>
                 {isDesktop && (
                   <motion.div
@@ -348,15 +349,18 @@ function App() {
                 {/* Takes what the description leaves, up to the width of the tab bar above it. */}
                 {isWide && <div ref={setSearchSlot} hidden={openPanel !== null} className="absolute right-0 bottom-0 w-[clamp(15rem,100cqw-36rem,28rem)]" />}
               </div>
-              <AnimatePresence initial={false}>
-                {shadowMode && (
+              {/* Remounted by each page, so a banner that doesn't belong on it is simply not there, rather than folding away after the page has changed. */}
+              <AnimatePresence key={openPanel ?? 'contacts'} initial={false}>
+                {/* In Settings the switch's own row says it. */}
+                {shadowMode && openPanel !== 'settings' && (
                   <BannerReveal key="shadow-mode-banner" animate={initialDataSettled}>
                     <ShadowModeBanner onOpenSettings={() => showPanel('settings')} />
                   </BannerReveal>
                 )}
-                {error && (
+                {/* The other pages report what they failed to load themselves. */}
+                {error && openPanel === null && (
                   <BannerReveal key="error-banner" animate={initialDataSettled}>
-                    <ErrorBanner error={error} onDismiss={dismissError} />
+                    <ErrorBanner error={error} />
                   </BannerReveal>
                 )}
               </AnimatePresence>
@@ -390,7 +394,7 @@ function App() {
                   searchSlot={searchSlot}
                 />
               </div>
-              {openPanel === 'settings' && <SettingsPanel isDesktop={isDesktop} onSaveStatusChange={setSettingsSaveStatus} />}
+              {openPanel === 'settings' && <SettingsPanel isDesktop={isDesktop} />}
               {openPanel === 'policy' && <PolicyEditor isDesktop={isDesktop} draft={policyDraft} onDraftChange={setPolicyDraft} />}
               {openPanel === 'activity' && <ActivityPanel key={activitySeq} isDesktop={isDesktop} initialContactId={activityContactId} contacts={contacts} />}
             </div>
@@ -440,6 +444,19 @@ function App() {
             onViewHistory={(contactId) => showPanel('activity', contactId)}
           />
         </motion.section>
+
+        <motion.div
+          initial={false}
+          animate={{ left: isDesktop && panelOpen ? viewportWidth - detailPaneWidth(viewportWidth) : 0 }}
+          transition={paneTransition}
+          className={cn(
+            'pointer-events-none fixed right-0 z-20 flex justify-center px-4 transition-[bottom] duration-[250ms] ease-in-out lg:bottom-6',
+            // On phones it rides above the tab bar, which an open contact covers.
+            panelOpen ? 'bottom-[max(1rem,env(safe-area-inset-bottom))]' : 'bottom-[calc(max(1rem,env(safe-area-inset-bottom))+4.5rem)]',
+          )}
+        >
+          <SaveToast state={saveFeedbackState} onDismiss={saveFeedback.dismissFailures} />
+        </motion.div>
 
         <UnsavedChangesDialog
           open={pendingSelection !== undefined}

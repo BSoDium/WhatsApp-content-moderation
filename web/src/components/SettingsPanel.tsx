@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Input } from '@/components/ui/input';
 import { Separator } from '@/components/ui/separator';
 import { ErrorBanner } from './ErrorBanner';
+import { FieldNote } from './FieldNote';
 import { Page } from './Page';
 import { GlassSwitch } from './GlassSwitch';
 import { SettingRow } from './SettingRow';
@@ -9,13 +10,13 @@ import { ModelSelect } from './ModelSelect';
 import { MissingModelHint } from './MissingModelHint';
 import { MODEL_SETTINGS, isModelMissing } from '@/lib/modelSettings';
 import { useInstalledModels, type InstalledModel } from '@/lib/useInstalledModels';
-import { useSettingsList, type SaveStatus } from '@/lib/useSettings';
+import { useSaveFailure } from '@/lib/useSaveFeedback';
+import { settingSaveKey, useSettingsList } from '@/lib/useSettings';
+import { SHADOW_MODE_KEY } from '@/lib/useShadowMode';
 import type { Setting } from '@/lib/types';
 
 interface SettingsPanelProps {
   isDesktop: boolean;
-  // The status is shown under the page title, which belongs to the app's header.
-  onSaveStatusChange: (status: SaveStatus) => void;
 }
 
 const SECTION_TITLES: Record<Setting['section'], string> = {
@@ -26,7 +27,7 @@ const SECTION_TITLES: Record<Setting['section'], string> = {
   calls: 'Nuisance calls',
 };
 
-// Stacked, or side by side on a wide page. Fixed rather than balanced by CSS columns, so an error message can't push a section across while it is being edited.
+// Stacked, or side by side on a wide page. Fixed rather than balanced by CSS columns, so a note can't push a section across while it is being edited.
 const SECTION_COLUMNS: Setting['section'][][] = [
   ['general', 'classifier', 'warning'],
   ['strikes', 'calls'],
@@ -35,25 +36,30 @@ const SECTION_COLUMNS: Setting['section'][][] = [
 // Mirrors validateValue() in src/store/settings.ts; the server's check stays authoritative.
 function clientValidationError(setting: Setting, raw: string): string | undefined {
   if (setting.type === 'string') {
-    if (setting.required && raw.trim() === '') return `${setting.label} must not be empty`;
+    if (setting.required && raw.trim() === '') return "Can't be empty.";
     return undefined;
   }
   const num = Number(raw);
-  if (raw.trim() === '' || Number.isNaN(num) || !Number.isFinite(num)) return `${setting.label} must be a number`;
-  if (setting.type === 'int' && !Number.isInteger(num)) return `${setting.label} must be an integer`;
-  if (setting.min !== undefined && num < setting.min) return `${setting.label} must be at least ${setting.min}`;
+  if (raw.trim() === '' || Number.isNaN(num) || !Number.isFinite(num)) return 'Must be a number.';
+  if (setting.type === 'int' && !Number.isInteger(num)) return 'Must be a whole number.';
+  if (setting.min !== undefined && num < setting.min) return `Must be at least ${setting.min}.`;
   return undefined;
 }
 
-interface SettingFieldProps {
+interface SettingItemProps {
   setting: Setting;
   pending: boolean;
   installedModels: InstalledModel[] | null;
-  onSave: (key: string, value: string) => Promise<boolean>;
-  onValidationChange: (key: string, error: string | undefined) => void;
+  onSave: (setting: Setting, value: string) => Promise<boolean>;
 }
 
-function SettingField({ setting, pending, installedModels, onSave, onValidationChange }: SettingFieldProps) {
+interface SettingFieldProps extends SettingItemProps {
+  invalid: boolean;
+  noteId: string;
+  onValidationChange: (error: string | undefined) => void;
+}
+
+function SettingField({ setting, pending, installedModels, invalid, noteId, onSave, onValidationChange }: SettingFieldProps) {
   const [draft, setDraft] = useState(setting.value);
   const lastSyncedValue = useRef(setting.value);
 
@@ -64,8 +70,8 @@ function SettingField({ setting, pending, installedModels, onSave, onValidationC
   }, [setting.value]);
 
   async function commit(next: string) {
-    const ok = await onSave(setting.key, next);
-    // A rejected value was never applied, so revert instead of leaving invalid text with no other sign the edit failed.
+    const ok = await onSave(setting, next);
+    // A rejected value was never applied, so the field goes back to what the server holds.
     const synced = ok ? next : setting.value;
     lastSyncedValue.current = synced;
     setDraft(synced);
@@ -109,35 +115,67 @@ function SettingField({ setting, pending, installedModels, onSave, onValidationC
       step={setting.type === 'float' ? 'any' : undefined}
       min={setting.min}
       disabled={pending}
+      aria-label={setting.label}
+      aria-invalid={invalid || undefined}
+      aria-describedby={noteId}
       className="w-40 bg-background"
       onChange={(e) => {
         setDraft(e.target.value);
-        onValidationChange(setting.key, undefined);
+        onValidationChange(undefined);
       }}
       onBlur={() => {
-        if (draft === setting.value) return;
-        const validationError = clientValidationError(setting, draft);
-        onValidationChange(setting.key, validationError);
-        if (validationError) return;
+        const validationError = draft === setting.value ? undefined : clientValidationError(setting, draft);
+        onValidationChange(validationError);
+        if (draft === setting.value || validationError) return;
         commit(draft);
       }}
     />
   );
 }
 
-export function SettingsPanel({ isDesktop, onSaveStatusChange }: SettingsPanelProps) {
-  const { settings, loading, error, pendingKeys, saveStatus, refresh, save } = useSettingsList();
-  const installedModels = useInstalledModels();
-  const [validationErrors, setValidationErrors] = useState<Record<string, string | undefined>>({});
+function SettingItem({ setting, pending, installedModels, onSave }: SettingItemProps) {
+  const [validationError, setValidationError] = useState<string | undefined>(undefined);
+  const saveFailure = useSaveFailure(settingSaveKey(setting.key));
+  const noteId = `${setting.key}-note`;
 
-  useEffect(() => {
-    onSaveStatusChange(saveStatus);
-    return () => onSaveStatusChange('idle');
-  }, [saveStatus, onSaveStatusChange]);
-
-  function setValidationError(key: string, validationError: string | undefined) {
-    setValidationErrors((prev) => (prev[key] === validationError ? prev : { ...prev, [key]: validationError }));
+  function renderNote() {
+    if (validationError) return <FieldNote tone="error" id={noteId}>{validationError}</FieldNote>;
+    // The reason is in the save pill, which also offers the retry.
+    if (saveFailure) return <FieldNote tone="error" id={noteId}>Not saved, so the previous value is back.</FieldNote>;
+    if (isModelMissing(setting, installedModels)) {
+      return (
+        <FieldNote tone="caution" id={noteId}>
+          <MissingModelHint model={setting.value} />
+        </FieldNote>
+      );
+    }
+    if (setting.key === SHADOW_MODE_KEY && setting.value === '1') return <FieldNote tone="caution">No messages are being moderated.</FieldNote>;
+    return undefined;
   }
+
+  return (
+    <SettingRow
+      title={setting.label}
+      description={setting.description}
+      control={
+        <SettingField
+          setting={setting}
+          pending={pending}
+          installedModels={installedModels}
+          invalid={validationError !== undefined}
+          noteId={noteId}
+          onSave={onSave}
+          onValidationChange={setValidationError}
+        />
+      }
+      note={renderNote()}
+    />
+  );
+}
+
+export function SettingsPanel({ isDesktop }: SettingsPanelProps) {
+  const { settings, loading, error, pendingKeys, refresh, save } = useSettingsList();
+  const installedModels = useInstalledModels();
 
   function renderSection(section: Setting['section']) {
     const sectionSettings = settings.filter((s) => s.section === section);
@@ -149,12 +187,7 @@ export function SettingsPanel({ isDesktop, onSaveStatusChange }: SettingsPanelPr
           {sectionSettings.map((setting, i) => (
             <div key={setting.key}>
               {i > 0 && <Separator />}
-              <SettingRow
-                title={setting.label}
-                description={setting.description}
-                control={<SettingField setting={setting} pending={pendingKeys.has(setting.key)} installedModels={installedModels} onSave={save} onValidationChange={setValidationError} />}
-                error={validationErrors[setting.key] ?? (isModelMissing(setting, installedModels) ? <MissingModelHint model={setting.value} /> : undefined)}
-              />
+              <SettingItem setting={setting} pending={pendingKeys.has(setting.key)} installedModels={installedModels} onSave={save} />
             </div>
           ))}
         </div>
@@ -164,7 +197,7 @@ export function SettingsPanel({ isDesktop, onSaveStatusChange }: SettingsPanelPr
 
   return (
     <Page label="Settings" isDesktop={isDesktop}>
-      {error && <ErrorBanner error={{ ...error, retry: refresh }} onDismiss={() => {}} />}
+      {error && <ErrorBanner error={{ title: "Couldn't load settings", description: error, retry: refresh }} />}
       {!loading && (
         <div className="grid flex-none items-start gap-6 @min-[75rem]:grid-cols-2 @min-[75rem]:gap-3">
           {SECTION_COLUMNS.map((sections) => (

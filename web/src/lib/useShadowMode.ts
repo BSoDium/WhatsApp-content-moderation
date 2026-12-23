@@ -3,7 +3,7 @@ import { apiFetch } from './api';
 import { subscribeControlEvents } from './controlEvents';
 import type { Setting } from './types';
 
-const SHADOW_MODE_KEY = 'SHADOW_MODE';
+export const SHADOW_MODE_KEY = 'SHADOW_MODE';
 
 // `shadowMode` is false until the first response, so the banner never flashes on for a deployment that has it off.
 export function useShadowMode(): { shadowMode: boolean; settled: boolean } {

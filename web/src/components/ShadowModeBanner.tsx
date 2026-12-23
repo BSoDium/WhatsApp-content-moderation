@@ -1,23 +1,15 @@
-import { Alert, AlertTitle, AlertDescription, AlertAction } from '@/components/ui/alert';
-import { Button } from '@/components/ui/button';
+import { Eye } from 'lucide-react';
+import { Notice } from './Notice';
 
 interface ShadowModeBannerProps {
   onOpenSettings: () => void;
 }
 
-// Persistent and not dismissible: shadow mode silently disables every action, so it must stay visible until switched off.
+// Persistent and not dismissible: shadow mode silently disables every action. It leads to the switch rather than flipping it, because turning it off starts deleting and blocking at once.
 export function ShadowModeBanner({ onOpenSettings }: ShadowModeBannerProps) {
   return (
-    <Alert variant="destructive" className="has-data-[slot=alert-action]:pr-32">
-      <AlertTitle>Shadow mode is on — moderation is not active</AlertTitle>
-      <AlertDescription>
-        Messages are classified and logged, but nothing is deleted, warned about or blocked. Turn it off in Settings once the activity log looks right.
-      </AlertDescription>
-      <AlertAction>
-        <Button variant="destructive" size="sm" onClick={onOpenSettings}>
-          Open settings
-        </Button>
-      </AlertAction>
-    </Alert>
+    <Notice tone="caution" icon={Eye} title="Shadow mode is on" link={{ destination: 'open Settings', onOpen: onOpenSettings }}>
+      Nothing is deleted, warned about or blocked. Turn it off in Settings once the activity log looks right.
+    </Notice>
   );
 }
