@@ -69,6 +69,14 @@ diff in this repo.
   `web/`) rather than writing it by hand, and decline any overwrite prompt for
   a component that already exists. Don't restyle the generated files; compose
   them in feature components under `web/src/components/`.
+- Floating and tactile controls (the panel toolbar, on/off switches, the status
+  popover, the unsaved-changes dialog, the policy's Save) are
+  [Liquid Glass UI](https://github.com/bilalgursen/liquid-glass). Its files in
+  `web/src/components/liquid-glass/` are verbatim copies: never edit, reformat
+  or lint-fix them, customise through props and classes only, and keep
+  `@ui-sdk/*` at the exact version the kit names. Glass is for controls; rows,
+  cards, tables and sheets stay plain shadcn. Use `GlassSwitch`, not the kit's
+  `Switch` directly: it adds the failed-save revert and the no-WebGL2 fallback.
 - `web/src/demo/` is the fake backend behind the Vercel live demo
   (`web/demo.html`). Nothing in `main.tsx` or the real components may import
   from it, so it never reaches `web/dist/`; keep `web/src/demo/settings.ts` in

@@ -1962,3 +1962,22 @@ connect closes with 405 and the app reconnects forever, which is what happened
 to a deployment on 1 December 2026. `connectWhatsApp` now fetches the current
 version before opening each socket. A failed or slow fetch falls back to the
 bundled version, and the next reconnect tries again.
+
+## Liquid Glass UI for the controls, shadcn for everything else
+
+The control app's floating and tactile controls use
+[Liquid Glass UI](https://github.com/bilalgursen/liquid-glass) (MIT), copied
+verbatim into `web/src/components/liquid-glass/` from upstream commit
+`eb79ea7`. Rows, cards, tables, inputs and sheets stay shadcn: the kit's own
+guidance is glass on controls and plain panels, and clear glass over a flat
+surface only reads as a grey pill.
+
+On phones the Settings/Policy/Activity actions moved from the header to a bar
+floating over the contact list, which is where the refraction has something to
+bend and where a thumb reaches. The kit draws through WebGL2 and falls back to
+plain CSS without it, except its switch, which would be invisible; `GlassSwitch`
+renders the shadcn switch in that case.
+
+The cost is bundle size (about 125 kB more gzipped JavaScript) and a dependency
+on `@ui-sdk/*`, which is in beta and therefore pinned exactly. Both are
+acceptable for a single-operator app served over a LAN or tailnet.
