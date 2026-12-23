@@ -64,6 +64,13 @@ export function matchesQuery(contact: Contact, query: string): boolean {
   return digits.length > 0 && contact.id.split('@')[0].includes(digits);
 }
 
+const PHONE_JID_SUFFIX = '@s.whatsapp.net';
+
+// WhatsApp only links to a chat by phone number. A contact known by their private `@lid` id alone has none to link to.
+export function chatUrl(contactId: string): string | null {
+  return contactId.endsWith(PHONE_JID_SUFFIX) ? `https://wa.me/${contactId.slice(0, -PHONE_JID_SUFFIX.length)}` : null;
+}
+
 // Strikes and a block outlive the roster row, so a contact switched off after being blocked is only described by the contacts feed.
 export function moderationState(contact: Contact, entry: RosterEntry | undefined): { strikeCount: number; block: { unblockAt: number } | null } {
   return {
