@@ -89,6 +89,10 @@ diff in this repo.
   from it, so it never reaches `web/dist/`; keep `web/src/demo/settings.ts` in
   step with `src/store/settings.ts`, and keep every name, message and number
   in it fictional.
+- The service worker (`web/src/service-worker/sw.ts`) must never store an
+  `/api` response: contacts, messages and photos stay off the device. Subscribe
+  to `/api/events` through `subscribeControlEvents`, never a bare `EventSource`,
+  which stays dead after the server restarts behind a proxy.
 - Every new component gets a Storybook story next to it, and any new
   `/api/*` route it calls gets a mock route in `App.stories.tsx`.
 
