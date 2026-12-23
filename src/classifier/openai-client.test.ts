@@ -117,6 +117,38 @@ test('remembers a refused json_schema, so the next call for that model goes stra
   assert.deepEqual(seen[0].body.response_format, { type: 'json_object' });
 });
 
+test('retries with the schema in the prompt when the server accepts json_schema but ignores it, and remembers that', async () => {
+  responder = (entry, res) => {
+    const { type } = entry.body.response_format as { type: string };
+    reply(res, 200, { choices: [{ message: { content: type === 'json_schema' ? 'Not a violation.' : '```json\n{"flagged":true}\n```' } }] });
+  };
+
+  const first = await client().chat({ model: 'ignores-schema', messages: [], format: SCHEMA });
+  assert.equal(first.message.content, '{"flagged":true}');
+  assert.equal(seen.length, 2);
+
+  await client().chat({ model: 'ignores-schema', messages: [], format: SCHEMA });
+  assert.equal(seen.length, 1);
+});
+
+test('a model that never returns the asked JSON is retried once, then its reply is handed back unparsed', async () => {
+  responder = (_seen, res) => reply(res, 200, { choices: [{ message: { content: 'I cannot help with that.' } }] });
+
+  const result = await client().chat({ model: 'refuses', messages: [], format: SCHEMA });
+
+  assert.equal(result.message.content, 'I cannot help with that.');
+  assert.equal(seen.length, 2);
+});
+
+test('a JSON reply cut off at the token limit is not retried', async () => {
+  responder = (_seen, res) => reply(res, 200, { choices: [{ message: { content: '{"flag' }, finish_reason: 'length' }] });
+
+  const result = await client().chat({ model: 'cut-off', messages: [], format: SCHEMA });
+
+  assert.equal(result.done_reason, 'length');
+  assert.equal(seen.length, 1);
+});
+
 test('a 400 that names no adjustable parameter is not retried', async () => {
   responder = (_seen, res) => reply(res, 400, { error: 'model not found' });
 
