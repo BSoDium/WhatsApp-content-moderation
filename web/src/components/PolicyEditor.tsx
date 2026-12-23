@@ -78,7 +78,7 @@ export function PolicyEditor({ open, onOpenChange, skipInitialAnimation }: Polic
             {dirty && <p className="text-sm text-muted-foreground">Unsaved changes</p>}
             <GlassActionButton
               material="tinted"
-              className="bg-primary text-primary-foreground"
+              className="bg-primary text-primary-foreground dark:bg-neutral-700 dark:text-white"
               icon={<Check aria-hidden="true" />}
               pendingLabel="Saving"
               successLabel="Saved"
