@@ -2016,6 +2016,15 @@ another page. The kit draws through WebGL2 and falls back to
 plain CSS without it, except its switch, which would be invisible; `GlassSwitch`
 renders the shadcn switch in that case.
 
+The kit has nothing for a device that can draw the glass but not smoothly, nor
+for the system's reduced transparency setting. `web/src/lib/solidGlass.ts` adds
+both: glass controls become opaque CSS. Speed is measured while the tabs or the
+profile menu move, not guessed from the device, and three choppy animations in a
+row turn the glass off for that tab session, so a device that was only busy gets
+it back. The limit is 25 frames a second because phones in low power mode hold
+pages to 30. Safari does not report reduced transparency (December 2026), so
+there only the speed check applies.
+
 The cost is bundle size (about 125 kB more gzipped JavaScript) and a dependency
 on `@ui-sdk/*`, which is in beta and therefore pinned exactly. Both are
 acceptable for a single-operator app served over a LAN or tailnet.

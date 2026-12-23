@@ -1,6 +1,7 @@
 import type { ComponentProps } from 'react';
 import { GlassLayer } from '@/components/liquid-glass/glass-layer';
 import { CLEAR_DARK, CLEAR_OPTICS, PANEL_GLASS } from '@/lib/glassLook';
+import { useSolidGlass } from '@/lib/solidGlass';
 import { cn } from '@/lib/utils';
 
 const GLASS = {
@@ -12,6 +13,7 @@ const GLASS = {
 
 const NO_WEBGL_PANEL = 'bg-white/90 dark:bg-neutral-900/90';
 const NO_WEBGL_LOOK = 'border border-black/10 bg-white/60 shadow-xs backdrop-blur-md dark:border-white/15 dark:bg-white/10';
+const SOLID_LOOK = 'border border-black/10 bg-white shadow-xs dark:border-white/15 dark:bg-[#1c1c1e]';
 
 interface GlassPillProps extends ComponentProps<'div'> {
   // Where the glass is: on blank page, over content that scrolls, or grown into a panel of text over the page.
@@ -20,10 +22,11 @@ interface GlassPillProps extends ComponentProps<'div'> {
 
 /** A pill of clear glass, relit so that it stays bright on this app's flat white and near-black pages. */
 export function GlassPill({ className, children, placement = 'resting', ...props }: GlassPillProps) {
+  const solid = useSolidGlass();
   return (
-    <div data-glass-host="" className={cn('relative inline-flex items-center rounded-full', NO_WEBGL_LOOK, placement === 'panel' && NO_WEBGL_PANEL, className)} {...props}>
+    <div data-glass-host="" className={cn('relative inline-flex items-center rounded-full', solid ? SOLID_LOOK : [NO_WEBGL_LOOK, placement === 'panel' && NO_WEBGL_PANEL], className)} {...props}>
       {/* Glass that swells outgrows what is nested in it, and floods with light on a press, which hides white text in dark mode. */}
-      <GlassLayer {...GLASS[placement]} swell={false} />
+      <GlassLayer {...GLASS[placement]} swell={false} disabled={solid} />
       {children}
     </div>
   );

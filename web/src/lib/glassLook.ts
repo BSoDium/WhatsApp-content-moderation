@@ -28,3 +28,10 @@ export const PANEL_GLASS: { tint: number; blur: number; optics: GlassOptics } = 
   blur: 16,
   optics: { ...CLEAR_OPTICS, refraction: 0, dark: { ...CLEAR_DARK, tint: 0.9 } },
 };
+
+// The dialog's glass has no off switch, so there it is covered by its own tint.
+export const SOLID_PANEL_GLASS: typeof PANEL_GLASS = {
+  tint: 1,
+  blur: 0,
+  optics: { ...PANEL_GLASS.optics, dark: { ...CLEAR_DARK, tint: 1 } },
+};

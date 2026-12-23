@@ -1,4 +1,5 @@
 import { getGlassEngine } from '@/components/liquid-glass/engine';
+import { prefersSolidGlass } from '@/lib/solidGlass';
 import type { GlassViewSpec } from '@/components/liquid-glass/controls/glass/runtime';
 
 const FALLBACK_DELAY_MS = 1000;
@@ -21,7 +22,7 @@ async function warm(): Promise<void> {
 
 /** Compiles the kit's switch shaders while the page is idle. Otherwise the first switch does it, in the middle of the transition that brings it in. */
 export function warmGlassControls(): void {
-  if (!getGlassEngine()) return;
+  if (prefersSolidGlass() || !getGlassEngine()) return;
   // Nothing depends on it: a switch that mounts asks for the same runtime and reports the failure itself.
   const start = () => void warm().catch(() => undefined);
   // Safari has no requestIdleCallback.
