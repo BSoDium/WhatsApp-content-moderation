@@ -2072,6 +2072,24 @@ width hook went with it.
   discard it, but nobody expects switching tabs to.
 - The `openPanel` query parameter keeps its name so existing links still work.
 
+## Two contact columns on wide screens
+
+The page was one 960 px column however wide the window was. Stretching it would only
+have moved each switch further from its name, so from 1400 px the two sections of the
+list, Moderated and Other contacts, sit side by side, and each scrolls on its own.
+The KPI tiles share the columns' gap, so two of them line up with each column. The
+search field covers both columns and sits under the tab bar, which leaves
+more height for rows. Below 1400 px nothing changed.
+
+- **Opening a contact keeps both columns.** The contact pane takes 36% of the window
+  (500 to 760 px) there instead of half, because a list that drops to one column
+  mid-slide reads as a different page. `web/src/lib/paneLayout.ts` picks 1400 px as
+  the narrowest window where that fits.
+- **Content stops at 1760 px**, where a row is as wide as it was in the old column.
+- **The other tabs share the width**, or the tab bar would jump on every switch.
+  Settings splits into two fixed columns, Activity puts its categories beside the
+  tiles, and the policy text keeps a readable line length inside a full-width field.
+
 ## A screen for an unreachable server, and an installable app
 
 With Tailscale off, opening the control app gave the browser's own error page, and

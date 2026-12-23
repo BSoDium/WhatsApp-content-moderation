@@ -83,3 +83,18 @@ export const Scrollable: Story = {
     roster: FIXTURE_ROSTER,
   },
 };
+
+export const Columns: Story = {
+  args: {
+    contacts: FIXTURE_CONTACTS,
+    roster: FIXTURE_ROSTER,
+    columns: true,
+  },
+  decorators: [
+    (Story) => (
+      <div className="flex h-[500px] w-[900px] flex-col">
+        <Story />
+      </div>
+    ),
+  ],
+};

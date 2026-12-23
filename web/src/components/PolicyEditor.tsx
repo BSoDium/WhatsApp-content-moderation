@@ -44,7 +44,7 @@ export function PolicyEditor({ isDesktop, draft, onDraftChange }: PolicyEditorPr
         onChange={(e) => onDraftChange(e.target.value === text ? null : e.target.value)}
         disabled={loading}
         rows={16}
-        className="min-h-[50vh] flex-1 resize-none rounded-2xl border-transparent bg-group p-4 font-mono text-sm leading-relaxed dark:bg-group"
+        className="min-h-[50vh] flex-1 resize-none rounded-2xl border-transparent bg-group p-4 pr-[max(1rem,100%-96ch)] font-mono text-sm leading-relaxed dark:bg-group"
         placeholder="Flag anything that..."
       />
       <div className="flex items-center justify-end gap-3">

@@ -22,7 +22,7 @@ export function Page({ label, isDesktop, children }: PageProps) {
     <div ref={rootRef} role="tabpanel" aria-label={label} className="relative px-4 lg:absolute lg:inset-0 lg:px-8">
       <div aria-hidden="true" style={{ opacity: 'var(--fade, 0)' }} className="pointer-events-none absolute inset-x-0 top-0 z-10 hidden h-8 bg-linear-to-b from-background to-transparent lg:block" />
       {/* The offset pair leaves room for focus rings, which the scroller would otherwise clip. */}
-      <div ref={scrollerRef} className="-mx-1 flex flex-col gap-6 px-1 pt-1 pb-28 lg:h-full lg:overflow-y-auto lg:pb-8">
+      <div ref={scrollerRef} className="@container -mx-1 flex flex-col gap-6 px-1 pt-1 pb-28 lg:h-full lg:overflow-y-auto lg:pb-8">
         {children}
       </div>
     </div>
