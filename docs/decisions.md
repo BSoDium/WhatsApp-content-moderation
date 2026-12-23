@@ -1975,6 +1975,8 @@ The kit's default lighting darkens glass from the top and adds highlights below.
 Over this app's white pages the highlights clip and only the darkening is left,
 which reads as a grey, pressed-in pill. `GlassPill` turns that shading off
 through `GlassLayer`'s `optics` prop; the profile pill and the toolbar use it.
+It also keeps the glass from swelling: a bar that grows leaves its tabs behind,
+and the light the kit adds on a press hid the label in dark mode.
 
 On phones the Settings/Policy/Activity actions moved from the header to a bar
 floating over the contact list, which is where the refraction has something to
