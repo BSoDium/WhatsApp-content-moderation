@@ -27,6 +27,7 @@ const meta = {
         onSelect={fn()}
         onToggle={fn(async () => {})}
         onViewHistory={fn()}
+        onBlock={fn(async () => {})}
         onUnblock={fn(async () => {})}
       />
     )),

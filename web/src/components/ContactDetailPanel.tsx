@@ -4,9 +4,9 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Separator } from '@/components/ui/separator';
 import { Textarea } from '@/components/ui/textarea';
+import { BlockSection } from './BlockSection';
 import { ContactChatLink } from './ContactChatLink';
 import { FieldNote } from './FieldNote';
-import { GlassActionPill } from './GlassActionPill';
 import { GlassSwitch } from './GlassSwitch';
 import { OverlayScrollArea } from './OverlayScrollArea';
 import { SaveButton } from './SaveButton';
@@ -17,7 +17,6 @@ import { blockCapSaveKey, callThresholdSaveKey } from '@/lib/contactSaveKeys';
 import type { SaveResult } from '@/lib/saveFeedback';
 import { useSaveButton } from '@/lib/useSaveButton';
 import { useSaveFailure } from '@/lib/useSaveFeedback';
-import { formatTimestamp } from '@/lib/activity';
 import { formatDuration } from '@/lib/duration';
 import type { StrikeLimits } from '@/lib/strikeLimits';
 import type { Contact, OverrideCommand, RosterEntry } from '@/lib/types';
@@ -29,6 +28,7 @@ interface ContactDetailPanelProps {
   onClose: () => void;
   onToggleMonitor: (contactId: string, monitored: boolean) => Promise<void>;
   onRunCommand: (contactId: string, action: OverrideCommand) => Promise<string | undefined>;
+  onBlock: (contactId: string, unblockAt: number | null) => Promise<void>;
   onSetEscalation: (contactId: string, enabled: boolean) => Promise<void>;
   onSetContext: (contactId: string, context: string) => Promise<SaveResult<void>>;
   onSetCallNuisanceThreshold: (contactId: string, threshold: number | null) => Promise<boolean>;
@@ -207,7 +207,7 @@ function BlockBackoffMaxField({ contactId, maxDurationOverrideMs, effectiveMaxDu
 
 // Mounted with `key={contact.id}` so `message` resets on a new selection.
 export const ContactDetailPanel = forwardRef<ContactDetailPanelHandle, ContactDetailPanelProps>(function ContactDetailPanel(
-  { contact, entry, strikeLimits, onClose, onToggleMonitor, onRunCommand, onSetEscalation, onSetContext, onSetCallNuisanceThreshold, onSetBlockBackoffMax, onViewHistory },
+  { contact, entry, strikeLimits, onClose, onToggleMonitor, onRunCommand, onBlock, onSetEscalation, onSetContext, onSetCallNuisanceThreshold, onSetBlockBackoffMax, onViewHistory },
   ref,
 ) {
   const [message, setMessage] = useState('');
@@ -309,6 +309,14 @@ export const ContactDetailPanel = forwardRef<ContactDetailPanelHandle, ContactDe
             />
           </section>
 
+          <BlockSection
+            block={block}
+            automatic={monitored && entry?.escalationEnabled !== false}
+            canBlock={!contact.isSelf}
+            onBlock={(unblockAt) => onBlock(contactId, unblockAt)}
+            onUnblock={() => runAndReport('unblock')}
+          />
+
           <section className="rounded-xl border border-border bg-card px-4">
             <SettingRow
               title="Message strikes"
@@ -329,20 +337,6 @@ export const ContactDetailPanel = forwardRef<ContactDetailPanelHandle, ContactDe
                 <Button variant="outline" size="sm" disabled={!hasStrikes || pending.has('reset-strikes')} onClick={() => withPending('reset-strikes', () => runAndReport('reset-strikes'))}>
                   Reset
                 </Button>
-              }
-            />
-            <Separator />
-            <SettingRow
-              title="Block"
-              description={block ? `Until ${formatTimestamp(block.unblockAt)}` : entry?.escalationEnabled === false ? 'Escalation is off, so strikes never block this contact.' : 'Blocked when either strike counter reaches its limit.'}
-              control={
-                block ? (
-                  <GlassActionPill disabled={pending.has('unblock')} onClick={() => withPending('unblock', () => runAndReport('unblock'))}>
-                    Unblock
-                  </GlassActionPill>
-                ) : (
-                  <span className="text-muted-foreground">Not blocked</span>
-                )
               }
             />
             <Separator />

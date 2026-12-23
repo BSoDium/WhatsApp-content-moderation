@@ -22,6 +22,7 @@ const meta = {
     onSelect: fn(),
     onToggle: fn(async () => {}),
     onViewHistory: fn(),
+    onBlock: fn(async () => {}),
     onUnblock: fn(async () => {}),
   },
 } satisfies Meta<typeof ContactRow>;
@@ -70,6 +71,15 @@ export const StrikesAndBlocked: Story = {
     contact: FIXTURE_CONTACTS[0],
     monitored: true,
     entry: { ...FIXTURE_ROSTER[0], strikeCount: 3, callNuisance: { ...FIXTURE_ROSTER[0].callNuisance, strikeCount: 1 }, block: { unblockAt: Date.now() + 60 * 60 * 1000 } },
+    selected: false,
+  },
+};
+
+export const BlockedWithoutEnd: Story = {
+  args: {
+    contact: FIXTURE_CONTACTS[0],
+    monitored: true,
+    entry: { ...FIXTURE_ROSTER[0], block: { unblockAt: null } },
     selected: false,
   },
 };

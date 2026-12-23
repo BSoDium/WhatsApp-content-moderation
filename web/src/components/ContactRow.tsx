@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 import { compactRelativeTime, moderationState, timeUntil } from '@/lib/contact';
+import { BlockButton } from './BlockButton';
 import { ContactAvatar } from './ContactAvatar';
 import { StrikeCounter } from './StrikeCounter';
 import { ModerationSwitch } from './ModerationSwitch';
@@ -23,10 +24,13 @@ interface ContactRowProps {
   onSelect: (contactId: string) => void;
   onToggle: (contactId: string, monitored: boolean) => Promise<void>;
   onViewHistory: (contactId: string) => void;
+  onBlock: (contactId: string, unblockAt: number | null) => Promise<void>;
   onUnblock: (contactId: string) => Promise<void>;
 }
 
 const ROW_LAYOUT = 'relative flex items-center gap-3 bg-group px-4 py-2.5';
+// Touch has no hover to reveal these with; there they are one tap away, on the contact's own page.
+const REVEALED_ON_HOVER = 'opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 aria-expanded:opacity-100 [@media(hover:none)]:hidden';
 const SKELETON_ROW_COUNT = 8;
 // Inset to where the text starts: the row's padding, the avatar and the gap after it.
 const SEPARATOR = 'before:absolute before:top-0 before:right-0 before:left-17 before:h-px before:bg-border';
@@ -37,7 +41,7 @@ function groupEdges(first: boolean, last: boolean): string {
 }
 
 // Memoized so a keystroke in the search box, which re-renders ContactList, doesn't re-render every row.
-export const ContactRow = memo(function ContactRow({ contact, monitored, entry, strikeLimits, selected, first, last, onSelect, onToggle, onViewHistory, onUnblock }: ContactRowProps) {
+export const ContactRow = memo(function ContactRow({ contact, monitored, entry, strikeLimits, selected, first, last, onSelect, onToggle, onViewHistory, onBlock, onUnblock }: ContactRowProps) {
   // Only blocks turning it ON: an already-monitored self (TEST_ALLOW_SELF turned back off) must stay switch-off-able.
   const selfBlocked = contact.isSelf && !contact.allowSelf && !monitored;
   const { strikeCount, block } = moderationState(contact, entry);
@@ -73,9 +77,15 @@ export const ContactRow = memo(function ContactRow({ contact, monitored, entry, 
             <span className="flex min-w-0 items-center gap-1.5">
               <Ban className="size-3.5 shrink-0 text-warning" strokeWidth={2.5} aria-hidden="true" />
               <span className="truncate">
-                {/* The icon says it where the row is too narrow for both. */}
-                <span className="@max-lg:sr-only">Blocked, </span>
-                {timeUntil(block.unblockAt)} left
+                {block.unblockAt === null ? (
+                  'Blocked'
+                ) : (
+                  <>
+                    {/* The icon says it where the row is too narrow for both. */}
+                    <span className="@max-lg:sr-only">Blocked, </span>
+                    {timeUntil(block.unblockAt)} left
+                  </>
+                )}
               </span>
             </span>
           ) : (
@@ -93,13 +103,13 @@ export const ContactRow = memo(function ContactRow({ contact, monitored, entry, 
           event.stopPropagation();
           onViewHistory(contact.id);
         }}
-        // Touch has no hover to reveal it with; there it is one tap away, on the contact's own page.
-        className={cn(ROW_ACTION, 'opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:hidden')}
+        className={cn(ROW_ACTION, REVEALED_ON_HOVER)}
       >
         <History data-icon="inline-start" className="text-muted-foreground" />
         {/* A narrow row can't hold this label as well as a second button or the strikes next to the time. */}
         <span className={cn((block || strikes) && '@max-lg:hidden')}>History</span>
       </Button>
+      {!block && !contact.isSelf && <BlockButton contactName={contact.name} onBlock={(unblockAt) => onBlock(contact.id, unblockAt)} className={REVEALED_ON_HOVER} />}
       {strikes && <div className="hidden shrink-0 items-center gap-4 @lg:flex">{strikes}</div>}
       {block && <UnblockButton blockedUntil={block.unblockAt} contactName={contact.name} onUnblock={() => onUnblock(contact.id)} />}
       <ModerationSwitch

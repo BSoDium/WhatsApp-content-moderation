@@ -133,6 +133,26 @@ export function useControlData(initialSelectedId: string | null = null) {
     [contactName, refreshRoster, refreshContacts],
   );
 
+  // Resolves either way: the row shows a block that worked, and the save pill one that didn't.
+  const blockContact = useCallback(
+    async function blockContact(contactId: string, unblockAt: number | null): Promise<void> {
+      await trackSave({
+        key: `block:${contactId}`,
+        failureMessage: `Couldn't block ${contactName(contactId)}`,
+        confirm: false,
+        run: async () => {
+          await apiFetch(`/api/roster/${encodeURIComponent(contactId)}/block`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ unblockAt }),
+          });
+          await Promise.all([refreshRoster(), refreshContacts()]);
+        },
+      });
+    },
+    [contactName, refreshRoster, refreshContacts],
+  );
+
   const setEscalation = useCallback(
     async function setEscalation(contactId: string, enabled: boolean): Promise<void> {
       await trackSave({
@@ -217,6 +237,7 @@ export function useControlData(initialSelectedId: string | null = null) {
     error,
     setMonitored,
     runCommand,
+    blockContact,
     setEscalation,
     setContext,
     setCallNuisanceThreshold,

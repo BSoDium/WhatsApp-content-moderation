@@ -2199,3 +2199,28 @@ all have to be turned off, and it can't centre itself on the contact pane.
 
 **A `FieldNote` sits under the control's description**, on the left where the text is
 read. A rejected value goes back to what the server holds, and the note says so.
+
+## Blocking by hand
+
+WhatsApp can only block for good, and only from inside a chat. The control app now
+blocks any individual contact for a few days, until a date, or with no end
+(`src/override/manual-block.ts`, `POST /api/roster/:contactId/block`).
+
+- **It ignores shadow mode and the escalation switch.** Both restrain what the app
+  decides by itself; here the operator decided.
+- **The end is exact, with no jitter.** The operator picked a time and is shown it. The
+  jitter exists to break up a repeating automatic cycle, and blocks started by hand
+  don't repeat on a schedule.
+- **No end date is `unblock_at = NULL`**, not a date far in the future, so nothing can
+  mistake it for a real time. The API refuses a request without `unblockAt`, because a
+  lost field must not turn into an endless block.
+- **Blocking someone already blocked moves the end** of that block without calling
+  WhatsApp. The record is checked against the WhatsApp blocklist first: after a missed
+  unblock from the phone, moving the end of a stale record would block nobody.
+- **A refused block is an HTTP error**, so the save pill keeps it on screen with a retry.
+- **Manual blocks count as recent blocks for growing durations.** Telling them apart
+  would need another column, and a contact blocked by hand has usually earned it.
+- **The presets block at one press.** They are the point of the feature, and Unblock
+  appears in the same place.
+- **The date field is the browser's own**, which phones show as their native picker.
+  *Rejected: shadcn's calendar*, which adds a date library and still has no time field.
