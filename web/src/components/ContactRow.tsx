@@ -1,6 +1,5 @@
 import { memo } from 'react';
-import { Ban, History, MessageSquareWarning, PhoneMissed } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { Ban, MessageSquareWarning, PhoneMissed } from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 import { compactRelativeTime, moderationState, timeUntil } from '@/lib/contact';
@@ -8,7 +7,8 @@ import { BlockButton } from './BlockButton';
 import { ContactAvatar } from './ContactAvatar';
 import { StrikeCounter } from './StrikeCounter';
 import { ModerationSwitch } from './ModerationSwitch';
-import { ROW_ACTION, UnblockButton } from './UnblockButton';
+import { RowAction } from './RowAction';
+import { UnblockButton } from './UnblockButton';
 import type { StrikeLimits } from '@/lib/strikeLimits';
 import type { Contact, RosterEntry } from '@/lib/types';
 
@@ -28,13 +28,17 @@ interface ContactRowProps {
   onUnblock: (contactId: string) => Promise<void>;
 }
 
-const ROW_LAYOUT = 'relative flex items-center gap-3 bg-group px-4 py-2.5';
-// Touch has no hover to reveal these with; there they are one tap away, on the contact's own page.
-const REVEALED_ON_HOVER = 'opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 aria-expanded:opacity-100 [@media(hover:none)]:hidden';
+const ROW_LAYOUT = 'relative flex items-center gap-3 bg-(--row-fill) px-4 py-2.5 [--row-fill:var(--group)]';
+// Laid over the end of the text, on the row's own colour, so that hidden actions leave the name its full width and shown ones move nothing.
+const ACTIONS_OVERLAY =
+  'absolute inset-y-0 right-0 flex items-center gap-2 bg-(--row-fill) pl-1 before:absolute before:inset-y-0 before:right-full before:w-3 before:bg-linear-to-l before:from-(--row-fill) before:to-transparent';
+// Touch has no hover to reveal them with; there they are one tap away, on the contact's own page.
+const REVEALED_ON_HOVER =
+  'opacity-0 transition-opacity duration-150 group-hover/row:opacity-100 group-has-[:focus-visible]/row:opacity-100 group-has-aria-expanded/row:opacity-100 [@media(hover:none)]:hidden';
 const SKELETON_ROW_COUNT = 8;
 // Inset to where the text starts: the row's padding, the avatar and the gap after it.
 const SEPARATOR = 'before:absolute before:top-0 before:right-0 before:left-17 before:h-px before:bg-border';
-const SELF_NAME_COLOR = 'text-emerald-600 dark:text-emerald-400';
+const SELF_NAME_COLOR = 'text-emerald-700 dark:text-emerald-400';
 
 function groupEdges(first: boolean, last: boolean): string {
   return cn(first ? 'rounded-t-2xl' : SEPARATOR, last && 'rounded-b-2xl');
@@ -46,12 +50,7 @@ export const ContactRow = memo(function ContactRow({ contact, monitored, entry, 
   const selfBlocked = contact.isSelf && !contact.allowSelf && !monitored;
   const { strikeCount, block } = moderationState(contact, entry);
   const callStrikeCount = entry?.callNuisance.strikeCount ?? 0;
-  const strikes = (strikeCount > 0 || callStrikeCount > 0) && (
-    <>
-      {strikeCount > 0 && <StrikeCounter icon={MessageSquareWarning} label="Message strikes" count={strikeCount} limit={strikeLimits.messageThreshold} />}
-      {callStrikeCount > 0 && <StrikeCounter icon={PhoneMissed} label="Call strikes" count={callStrikeCount} limit={strikeLimits.callThreshold} />}
-    </>
-  );
+  const hasStrikes = strikeCount > 0 || callStrikeCount > 0;
 
   return (
     <li
@@ -61,57 +60,50 @@ export const ContactRow = memo(function ContactRow({ contact, monitored, entry, 
         ROW_LAYOUT,
         groupEdges(first, last),
         'group/row cursor-pointer has-[[data-row-title]:focus-visible]:z-10 has-[[data-row-title]:focus-visible]:ring-3 has-[[data-row-title]:focus-visible]:ring-ring/50 has-[[data-row-title]:focus-visible]:ring-inset',
-        selected ? 'bg-group-selected' : 'hover:bg-group-hover',
+        selected ? '[--row-fill:var(--group-selected)]' : 'hover:[--row-fill:var(--group-hover)] has-aria-expanded:[--row-fill:var(--group-hover)]',
       )}
       onClick={() => onSelect(contact.id)}
     >
       <ContactAvatar contact={contact} size="lg" />
-      <div className="min-w-0 flex-1">
-        {/* No handler of its own: its click, from the keyboard too, bubbles to the row's. */}
-        <button type="button" data-row-title="" aria-current={selected || undefined} className="flex max-w-full min-w-0 cursor-pointer items-baseline gap-1.5 text-left font-medium outline-none">
-          <span className={cn('truncate', contact.isSelf && SELF_NAME_COLOR)}>{contact.name}</span>
-          {contact.isSelf && <span className="shrink-0 font-normal text-muted-foreground">(You)</span>}
-        </button>
-        <div className="flex items-center gap-3 text-sm text-muted-foreground">
-          {block ? (
-            <span className="flex min-w-0 items-center gap-1.5">
-              <Ban className="size-3.5 shrink-0 text-warning" strokeWidth={2.5} aria-hidden="true" />
-              <span className="truncate">
-                {block.unblockAt === null ? (
-                  'Blocked'
-                ) : (
-                  <>
-                    {/* The icon says it where the row is too narrow for both. */}
-                    <span className="@max-lg:sr-only">Blocked, </span>
-                    {timeUntil(block.unblockAt)} left
-                  </>
-                )}
+      <div className="flex min-w-0 flex-1 items-center gap-2">
+        <div className="relative min-w-0 flex-1">
+          {/* No handler of its own: its click, from the keyboard too, bubbles to the row's. */}
+          <button type="button" data-row-title="" aria-current={selected || undefined} className="flex max-w-full min-w-0 cursor-pointer items-baseline gap-1.5 text-left font-medium outline-none">
+            <span className={cn('truncate', contact.isSelf && SELF_NAME_COLOR)}>{contact.name}</span>
+            {contact.isSelf && <span className="shrink-0 font-normal text-group-muted-foreground">(You)</span>}
+          </button>
+          {/* One line tall: what doesn't fit wraps out of sight instead of being cut in half. */}
+          <div className="flex h-5 flex-wrap items-center gap-x-3 overflow-hidden text-sm text-group-muted-foreground">
+            {block ? (
+              <span className="flex h-5 min-w-0 items-center gap-1.5">
+                <Ban className="size-3.5 shrink-0 text-warning" strokeWidth={2.5} aria-hidden="true" />
+                <span className="truncate">
+                  {block.unblockAt === null ? (
+                    'Blocked'
+                  ) : (
+                    <>
+                      {/* The icon says it where the row is too narrow for both, or for the strikes as well. */}
+                      <span className={cn('@max-[23rem]:sr-only', hasStrikes && '@max-lg:sr-only')}>Blocked, </span>
+                      {timeUntil(block.unblockAt)} left
+                    </>
+                  )}
+                </span>
               </span>
-            </span>
-          ) : (
-            <span className="truncate first-letter:uppercase">{compactRelativeTime(contact.lastMessageAt)}</span>
-          )}
-          {strikes && <span className="flex shrink-0 items-center gap-3 @lg:hidden">{strikes}</span>}
+            ) : (
+              <span className="h-5 truncate first-letter:uppercase">{compactRelativeTime(contact.lastMessageAt)}</span>
+            )}
+            {strikeCount > 0 && <StrikeCounter icon={MessageSquareWarning} label="Message strikes" count={strikeCount} limit={strikeLimits.messageThreshold} />}
+            {callStrikeCount > 0 && <StrikeCounter icon={PhoneMissed} label="Call strikes" count={callStrikeCount} limit={strikeLimits.callThreshold} />}
+          </div>
+          <div className={cn(ACTIONS_OVERLAY, REVEALED_ON_HOVER)}>
+            <RowAction className="@max-lg:w-16" aria-label={`View message history for ${contact.name}`} onClick={() => onViewHistory(contact.id)}>
+              History
+            </RowAction>
+            {!block && !contact.isSelf && <BlockButton contactName={contact.name} onBlock={(unblockAt) => onBlock(contact.id, unblockAt)} />}
+          </div>
         </div>
+        {block && <UnblockButton blockedUntil={block.unblockAt} contactName={contact.name} onUnblock={() => onUnblock(contact.id)} />}
       </div>
-      <Button
-        variant="secondary"
-        size="sm"
-        aria-label={`View message history for ${contact.name}`}
-        title="Message history"
-        onClick={(event) => {
-          event.stopPropagation();
-          onViewHistory(contact.id);
-        }}
-        className={cn(ROW_ACTION, REVEALED_ON_HOVER)}
-      >
-        <History data-icon="inline-start" className="text-muted-foreground" />
-        {/* A narrow row can't hold this label as well as a second button or the strikes next to the time. */}
-        <span className={cn((block || strikes) && '@max-lg:hidden')}>History</span>
-      </Button>
-      {!block && !contact.isSelf && <BlockButton contactName={contact.name} onBlock={(unblockAt) => onBlock(contact.id, unblockAt)} className={REVEALED_ON_HOVER} />}
-      {strikes && <div className="hidden shrink-0 items-center gap-4 @lg:flex">{strikes}</div>}
-      {block && <UnblockButton blockedUntil={block.unblockAt} contactName={contact.name} onUnblock={() => onUnblock(contact.id)} />}
       <ModerationSwitch
         label={selfBlocked ? "You can't moderate your own account" : `Moderate ${contact.name}`}
         checked={monitored}

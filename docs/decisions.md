@@ -2051,6 +2051,17 @@ stay pinned and collapse, which took a third of the screen and a scroll-driven
 canvas and sets `touch-action: none`, so one per contact would cost a canvas each
 and stop the list from scrolling when a touch lands on a switch.
 
+**A row says its state on the left and holds its controls on the right.** Time or
+block, then strikes, share the second line at every width. Strikes used to sit between
+the buttons and the switch, so no button lined up with the one in the next row.
+
+- **Row buttons are words without icons** (`RowAction`), all of one width. The icons were
+  a lighter weight than their labels, and Block's repeated the sign that marks a blocked
+  contact. *Rejected: icons alone*, which were unclear.
+- **Hidden buttons lie over the end of the text** instead of keeping room for themselves,
+  which used to cut names short on every row. They carry the row's own colour
+  (`--row-fill`), so whatever sets the row's background must set that variable.
+
 **Message history is hidden on touch screens**, where nothing can hover to reveal
 it. It is one tap away on the contact's page.
 

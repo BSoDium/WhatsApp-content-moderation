@@ -84,6 +84,24 @@ export const BlockedWithoutEnd: Story = {
   },
 };
 
+export const LongName: Story = {
+  args: {
+    ...StrikesAndBlocked.args,
+    contact: { ...FIXTURE_CONTACTS[0], name: 'Association des parents du quartier Saint-Michel' },
+  },
+};
+
+export const Wide: Story = {
+  ...LongName,
+  decorators: [
+    (Story) => (
+      <ul className="@container max-w-2xl">
+        <Story />
+      </ul>
+    ),
+  ],
+};
+
 const UNBLOCK_AT = Date.now() + 60 * 60 * 1000;
 
 function UnblockDemo(args: React.ComponentProps<typeof ContactRow>) {

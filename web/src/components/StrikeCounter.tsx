@@ -15,7 +15,7 @@ export function StrikeCounter({ icon: Icon, label, count, limit }: StrikeCounter
   const description = `${label}: ${count} of ${limit}`;
   const filled = count >= limit ? 'bg-destructive' : 'bg-warning';
   return (
-    <span role="img" aria-label={description} title={description} className="inline-flex items-center gap-1.5 text-xs text-muted-foreground tabular-nums">
+    <span role="img" aria-label={description} title={description} className="inline-flex h-5 items-center gap-1.5 text-xs text-group-muted-foreground tabular-nums">
       <Icon className="size-3.5" aria-hidden="true" />
       {limit <= MAX_DOTS ? (
         <span className="flex gap-1">
@@ -24,7 +24,7 @@ export function StrikeCounter({ icon: Icon, label, count, limit }: StrikeCounter
           ))}
         </span>
       ) : (
-        <span className={cn(count >= limit && 'font-medium text-destructive')}>
+        <span className={cn(count >= limit && 'font-medium text-red-700 dark:text-destructive')}>
           {count}/{limit}
         </span>
       )}

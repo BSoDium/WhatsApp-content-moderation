@@ -7,10 +7,8 @@ const meta = {
   component: BlockButton,
   decorators: [
     (Story) => (
-      <div className="@container max-w-2xl">
-        <div className="flex w-fit rounded-2xl bg-group p-4">
-          <Story />
-        </div>
+      <div className="flex w-fit rounded-2xl bg-group p-4">
+        <Story />
       </div>
     ),
   ],
