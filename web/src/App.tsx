@@ -4,9 +4,11 @@ import { cn } from '@/lib/utils';
 import { useControlData } from '@/lib/useControlData';
 import { useStrikeLimits } from '@/lib/useStrikeLimits';
 import { useMediaQuery } from '@/lib/useMediaQuery';
+import { useTitleBarArea } from '@/lib/useTitleBarArea';
 import { useViewportWidth } from '@/lib/useViewportWidth';
-import { detailPaneTarget, isWideViewport, listPaneTarget } from '@/lib/paneLayout';
+import { detailPaneTarget, isWideViewport, listPaneTarget, PANE_SIDE_PADDING_PX } from '@/lib/paneLayout';
 import { useAnimatePanes } from '@/lib/useAnimatePanes';
+import { titleBarRowInsets, titleBarRowTop, type TitleBarArea } from '@/lib/titleBar';
 import { useMeta } from '@/lib/useMeta';
 import { useShadowMode } from '@/lib/useShadowMode';
 import { warmGlassControls } from '@/lib/warmGlassControls';
@@ -51,8 +53,11 @@ const PAGE_HEADINGS: Record<PanelName | 'contacts', { title: string; description
   activity: { title: 'Moderation activity', description: 'Every message this app has classified, warned about or deleted.' },
 };
 
-function headerPaddingTarget(isDesktop: boolean, compact: boolean) {
+const NO_INSETS = { left: 0, right: 0 };
+
+function headerPaddingTarget(isDesktop: boolean, compact: boolean, titleBar: TitleBarArea | null) {
   if (!isDesktop) return { paddingTop: HEADER_PT_MOBILE };
+  if (titleBar) return { paddingTop: titleBarRowTop(titleBar) };
   return { paddingTop: compact ? HEADER_PT_OPEN : HEADER_PT_BROWSING };
 }
 
@@ -169,6 +174,9 @@ function App() {
   const isWide = isDesktop && isWideViewport(viewportWidth);
   const [searchSlot, setSearchSlot] = useState<HTMLElement | null>(null);
   const reduceMotion = useReducedMotion();
+  const titleBar = useTitleBarArea();
+  // The header's top row shares the title bar with the window buttons on desktop widths. Narrower windows keep the whole page below it.
+  const inTitleBar = isDesktop && titleBar !== null;
   // On desktop the detail pane is only reachable by keyboard/screen reader once its open transition completes.
   const [desktopDetailReady, setDesktopDetailReady] = useState(panelOpen);
   useEffect(() => {
@@ -276,6 +284,12 @@ function App() {
   }, [selectedContact, isDesktop, moveTransition]);
   const displayedEntry = displayedContact ? roster.find((entry) => entry.id === displayedContact.id) : undefined;
 
+  const listPane = listPaneTarget(isDesktop, panelOpen, viewportWidth);
+  const rowInsets =
+    inTitleBar && typeof listPane.width === 'number'
+      ? titleBarRowInsets(titleBar, listPane.marginLeft + PANE_SIDE_PADDING_PX, listPane.marginLeft + listPane.width - PANE_SIDE_PADDING_PX)
+      : NO_INSETS;
+
   const heading = PAGE_HEADINGS[openPanel ?? 'contacts'];
 
   return (
@@ -286,22 +300,31 @@ function App() {
           <motion.section
             ref={listPaneRef}
             initial={false}
-            animate={listPaneTarget(isDesktop, panelOpen, viewportWidth)}
+            animate={listPane}
             transition={paneTransition}
+            style={titleBar && !isDesktop ? { marginTop: titleBar.height, height: `calc(100vh - ${titleBar.height}px)` } : undefined}
             className="isolate flex h-screen w-full flex-col overflow-y-auto [overflow-anchor:none] lg:min-w-[500px] lg:overflow-visible"
           >
             <motion.div
               ref={headerRef}
               initial={false}
-              animate={headerPaddingTarget(isDesktop, panelOpen || isWide)}
+              animate={headerPaddingTarget(isDesktop, panelOpen || isWide, titleBar)}
               transition={paneTransition}
               className="@container/header relative flex-none has-data-glass-expanded:z-30 px-4 pb-4 lg:px-8"
             >
               <div className="relative grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3">
                 {(!metaSettled || (meta && (meta.user || !meta.authRequired))) && (
-                  <div className="col-start-2 row-span-2 row-start-1 flex min-w-0 self-start lg:col-start-1 lg:row-span-1 lg:mb-4 lg:self-center">
-                    {meta ? <DiagnosticsPopover user={meta.user} lastRefreshedAt={lastRefreshedAt} streamLive={streamLive} /> : <SignedInUserSkeleton />}
-                  </div>
+                  <motion.div
+                    initial={false}
+                    animate={{ marginLeft: rowInsets.left }}
+                    transition={paneTransition}
+                    className={cn('col-start-2 row-span-2 row-start-1 flex min-w-0 self-start lg:col-start-1 lg:row-span-1 lg:mb-4 lg:self-center', inTitleBar && 'lg:mb-6')}
+                  >
+                    {/* Its own box, as wide as the pill: the rest of the cell must still move the window. */}
+                    <div className="flex min-w-0 [app-region:no-drag]">
+                      {meta ? <DiagnosticsPopover user={meta.user} lastRefreshedAt={lastRefreshedAt} streamLive={streamLive} compact={inTitleBar} /> : <SignedInUserSkeleton compact={inTitleBar} />}
+                    </div>
+                  </motion.div>
                 )}
                 <h1 className="col-start-1 row-start-1 mb-1 min-w-0 self-start text-xl leading-tight font-semibold sm:text-2xl lg:row-start-2 lg:col-span-2">{heading.title}</h1>
                 <p
@@ -313,9 +336,14 @@ function App() {
                   {openPanel === 'settings' ? <SaveStatusIndicator status={settingsSaveStatus} /> : heading.description}
                 </p>
                 {isDesktop && (
-                  <div className="col-start-2 row-start-1 mb-4 flex justify-end">
-                    <PanelToolbar floating={false} openPanel={openPanel} onSelect={(panel) => (panel ? showPanel(panel) : closePanel())} />
-                  </div>
+                  <motion.div
+                    initial={false}
+                    animate={{ marginRight: rowInsets.right }}
+                    transition={paneTransition}
+                    className={cn('col-start-2 row-start-1 mb-4 flex justify-end', inTitleBar && 'mb-6 [app-region:no-drag]')}
+                  >
+                    <PanelToolbar placement={inTitleBar ? 'title-bar' : 'header'} openPanel={openPanel} onSelect={(panel) => (panel ? showPanel(panel) : closePanel())} />
+                  </motion.div>
                 )}
                 {/* Takes what the description leaves, up to the width of the tab bar above it. */}
                 {isWide && <div ref={setSearchSlot} hidden={openPanel !== null} className="absolute right-0 bottom-0 w-[clamp(15rem,100cqw-36rem,28rem)]" />}
@@ -372,7 +400,7 @@ function App() {
         {/* Before the detail pane in the DOM, so an open contact covers it. */}
         {!isDesktop && (
           <div inert={panelOpen} className="pointer-events-none fixed inset-x-0 bottom-[max(1rem,env(safe-area-inset-bottom))] flex justify-center *:pointer-events-auto">
-            <PanelToolbar floating openPanel={openPanel} onSelect={(panel) => (panel ? showPanel(panel) : closePanel())} />
+            <PanelToolbar placement="floating" openPanel={openPanel} onSelect={(panel) => (panel ? showPanel(panel) : closePanel())} />
           </div>
         )}
 
@@ -383,6 +411,7 @@ function App() {
           onAnimationComplete={() => {
             if (isDesktop && panelOpen) setDesktopDetailReady(true);
           }}
+          style={titleBar ? { paddingTop: titleBar.height } : undefined}
           data-glass-skip=""
           aria-label="Contact details"
           aria-hidden={!detailInteractive}

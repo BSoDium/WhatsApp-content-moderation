@@ -2121,3 +2121,20 @@ open at all without the server, and a manifest makes the app installable.
   page is open.
 - `sw.js`, the manifest and the icons are served without the identity check, like
   the bundle: they contain nothing personal.
+
+## The header in the title bar of the installed app
+
+The manifest asks for Window Controls Overlay, so Chrome and Edge on a computer can
+draw the page under the window buttons. Without it the installed app has an empty
+title bar above a header that already looks like one. Safari has no equivalent and
+keeps its own title bar.
+
+- **From 1024 px the profile pill and the tabs sit in the title bar**, in a slimmer
+  size, because the bar is shorter than the pills. `web/src/lib/titleBar.ts` moves an
+  end of the row in only when it would run under the window buttons, so the row stays
+  in line with the content wherever it can.
+- **Narrower windows and the contact pane start below the bar.** Their top corners
+  hold a page title and a back button, not a toolbar.
+- **The free area is read in JavaScript, not from `env(titlebar-area-*)`**, because
+  the insets depend on where the list pane is, which is also computed there.
+- The live demo links the manifest too, so a preview can be installed to try this.

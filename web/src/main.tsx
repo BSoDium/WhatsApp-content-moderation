@@ -2,6 +2,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
 import { ServerGate } from './components/ServerGate.tsx'
+import { TitleBarDragArea } from './components/TitleBarDragArea.tsx'
 import { registerServiceWorker } from './lib/registerServiceWorker.ts'
 import { initSystemTheme } from './lib/theme.ts'
 import App from './App.tsx'
@@ -14,6 +15,7 @@ registerServiceWorker();
 
 createRoot(rootElement).render(
   <StrictMode>
+    <TitleBarDragArea />
     <ServerGate>
       <App />
     </ServerGate>
