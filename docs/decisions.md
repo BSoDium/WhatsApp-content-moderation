@@ -2011,10 +2011,63 @@ floating over the contact list, which is where the refraction has something to
 bend and where a thumb reaches. They are tabs, with a Contacts tab selected
 while no panel is open: the kit's lens needs a resting selection to travel from,
 and three equal buttons in one pill read as a single button. Arrow keys only
-move focus, because selecting a tab opens a modal sheet. The kit draws through WebGL2 and falls back to
+move focus, because selecting a tab loads
+another page. The kit draws through WebGL2 and falls back to
 plain CSS without it, except its switch, which would be invisible; `GlassSwitch`
 renders the shadcn switch in that case.
 
 The cost is bundle size (about 125 kB more gzipped JavaScript) and a dependency
 on `@ui-sdk/*`, which is in beta and therefore pinned exactly. Both are
 acceptable for a single-operator app served over a LAN or tailnet.
+
+## The main page as grouped lists
+
+The overview and the contact list follow the inset grouped lists of iOS and macOS
+Settings: borderless grey groups, hairlines inset to the text, one switch per
+row. They share the `--group` tokens in `web/src/index.css`.
+
+**Colour marks exceptions.** The KPI tiles each had a gradient, an icon pattern
+and a coloured number, so a routine count was as loud as an error. They are now
+Reminders-style tiles: a solid badge and the label share the left edge, the number
+sits opposite the badge, and only the badge is tinted. A first attempt put a small
+badge in front of the label, which pushed the label out of line with the number
+under it. Likewise a row shows strikes and a block only when there are some; "0/3"
+and "Not blocked" on every line hid the few contacts that needed a look.
+
+**On phones the KPIs scroll away and only the search field sticks.** They used to
+stay pinned and collapse, which took a third of the screen and a scroll-driven
+`--collapse` mechanism.
+
+**Rows use `ModerationSwitch`, not `GlassSwitch`.** A glass switch draws on its own
+canvas and sets `touch-action: none`, so one per contact would cost a canvas each
+and stop the list from scrolling when a touch lands on a switch.
+
+**Message history is hidden on touch screens**, where nothing can hover to reveal
+it. It is one tap away on the contact's page.
+
+**The list animates its own reorders (`useListReorder`), not `@formkit/auto-animate`.**
+That library caches each row's position in the window and only notices the window
+scrolling, but here a pane scrolls. A message arriving after a scroll sent every
+row flying by the distance scrolled, over the header and the KPIs. Positions are
+now relative to the list. A contact with a new message fades in at the top and the
+rows it passed slide by one place, rather than it crossing the whole list. Once the
+top of the list is out of view, the scroll position follows the rows being read, so
+a contact going above them doesn't move them. The browser's own scroll anchoring is
+off because it can follow the contact that moved, which threw the desktop list back
+to the top.
+
+## Settings, Policy and Activity as pages, not sheets
+
+The toolbar became tabs, but picking one still slid a modal sheet over the page and
+covered the tab bar. Each tab now swaps the content under the header, on phones
+too, so the bar stays the one place to navigate from. The resizable sheet and its
+width hook went with it.
+
+- An open contact belongs to the Contacts page. Another tab hides it, and coming
+  back shows it again with any unsaved context.
+- The contact list stays mounted but hidden, which keeps its search and scroll
+  position. The other pages mount on demand: each holds a `/api/events` stream, and
+  browsers allow six connections per host over HTTP/1.1.
+- An unsaved policy edit therefore lives in `App.tsx`. Closing the sheet used to
+  discard it, but nobody expects switching tabs to.
+- The `openPanel` query parameter keeps its name so existing links still work.

@@ -6,10 +6,6 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-interface UseOpenOptions {
-  open: boolean;
-}
-
 // Distinct title per failure (load vs. save) so the banner names what
 // actually went wrong instead of always reading like a fetch failure.
 interface SettingsError {
@@ -17,15 +13,12 @@ interface SettingsError {
   description: string;
 }
 
-// Fetches on open (remounted via a `key` in App.tsx, same as ActivityPanel)
-// and stays live via SSE while open, so an edit from another tab shows up
-// without reopening this one.
-export function usePolicy({ open }: UseOpenOptions) {
+// Fetches on mount and stays live via SSE, so an edit from another browser tab shows up without reopening the page.
+export function usePolicy() {
   const [text, setText] = useState('');
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<SettingsError | null>(null);
-  const opened = useRef(false);
 
   const refresh = useCallback(async function refresh() {
     setLoading(true);
@@ -60,19 +53,16 @@ export function usePolicy({ open }: UseOpenOptions) {
   }, []);
 
   useEffect(() => {
-    if (!open || opened.current) return;
-    opened.current = true;
     refresh();
-  }, [open, refresh]);
+  }, [refresh]);
 
   useEffect(() => {
-    if (!open) return;
     const events = new EventSource('/api/events');
     events.onmessage = (event) => {
       if (event.data === 'policy') refresh();
     };
     return () => events.close();
-  }, [open, refresh]);
+  }, [refresh]);
 
   return { text, loading, saving, error, refresh, save };
 }
@@ -81,14 +71,13 @@ const SAVED_CONFIRMATION_MS = 2500;
 
 export type SaveStatus = 'idle' | 'saving' | 'saved';
 
-export function useSettingsList({ open }: UseOpenOptions) {
+export function useSettingsList() {
   const [settings, setSettings] = useState<Setting[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<SettingsError | null>(null);
   const [pendingKeys, setPendingKeys] = useState(() => new Set<string>());
   const [savedVisible, setSavedVisible] = useState(false);
   const savedTimeout = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const opened = useRef(false);
   const hasLoaded = useRef(false);
 
   const refresh = useCallback(async function refresh() {
@@ -139,19 +128,16 @@ export function useSettingsList({ open }: UseOpenOptions) {
   useEffect(() => () => clearTimeout(savedTimeout.current), []);
 
   useEffect(() => {
-    if (!open || opened.current) return;
-    opened.current = true;
     refresh();
-  }, [open, refresh]);
+  }, [refresh]);
 
   useEffect(() => {
-    if (!open) return;
     const events = new EventSource('/api/events');
     events.onmessage = (event) => {
       if (event.data === 'settings') refresh();
     };
     return () => events.close();
-  }, [open, refresh]);
+  }, [refresh]);
 
   const saveStatus: SaveStatus = pendingKeys.size > 0 ? 'saving' : savedVisible ? 'saved' : 'idle';
 

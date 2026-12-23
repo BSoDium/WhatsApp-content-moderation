@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { formatDuration, formatElapsed } from './duration';
+import { formatDuration, formatElapsed, formatTimeLeft } from './duration';
 
 test('formats the two most significant units', () => {
   expect(formatElapsed(45_000)).toBe('45s');
@@ -28,4 +28,12 @@ test('formatDuration picks the largest unit that divides evenly', () => {
 test('formatDuration rounds an uneven value to whole minutes', () => {
   expect(formatDuration(90_000)).toBe('2 minutes');
   expect(formatDuration(5_000)).toBe('1 minute');
+});
+
+test('rounds a countdown to one unit and never reaches zero', () => {
+  expect(formatTimeLeft(26 * 3600_000)).toBe('1d');
+  expect(formatTimeLeft(4 * 3600_000 + 40 * 60_000)).toBe('5h');
+  expect(formatTimeLeft(12 * 60_000)).toBe('12m');
+  expect(formatTimeLeft(20_000)).toBe('1m');
+  expect(formatTimeLeft(-5_000)).toBe('1m');
 });

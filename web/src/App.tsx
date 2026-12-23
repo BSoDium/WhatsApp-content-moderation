@@ -10,7 +10,8 @@ import { useAnimatePanes } from '@/lib/useAnimatePanes';
 import { useMeta } from '@/lib/useMeta';
 import { useShadowMode } from '@/lib/useShadowMode';
 import { warmGlassControls } from '@/lib/warmGlassControls';
-import { useScrollLinkedStyle } from '@/lib/useScrollLinkedStyle';
+import { clamp01, useScrollLinkedStyle } from '@/lib/useScrollLinkedStyle';
+import type { SaveStatus } from '@/lib/useSettings';
 import { planPopState } from '@/lib/popStatePlan';
 import { historyIndex, popUrlStateIfPrevious, readUrlState, sameUrlState, toUrlState, writeUrlState, type PanelName, type UrlState } from '@/lib/urlState';
 import { TooltipProvider } from '@/components/ui/tooltip';
@@ -22,6 +23,7 @@ import { DiagnosticsPopover } from '@/components/DiagnosticsPopover';
 import { SignedInUserSkeleton } from '@/components/SignedInUser';
 import { PanelToolbar } from '@/components/PanelToolbar';
 import { PolicyEditor } from '@/components/PolicyEditor';
+import { SaveStatusIndicator } from '@/components/SaveStatusIndicator';
 import { SettingsPanel } from '@/components/SettingsPanel';
 import { BannerReveal } from '@/components/BannerReveal';
 import { ErrorBanner } from '@/components/ErrorBanner';
@@ -34,16 +36,20 @@ const DESKTOP_QUERY = '(min-width: 1024px)';
 const HEADER_PT_BROWSING = '5rem';
 const HEADER_PT_OPEN = '1.5rem';
 const HEADER_PT_MOBILE = '1rem';
-const COLLAPSE_AFTER_PX = 48;
-const EXPAND_BELOW_PX = 0;
-// How much shorter the KPI block gets when collapsed (see StatTile's COLLAPSE styles).
-const COLLAPSE_HEIGHT_DELTA_PX = 80;
+const FADE_RANGE_PX = 32;
 
 // Material 3's "emphasized decelerate" curve.
 const EMPHASIZED_DECELERATE_EASE: [number, number, number, number] = [0.19, 0, 0, 1];
 const MOVE_TRANSITION = { duration: 0.5, ease: EMPHASIZED_DECELERATE_EASE };
 const FADE_TRANSITION = { duration: 0.5, ease: EMPHASIZED_DECELERATE_EASE };
 const INSTANT_TRANSITION = { duration: 0 };
+
+const PAGE_HEADINGS: Record<PanelName | 'contacts', { title: string; description?: string }> = {
+  contacts: { title: 'WhatsApp moderation control', description: 'Flip a switch to moderate a contact, or tap their name for detailed controls.' },
+  settings: { title: 'Settings' },
+  policy: { title: 'Moderation policy', description: "The rules every message is judged against. Exceptions for one person go on that contact's page." },
+  activity: { title: 'Moderation activity', description: 'Every message this app has classified, warned about or deleted.' },
+};
 
 function headerPaddingTarget(isDesktop: boolean, expanded: boolean) {
   if (!isDesktop) return { paddingTop: HEADER_PT_MOBILE };
@@ -80,16 +86,17 @@ function App() {
   const { shadowMode, settled: shadowModeSettled } = useShadowMode();
   const strikeLimits = useStrikeLimits();
   const [openPanel, setOpenPanel] = useState<PanelName | null>(initialUrlState.openPanel);
-  const [skipInitialPanelAnimation, setSkipInitialPanelAnimation] = useState(initialUrlState.openPanel !== null);
   const [activityContactId, setActivityContactId] = useState<string | null>(initialUrlState.activityContactId);
-  // Bumped on every open so each Sheet remounts and a discarded draft never carries over.
-  const [panelSeq, setPanelSeq] = useState({ activity: 0, policy: 0, settings: 0 });
+  // Bumped on every request for the Activity page, so it remounts with that request's contact filter.
+  const [activitySeq, setActivitySeq] = useState(0);
+  const [policyDraft, setPolicyDraft] = useState<string | null>(null);
+  const [settingsSaveStatus, setSettingsSaveStatus] = useState<SaveStatus>('idle');
 
   useEffect(warmGlassControls, []);
 
   const selectedContact = contacts.find((contact) => contact.id === selectedId) ?? null;
-  // Driven by the id, not the resolved contact, so a deep-linked load doesn't animate open once contacts arrive.
-  const panelOpen = selectedId !== null;
+  // Driven by the id, not the resolved contact, so a deep-linked load doesn't animate open once contacts arrive. The contact belongs to the Contacts page: another page hides it, and coming back shows it again, draft included.
+  const panelOpen = selectedId !== null && openPanel === null;
 
   // A stale deep-link id is corrected in place: making it a back stop would trap the back button on a link that instantly undoes itself.
   const replaceNextUrlWrite = useRef(false);
@@ -151,11 +158,11 @@ function App() {
   // Browsers ignore a custom message here and show their own prompt.
   useEffect(() => {
     function handleBeforeUnload(event: BeforeUnloadEvent) {
-      if (detailPanelRef.current?.hasUnsavedChanges()) event.preventDefault();
+      if (policyDraft !== null || detailPanelRef.current?.hasUnsavedChanges()) event.preventDefault();
     }
     window.addEventListener('beforeunload', handleBeforeUnload);
     return () => window.removeEventListener('beforeunload', handleBeforeUnload);
-  }, []);
+  }, [policyDraft]);
 
   const isDesktop = useMediaQuery(DESKTOP_QUERY);
   const viewportWidth = useViewportWidth();
@@ -169,39 +176,39 @@ function App() {
 
   const listPaneRef = useRef<HTMLElement>(null);
   const headerRef = useRef<HTMLDivElement>(null);
-  // `--collapse` lives on the sticky KPI block, not the scroller: a custom property is inherited, so setting it higher up restyles every contact row on each flip.
+  // `--fade` lives on the sticky block, not the scroller: a custom property is inherited, so setting it higher up restyles every contact row on each frame.
   const stickyRef = useRef<HTMLDivElement>(null);
-  // Mobile only: the pane scrolls as a whole, and the KPI block sticks once the header has scrolled away. `--collapse` flips between 0 and 1 and the tiles' CSS transitions animate it — scrubbing it with the scroll position re-laid-out the list every frame.
-  const applyCollapse = useCallback((scroller: HTMLElement) => {
-    const headerHeight = headerRef.current?.offsetHeight ?? 0;
-    const pastHeader = scroller.scrollTop - headerHeight;
-    const sticky = stickyRef.current;
-    if (!sticky) return;
-    const collapsed = sticky.style.getPropertyValue('--collapse') === '1';
-    // Collapsing shortens the pane; without this guard a short list would clamp scrollTop back under EXPAND_BELOW_PX and flip straight back.
-    const roomToCollapse = scroller.scrollHeight - scroller.clientHeight - COLLAPSE_HEIGHT_DELTA_PX > headerHeight + COLLAPSE_AFTER_PX;
-    if (!collapsed && pastHeader > COLLAPSE_AFTER_PX && roomToCollapse) sticky.style.setProperty('--collapse', '1');
-    else if (collapsed && pastHeader < EXPAND_BELOW_PX) sticky.style.setProperty('--collapse', '0');
-  }, []);
-  useScrollLinkedStyle(listPaneRef, !isDesktop, applyCollapse);
+  const overviewRef = useRef<HTMLDivElement>(null);
+  const contactsScrollTop = useRef(0);
+  // Mobile only: the pane scrolls as a whole, and the search field sticks once the header and the KPIs have scrolled away.
+  const applyFade = useCallback(
+    (scroller: HTMLElement) => {
+      if (openPanel !== null) return;
+      contactsScrollTop.current = scroller.scrollTop;
+      const pastOverview = scroller.scrollTop - (headerRef.current?.offsetHeight ?? 0) - (overviewRef.current?.offsetHeight ?? 0);
+      stickyRef.current?.style.setProperty('--fade', String(clamp01(pastOverview / FADE_RANGE_PX)));
+    },
+    [openPanel],
+  );
+  // One pane scrolls every page there: a new page starts at its top, and the contacts come back where they were left.
+  useLayoutEffect(() => {
+    if (!isDesktop) listPaneRef.current?.scrollTo(0, openPanel === null ? contactsScrollTop.current : 0);
+  }, [isDesktop, openPanel]);
+  useScrollLinkedStyle(listPaneRef, !isDesktop, applyFade);
   useEffect(() => {
-    if (isDesktop) stickyRef.current?.style.removeProperty('--collapse');
+    if (isDesktop) stickyRef.current?.style.removeProperty('--fade');
   }, [isDesktop]);
 
   function showPanel(panel: PanelName, contactId: string | null = null) {
-    setSkipInitialPanelAnimation(false);
-    setPanelSeq((prev) => ({ ...prev, [panel]: prev[panel] + 1 }));
-    if (panel === 'activity') setActivityContactId(contactId);
+    if (panel === 'activity') {
+      setActivitySeq((prev) => prev + 1);
+      setActivityContactId(contactId);
+    }
     setOpenPanel(panel);
   }
 
-  function closePanelState() {
-    setSkipInitialPanelAnimation(false);
-    setOpenPanel(null);
-  }
-
   function closePanel() {
-    if (!popUrlStateIfPrevious(toUrlState(selectedId, null, null))) closePanelState();
+    if (!popUrlStateIfPrevious(toUrlState(selectedId, null, null))) setOpenPanel(null);
   }
 
   const currentUrl = toUrlState(selectedId, openPanel, activityContactId);
@@ -209,7 +216,7 @@ function App() {
   function applyUrlState(target: UrlState) {
     setSelectedId(target.contactId);
     if (target.openPanel === null) {
-      if (openPanel !== null) closePanelState();
+      setOpenPanel(null);
     } else if (!sameUrlState(target, { ...currentUrl, contactId: target.contactId })) {
       showPanel(target.openPanel, target.activityContactId);
     }
@@ -267,6 +274,8 @@ function App() {
   }, [selectedContact, isDesktop, moveTransition]);
   const displayedEntry = displayedContact ? roster.find((entry) => entry.id === displayedContact.id) : undefined;
 
+  const heading = PAGE_HEADINGS[openPanel ?? 'contacts'];
+
   return (
     <TooltipProvider>
       <div className="relative min-h-screen overflow-x-hidden bg-background text-foreground">
@@ -292,9 +301,9 @@ function App() {
                     {meta ? <DiagnosticsPopover user={meta.user} lastRefreshedAt={lastRefreshedAt} streamLive={streamLive} /> : <SignedInUserSkeleton />}
                   </div>
                 )}
-                <h1 className="col-start-1 row-start-1 mb-1 min-w-0 self-start text-xl leading-tight font-semibold sm:text-2xl lg:row-start-2 lg:col-span-2">WhatsApp moderation control</h1>
+                <h1 className="col-start-1 row-start-1 mb-1 min-w-0 self-start text-xl leading-tight font-semibold sm:text-2xl lg:row-start-2 lg:col-span-2">{heading.title}</h1>
                 <p className="col-start-1 row-start-2 self-start text-sm leading-relaxed text-muted-foreground sm:text-base lg:col-span-2 lg:row-start-3">
-                  Flip a switch to moderate a contact, or tap their name for detailed controls.
+                  {openPanel === 'settings' ? <SaveStatusIndicator status={settingsSaveStatus} /> : heading.description}
                 </p>
                 {isDesktop && (
                   <div className="col-start-2 row-start-1 mb-4 flex justify-end">
@@ -315,21 +324,36 @@ function App() {
                 )}
               </AnimatePresence>
             </motion.div>
-            <div className="flex-none px-4 lg:min-h-0 lg:flex-1 lg:px-8">
-              <ContactList
-                contacts={contacts}
-                roster={roster}
-                strikeLimits={strikeLimits}
-                selectedId={selectedId}
-                onSelect={requestSelectContact}
-                onToggle={setMonitored}
-                onViewHistory={(contactId) => showPanel('activity', contactId)}
-                onUnblock={unblockContact}
-                initialLoadComplete={initialLoadComplete}
-                stickyTop={<OverviewStats />}
-                stickyRef={stickyRef}
-                isDesktop={isDesktop}
-              />
+            <div className="relative flex-none lg:min-h-0 lg:flex-1">
+              {/* Hidden rather than unmounted, so the search and the scroll position survive a look at another page. Not with
+                  `visibility`: each row's own transitions delay it, and the list shows through the next page. */}
+              <div
+                role="tabpanel"
+                aria-label="Contacts"
+                inert={openPanel !== null}
+                className={cn('px-4 lg:absolute lg:inset-0 lg:flex lg:flex-col lg:px-8', openPanel && 'max-lg:hidden lg:opacity-0')}
+              >
+                <div ref={overviewRef} className="flex-none pb-4">
+                  <OverviewStats />
+                </div>
+                <ContactList
+                  contacts={contacts}
+                  roster={roster}
+                  strikeLimits={strikeLimits}
+                  selectedId={selectedId}
+                  onSelect={requestSelectContact}
+                  onToggle={setMonitored}
+                  onViewHistory={(contactId) => showPanel('activity', contactId)}
+                  onUnblock={unblockContact}
+                  initialLoadComplete={initialLoadComplete}
+                  scrollerRef={listPaneRef}
+                  stickyRef={stickyRef}
+                  isDesktop={isDesktop}
+                />
+              </div>
+              {openPanel === 'settings' && <SettingsPanel isDesktop={isDesktop} onSaveStatusChange={setSettingsSaveStatus} />}
+              {openPanel === 'policy' && <PolicyEditor isDesktop={isDesktop} draft={policyDraft} onDraftChange={setPolicyDraft} />}
+              {openPanel === 'activity' && <ActivityPanel key={activitySeq} isDesktop={isDesktop} initialContactId={activityContactId} contacts={contacts} />}
             </div>
           </motion.section>
         </div>
@@ -376,17 +400,6 @@ function App() {
             onViewHistory={(contactId) => showPanel('activity', contactId)}
           />
         </motion.section>
-
-        <ActivityPanel
-          key={`activity-${panelSeq.activity}`}
-          open={openPanel === 'activity'}
-          onOpenChange={(next) => (next ? showPanel('activity', activityContactId) : closePanel())}
-          initialContactId={activityContactId}
-          contacts={contacts}
-          skipInitialAnimation={skipInitialPanelAnimation && initialUrlState.openPanel === 'activity'}
-        />
-        <PolicyEditor key={`policy-${panelSeq.policy}`} open={openPanel === 'policy'} onOpenChange={(next) => (next ? showPanel('policy') : closePanel())} skipInitialAnimation={skipInitialPanelAnimation && initialUrlState.openPanel === 'policy'} />
-        <SettingsPanel key={`settings-${panelSeq.settings}`} open={openPanel === 'settings'} onOpenChange={(next) => (next ? showPanel('settings') : closePanel())} skipInitialAnimation={skipInitialPanelAnimation && initialUrlState.openPanel === 'settings'} />
 
         <UnsavedChangesDialog
           open={pendingSelection !== undefined}

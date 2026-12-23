@@ -19,6 +19,12 @@ export function formatElapsed(ms: number): string {
   return parts.length > 0 ? parts.join(' ') : '0s';
 }
 
+// One rounded unit ("2d", "5h"), for a countdown sharing a phone-width row. Never zero, which would claim it had ended.
+export function formatTimeLeft(ms: number): string {
+  const [unit, size] = UNITS.find(([label, unitMs]) => label !== 's' && ms >= unitMs) ?? ['m', 60 * SECOND_MS];
+  return `${Math.max(1, Math.round(ms / size))}${unit}`;
+}
+
 const LONG_UNITS: Array<[string, number]> = [
   ['day', 24 * 60 * 60 * SECOND_MS],
   ['hour', 60 * 60 * SECOND_MS],

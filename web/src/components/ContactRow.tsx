@@ -1,13 +1,13 @@
-import { memo, useState } from 'react';
-import { History, MessageSquareWarning, PhoneMissed, ShieldCheck, ShieldOff } from 'lucide-react';
+import { memo } from 'react';
+import { Ban, History, MessageSquareWarning, PhoneMissed } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
-import { moderationState, relativeTime } from '@/lib/contact';
+import { compactRelativeTime, moderationState, timeUntil } from '@/lib/contact';
 import { ContactAvatar } from './ContactAvatar';
 import { StrikeCounter } from './StrikeCounter';
-import { BlockStatus } from './BlockStatus';
+import { ModerationSwitch } from './ModerationSwitch';
+import { ROW_ACTION, UnblockButton } from './UnblockButton';
 import type { StrikeLimits } from '@/lib/strikeLimits';
 import type { Contact, RosterEntry } from '@/lib/types';
 
@@ -17,103 +17,109 @@ interface ContactRowProps {
   entry: RosterEntry | undefined;
   strikeLimits: StrikeLimits;
   selected: boolean;
+  // Position within its section, which is drawn as one rounded group.
+  first: boolean;
+  last: boolean;
   onSelect: (contactId: string) => void;
   onToggle: (contactId: string, monitored: boolean) => Promise<void>;
   onViewHistory: (contactId: string) => void;
   onUnblock: (contactId: string) => Promise<void>;
 }
 
-const ROW_LAYOUT = 'flex items-center gap-3 rounded-xl px-3 py-2';
-const STAT_COLUMN = 'hidden w-20 shrink-0 @lg:ml-3 @lg:flex';
-const STRIKE_COLUMN = 'hidden w-28 shrink-0 items-center gap-4 text-xs text-muted-foreground @lg:ml-3 @lg:flex';
+const ROW_LAYOUT = 'relative flex items-center gap-3 bg-group px-4 py-2.5';
+// Inset to where the text starts: the row's padding, the avatar and the gap after it.
+const SEPARATOR = 'before:absolute before:top-0 before:right-0 before:left-17 before:h-px before:bg-border';
 const SELF_NAME_COLOR = 'text-emerald-600 dark:text-emerald-400';
 
+function groupEdges(first: boolean, last: boolean): string {
+  return cn(first ? 'rounded-t-2xl' : SEPARATOR, last && 'rounded-b-2xl');
+}
+
 // Memoized so a keystroke in the search box, which re-renders ContactList, doesn't re-render every row.
-export const ContactRow = memo(function ContactRow({ contact, monitored, entry, strikeLimits, selected, onSelect, onToggle, onViewHistory, onUnblock }: ContactRowProps) {
-  const [pending, setPending] = useState(false);
+export const ContactRow = memo(function ContactRow({ contact, monitored, entry, strikeLimits, selected, first, last, onSelect, onToggle, onViewHistory, onUnblock }: ContactRowProps) {
   // Only blocks turning it ON: an already-monitored self (TEST_ALLOW_SELF turned back off) must stay switch-off-able.
   const selfBlocked = contact.isSelf && !contact.allowSelf && !monitored;
-  const label = selfBlocked ? "You can't moderate your own account" : monitored ? 'Stop moderating this contact' : 'Moderate this contact';
   const { strikeCount, block } = moderationState(contact, entry);
   const callStrikeCount = entry?.callNuisance.strikeCount ?? 0;
-  const strikeLabel = `Message strikes: ${strikeCount} of ${strikeLimits.messageThreshold}. Call strikes: ${callStrikeCount} of ${strikeLimits.callThreshold}.`;
-
-  async function handleToggle(event: React.MouseEvent<HTMLButtonElement>): Promise<void> {
-    event.stopPropagation();
-    setPending(true);
-    try {
-      await onToggle(contact.id, !monitored);
-    } finally {
-      setPending(false);
-    }
-  }
+  const strikes = (strikeCount > 0 || callStrikeCount > 0) && (
+    <>
+      {strikeCount > 0 && <StrikeCounter icon={MessageSquareWarning} label="Message strikes" count={strikeCount} limit={strikeLimits.messageThreshold} />}
+      {callStrikeCount > 0 && <StrikeCounter icon={PhoneMissed} label="Call strikes" count={callStrikeCount} limit={strikeLimits.callThreshold} />}
+    </>
+  );
 
   return (
     <li
-      className={cn(ROW_LAYOUT, 'cursor-pointer hover:bg-accent', selected && 'bg-accent')}
+      data-reorder-key={contact.id}
+      data-reorder-fill=""
+      className={cn(
+        ROW_LAYOUT,
+        groupEdges(first, last),
+        'group/row cursor-pointer has-[[data-row-title]:focus-visible]:z-10 has-[[data-row-title]:focus-visible]:ring-3 has-[[data-row-title]:focus-visible]:ring-ring/50 has-[[data-row-title]:focus-visible]:ring-inset',
+        selected ? 'bg-group-selected' : 'hover:bg-group-hover',
+      )}
       onClick={() => onSelect(contact.id)}
     >
-      <ContactAvatar contact={contact} />
+      <ContactAvatar contact={contact} size="lg" />
       <div className="min-w-0 flex-1">
-        <p className="flex min-w-0 items-baseline gap-1.5 font-medium">
+        {/* No handler of its own: its click, from the keyboard too, bubbles to the row's. */}
+        <button type="button" data-row-title="" aria-current={selected || undefined} className="flex max-w-full min-w-0 cursor-pointer items-baseline gap-1.5 text-left font-medium outline-none">
           <span className={cn('truncate', contact.isSelf && SELF_NAME_COLOR)}>{contact.name}</span>
           {contact.isSelf && <span className="shrink-0 font-normal text-muted-foreground">(You)</span>}
-        </p>
-        <p className="truncate text-xs text-muted-foreground">{relativeTime(contact.lastMessageAt)}</p>
+        </button>
+        <div className="flex items-center gap-3 text-sm text-muted-foreground">
+          {block ? (
+            <span className="flex min-w-0 items-center gap-1.5">
+              <Ban className="size-3.5 shrink-0 text-warning" strokeWidth={2.5} aria-hidden="true" />
+              <span className="truncate">
+                {/* The icon says it where the row is too narrow for both. */}
+                <span className="@max-lg:sr-only">Blocked, </span>
+                {timeUntil(block.unblockAt)} left
+              </span>
+            </span>
+          ) : (
+            <span className="truncate first-letter:uppercase">{compactRelativeTime(contact.lastMessageAt)}</span>
+          )}
+          {strikes && <span className="flex shrink-0 items-center gap-3 @lg:hidden">{strikes}</span>}
+        </div>
       </div>
-      <div className={STRIKE_COLUMN} title={strikeLabel}>
-        <StrikeCounter icon={MessageSquareWarning} label="Message strikes" count={strikeCount} limit={strikeLimits.messageThreshold} />
-        <StrikeCounter icon={PhoneMissed} label="Call strikes" count={callStrikeCount} limit={strikeLimits.callThreshold} />
-      </div>
-      <BlockStatus blockedUntil={block?.unblockAt ?? null} contactName={contact.name} onUnblock={() => onUnblock(contact.id)} />
-      <div className="flex shrink-0 items-center gap-1.5">
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              variant="ghost"
-              size="icon-lg"
-              aria-label={`View message history for ${contact.name}`}
-              onClick={(event) => {
-                event.stopPropagation();
-                onViewHistory(contact.id);
-              }}
-            >
-              <History />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>Message history</TooltipContent>
-        </Tooltip>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              variant={monitored ? 'default' : 'outline'}
-              size="icon-lg"
-              aria-label={label}
-              aria-pressed={monitored}
-              disabled={pending || selfBlocked}
-              onClick={handleToggle}
-            >
-              {monitored ? <ShieldCheck /> : <ShieldOff />}
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>{label}</TooltipContent>
-        </Tooltip>
-      </div>
+      <Button
+        variant="secondary"
+        size="sm"
+        aria-label={`View message history for ${contact.name}`}
+        title="Message history"
+        onClick={(event) => {
+          event.stopPropagation();
+          onViewHistory(contact.id);
+        }}
+        // Touch has no hover to reveal it with; there it is one tap away, on the contact's own page.
+        className={cn(ROW_ACTION, 'opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:hidden')}
+      >
+        <History data-icon="inline-start" className="text-muted-foreground" />
+        {/* A blocked row has a second button, and a narrow one can't hold both labels next to the name. */}
+        <span className={cn(block && '@max-lg:hidden')}>History</span>
+      </Button>
+      {strikes && <div className="hidden shrink-0 items-center gap-4 @lg:flex">{strikes}</div>}
+      {block && <UnblockButton blockedUntil={block.unblockAt} contactName={contact.name} onUnblock={() => onUnblock(contact.id)} />}
+      <ModerationSwitch
+        label={selfBlocked ? "You can't moderate your own account" : `Moderate ${contact.name}`}
+        checked={monitored}
+        disabled={selfBlocked}
+        onCheckedChange={(next) => onToggle(contact.id, next)}
+      />
     </li>
   );
 });
 
-export function ContactRowSkeleton() {
+export function ContactRowSkeleton({ first, last }: { first: boolean; last: boolean }) {
   return (
-    <li className={ROW_LAYOUT} aria-hidden="true">
-      <Skeleton className="size-8 shrink-0 rounded-full" />
-      <div className="min-w-0 flex-1 space-y-1.5">
-        <Skeleton className="h-4 w-32" />
-        <Skeleton className="h-3 w-44 max-w-full" />
+    <li className={cn(ROW_LAYOUT, groupEdges(first, last))} aria-hidden="true">
+      <Skeleton className="size-10 shrink-0 rounded-full bg-foreground/10" />
+      <div className="min-w-0 flex-1 space-y-2 py-1">
+        <Skeleton className="h-4 w-32 bg-foreground/10" />
+        <Skeleton className="h-3 w-24 bg-foreground/10" />
       </div>
-      <Skeleton className={cn(STRIKE_COLUMN, 'h-3')} />
-      <Skeleton className={cn(STAT_COLUMN, 'h-3')} />
-      <Skeleton className="size-10 shrink-0 rounded-lg" />
+      <Skeleton className="h-[22px] w-[50px] shrink-0 rounded-full bg-foreground/10" />
     </li>
   );
 }

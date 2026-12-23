@@ -10,12 +10,14 @@ const meta = {
   component: ContactRow,
   decorators: [
     (Story) => (
-      <ul className="max-w-sm">
+      <ul className="@container max-w-sm">
         <Story />
       </ul>
     ),
   ],
   args: {
+    first: true,
+    last: true,
     strikeLimits: DEFAULT_STRIKE_LIMITS,
     onSelect: fn(),
     onToggle: fn(async () => {}),
