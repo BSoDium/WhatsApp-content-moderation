@@ -85,6 +85,25 @@ describe('createSaveFeedback', () => {
     expect(feedback.getState().failures).toEqual([]);
   });
 
+  it('ignores the retry of a failure that a newer save replaced', async () => {
+    const feedback = createSaveFeedback();
+    const old = vi.fn().mockRejectedValue(new Error('locked'));
+    await feedback.trackSave({ key: 'a', failureMessage: 'x', run: old });
+    const [failure] = feedback.getState().failures;
+    await feedback.trackSave({ key: 'a', failureMessage: 'x', run: async () => {} });
+    await failure.retry();
+    expect(old).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends one request for a double press on retry', async () => {
+    const feedback = createSaveFeedback();
+    const run = vi.fn().mockRejectedValueOnce(new Error('locked')).mockResolvedValue(undefined);
+    await feedback.trackSave({ key: 'a', failureMessage: 'x', run });
+    const [failure] = feedback.getState().failures;
+    await Promise.all([failure.retry(), failure.retry()]);
+    expect(run).toHaveBeenCalledTimes(2);
+  });
+
   it('leaves out the confirmation when asked to', async () => {
     const feedback = createSaveFeedback();
     await feedback.trackSave({ key: 'a', failureMessage: 'x', confirm: false, run: async () => {} });

@@ -6,7 +6,7 @@ export interface SaveFailure {
   key: string;
   message: string;
   reason: string;
-  retry: () => Promise<unknown>;
+  retry: () => Promise<void>;
 }
 
 export interface SaveFeedbackState {
@@ -78,7 +78,16 @@ export function createSaveFeedback() {
     if (settled) clearTimeout(slowTimer);
 
     if (!result.ok && !superseded) {
-      update({ failures: [...state.failures, { key, message: failureMessage, reason: result.reason, retry: () => trackSave(save) }] });
+      const failure: SaveFailure = {
+        key,
+        message: failureMessage,
+        reason: result.reason,
+        // The press can blur a field, which saves a newer value first. The fading pill still gets the click, and must not send the old value over it.
+        retry: async () => {
+          if (state.failures.includes(failure)) await trackSave(save);
+        },
+      };
+      update({ failures: [...state.failures, failure] });
     }
     if (settled) {
       if (result.ok && confirm) confirmSaved();

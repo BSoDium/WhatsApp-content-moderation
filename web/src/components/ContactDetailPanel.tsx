@@ -70,6 +70,8 @@ function CallNuisanceThresholdField({ contactId, thresholdOverride, effectiveThr
   const [draft, setDraft] = useState(thresholdOverride !== null ? String(thresholdOverride) : '');
   const lastSynced = useRef(thresholdOverride);
   const [error, setError] = useState<string | null>(null);
+  // Locks the field: an answer to this save replaces the draft, and would take newer typing with it.
+  const [saving, setSaving] = useState(false);
   const saveFailure = useSaveFailure(callThresholdSaveKey(contactId));
 
   useEffect(() => {
@@ -87,7 +89,10 @@ function CallNuisanceThresholdField({ contactId, thresholdOverride, effectiveThr
     }
     setError(null);
     if (next === lastSynced.current) return;
-    if (await onSave(contactId, next)) lastSynced.current = next;
+    setSaving(true);
+    const saved = await onSave(contactId, next);
+    setSaving(false);
+    if (saved) lastSynced.current = next;
     else setDraft(thresholdOverride !== null ? String(thresholdOverride) : '');
   }
 
@@ -110,7 +115,7 @@ function CallNuisanceThresholdField({ contactId, thresholdOverride, effectiveThr
             aria-label="Unanswered call threshold"
             className="w-20"
             value={draft}
-            disabled={disabled}
+            disabled={disabled || saving}
             aria-invalid={error !== null || undefined}
             onChange={(e) => {
               setDraft(e.target.value);
@@ -141,6 +146,8 @@ function BlockBackoffMaxField({ contactId, maxDurationOverrideMs, effectiveMaxDu
   const [draft, setDraft] = useState(maxDurationOverrideMs !== null ? hoursFromMs(maxDurationOverrideMs) : '');
   const lastSynced = useRef(maxDurationOverrideMs);
   const [error, setError] = useState<string | null>(null);
+  // Locks the field: an answer to this save replaces the draft, and would take newer typing with it.
+  const [saving, setSaving] = useState(false);
   const saveFailure = useSaveFailure(blockCapSaveKey(contactId));
 
   useEffect(() => {
@@ -159,7 +166,10 @@ function BlockBackoffMaxField({ contactId, maxDurationOverrideMs, effectiveMaxDu
     const next = hours === null ? null : Math.round(hours * HOUR_MS);
     setError(null);
     if (next === lastSynced.current) return;
-    if (await onSave(contactId, next)) lastSynced.current = next;
+    setSaving(true);
+    const saved = await onSave(contactId, next);
+    setSaving(false);
+    if (saved) lastSynced.current = next;
     else setDraft(maxDurationOverrideMs !== null ? hoursFromMs(maxDurationOverrideMs) : '');
   }
 
@@ -178,7 +188,7 @@ function BlockBackoffMaxField({ contactId, maxDurationOverrideMs, effectiveMaxDu
             placeholder={hoursFromMs(effectiveMaxDurationMs)}
             className="w-24"
             value={draft}
-            disabled={disabled}
+            disabled={disabled || saving}
             aria-invalid={error !== null || undefined}
             aria-label="Growing-block cap in hours"
             onChange={(e) => {

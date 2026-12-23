@@ -37,7 +37,7 @@ export function ContactColumn({ title, count, emptyText, loading, contentKey, ch
       <div className="relative min-h-0 flex-1">
         <div aria-hidden="true" style={{ opacity: 'var(--fade, 0)' }} className="pointer-events-none absolute inset-x-0 top-0 z-20 h-8 bg-linear-to-b from-background to-transparent" />
         <OverlayScrollArea viewportRef={viewportRef} className="h-full">
-          <ul ref={listRef} aria-label={title} aria-busy={loading} className="@container relative pb-8">
+          <ul ref={listRef} aria-label={title} aria-busy={loading} className="@container relative pb-[calc(2rem+var(--save-failure-room,0px))]">
             {loading && <ContactRowSkeletons />}
             {!loading && count === 0 && <li className="rounded-2xl bg-group px-4 py-6 text-center text-muted-foreground">{emptyText}</li>}
             {children}
