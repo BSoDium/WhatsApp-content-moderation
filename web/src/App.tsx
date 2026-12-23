@@ -3,6 +3,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { cn } from '@/lib/utils';
 import { useControlData } from '@/lib/useControlData';
 import { useStrikeLimits } from '@/lib/useStrikeLimits';
+import { useWhatsAppOutage } from '@/lib/useWhatsAppOutage';
 import { useMediaQuery } from '@/lib/useMediaQuery';
 import { useTitleBarArea } from '@/lib/useTitleBarArea';
 import { useViewportWidth } from '@/lib/useViewportWidth';
@@ -29,6 +30,7 @@ import { PolicyEditor } from '@/components/PolicyEditor';
 import { SaveToast } from '@/components/SaveToast';
 import { SettingsPanel } from '@/components/SettingsPanel';
 import { BannerReveal } from '@/components/BannerReveal';
+import { WhatsAppOutageBanner } from '@/components/WhatsAppOutageBanner';
 import { ErrorBanner } from '@/components/ErrorBanner';
 import { ShadowModeBanner } from '@/components/ShadowModeBanner';
 import { UnsavedChangesDialog } from '@/components/UnsavedChangesDialog';
@@ -90,6 +92,7 @@ function App() {
   );
   const { meta, settled: metaSettled } = useMeta();
   const { shadowMode, settled: shadowModeSettled } = useShadowMode();
+  const outage = useWhatsAppOutage();
   const strikeLimits = useStrikeLimits();
   const [openPanel, setOpenPanel] = useState<PanelName | null>(initialUrlState.openPanel);
   const [activityContactId, setActivityContactId] = useState<string | null>(initialUrlState.activityContactId);
@@ -352,6 +355,11 @@ function App() {
               </div>
               {/* Remounted by each page, so a banner that doesn't belong on it is simply not there, rather than folding away after the page has changed. */}
               <AnimatePresence key={openPanel ?? 'contacts'} initial={false}>
+                {outage && (
+                  <BannerReveal key="whatsapp-outage-banner" animate={initialDataSettled}>
+                    <WhatsAppOutageBanner outage={outage} />
+                  </BannerReveal>
+                )}
                 {/* In Settings the switch's own row says it. */}
                 {shadowMode && openPanel !== 'settings' && (
                   <BannerReveal key="shadow-mode-banner" animate={initialDataSettled}>

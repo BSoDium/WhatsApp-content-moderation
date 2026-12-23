@@ -263,6 +263,14 @@ export const DEMO_SETTINGS: Setting[] = [
     default: 'Please stop calling repeatedly without a reply — this is strike {strikes} of {threshold}. Further calls may result in you being blocked.',
     required: true,
   }),
+  setting({
+    key: 'ALERT_NTFY_URL',
+    section: 'general',
+    label: 'Disconnection alerts (ntfy URL)',
+    description: 'Optional ntfy topic, for a notification on your phone when WhatsApp stops being moderated and when it is back. It holds no message or contact details, but pick a topic name nobody could guess. Saving sends a test.',
+    type: 'string',
+    default: '',
+  }),
 ];
 
 export const DEMO_POLICY_TEXT = `Protect me from unwanted contact. Flag a message when the contact:

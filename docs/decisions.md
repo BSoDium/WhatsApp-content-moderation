@@ -1935,6 +1935,35 @@ window, which is harmless. Fixing the boot order on the host
 (`After=tailscaled.service` for `docker.service`) removes the cause, but the
 app can't assume operators did that.
 
+## Alert when WhatsApp stops being moderated
+
+The session has dropped without anyone noticing, and everything received in
+the meantime went unmoderated for good: WhatsApp replays missed messages as
+`append` deliveries, which the pipeline ignores on purpose. The status popover
+only showed it to someone who opened it.
+
+`src/alerts/outage-monitor.ts` checks every 30 seconds and reports an outage
+through a banner in the control app and, if a URL is set, an ntfy
+notification. WhatsApp itself can't carry the message, since it is the thing
+that is down. ntfy is one HTTP POST with no dependency or account, and can be
+self-hosted. Web push would avoid a second app but needs the installable app
+and a push subscription store first.
+
+- **Brief drops stay quiet.** A disconnection is reported after five minutes;
+  a logout or stalled delivery at once, because neither fixes itself. A
+  connection counts as back only after a minute open, so one that keeps
+  flapping is still an outage.
+- **"Open" is not proof of moderation.** Baileys delivers messages one at a
+  time, so one hung decryption stops everything while its keep-alive still
+  succeeds. `src/whatsapp/delivery-watchdog.ts` compares the message stanzas
+  WhatsApp sends with the readable messages Baileys emits: three in and none
+  out for five minutes is a stall. A quiet account never triggers it.
+- **Downtime of the app itself counts.** The last healthy time is stored in
+  the settings table, so after a power cut the recovery notice gives the whole
+  gap. Nothing can be sent while the host is down; that needs an external
+  monitor.
+- **No personal data leaves.** Notices hold a state and a duration only.
+
 ## Keep libsignal session dumps out of the container logs
 
 `docker compose logs app` carried full `SessionEntry { ... }` dumps: libsignal

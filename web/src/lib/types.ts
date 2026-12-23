@@ -113,10 +113,17 @@ export interface AuditLogPage {
 
 export type WhatsAppStatus = 'connecting' | 'open' | 'reconnecting' | 'offline' | 'logged-out' | 'awaiting-link';
 
-// Matches GET /api/status.
+export type OutageKind = 'disconnected' | 'logged-out' | 'not-linked' | 'stalled';
+
+export interface WhatsAppOutage {
+  kind: OutageKind;
+  since: number;
+}
+
+// Matches GET /api/status. `outage` is only set once the server considers the drop worth reporting, so a brief reconnect leaves it null.
 export interface ServerStatus {
   version: string;
   startedAt: number;
   serverTime: number;
-  whatsapp: { status: WhatsAppStatus; since: number; statusCode: number | null };
+  whatsapp: { status: WhatsAppStatus; since: number; statusCode: number | null; outage: WhatsAppOutage | null };
 }
