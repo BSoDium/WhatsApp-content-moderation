@@ -9,6 +9,7 @@ import { detailPaneTarget, listPaneTarget } from '@/lib/paneLayout';
 import { useAnimatePanes } from '@/lib/useAnimatePanes';
 import { useMeta } from '@/lib/useMeta';
 import { useShadowMode } from '@/lib/useShadowMode';
+import { warmGlassControls } from '@/lib/warmGlassControls';
 import { useScrollLinkedStyle } from '@/lib/useScrollLinkedStyle';
 import { planPopState } from '@/lib/popStatePlan';
 import { historyIndex, popUrlStateIfPrevious, readUrlState, sameUrlState, toUrlState, writeUrlState, type PanelName, type UrlState } from '@/lib/urlState';
@@ -83,6 +84,8 @@ function App() {
   const [activityContactId, setActivityContactId] = useState<string | null>(initialUrlState.activityContactId);
   // Bumped on every open so each Sheet remounts and a discarded draft never carries over.
   const [panelSeq, setPanelSeq] = useState({ activity: 0, policy: 0, settings: 0 });
+
+  useEffect(warmGlassControls, []);
 
   const selectedContact = contacts.find((contact) => contact.id === selectedId) ?? null;
   // Driven by the id, not the resolved contact, so a deep-linked load doesn't animate open once contacts arrive.

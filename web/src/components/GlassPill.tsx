@@ -13,6 +13,8 @@ const OPTICS: GlassOptics = {
   shadowSoftness: 1.3,
   shadowOffset: 0.6,
   shadowFlush: true,
+  // Light that follows the cursor redraws every pill on every mouse move, anywhere on the page.
+  cursorLight: false,
   borderColor: '#000000',
   borderAlpha: 0.08,
   dark: { tint: 0.62, tintColor: '#2a2a2a', borderColor: '#ffffff', borderAlpha: 0.3 },

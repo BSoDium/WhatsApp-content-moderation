@@ -1988,6 +1988,13 @@ it, and keeps that picture until it next redraws. Anything that slides over a
 glass control (sheets, the detail pane) therefore carries `data-glass-skip`, or
 its colours stay in the glass after it closes.
 
+Three things made the panel transitions stutter once the glass was in. The kit's
+cursor light redraws every glass on every mouse move, so `GlassPill` turns it
+off. The switch shaders compiled on the first switch, which meant while the
+contact pane was sliding in, so `warmGlassControls` does it when the page is
+idle. The sheet overlay's `backdrop-blur` was worked out again on every frame
+that the glass beneath it moved, so the overlay only dims.
+
 On phones the Settings/Policy/Activity actions moved from the header to a bar
 floating over the contact list, which is where the refraction has something to
 bend and where a thumb reaches. They are tabs, with a Contacts tab selected
