@@ -226,7 +226,7 @@ export class DemoBackend {
       version: 'demo',
       startedAt: this.startedAt,
       serverTime: now,
-      whatsapp: { status: 'open', since: now - 3 * 60 * 60 * 1000 - 12 * 60 * 1000, statusCode: null },
+      whatsapp: { status: 'open', since: now - 3 * 60 * 60 * 1000 - 12 * 60 * 1000, statusCode: null, outage: null },
     };
   }
 

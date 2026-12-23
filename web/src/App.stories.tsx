@@ -5,6 +5,7 @@ import { withMockApi, type MockRoute } from '../.storybook/withMockApi';
 import App from './App';
 
 const DEFAULT_BLOCK_BACKOFF_MAX_MS = 7 * 24 * 60 * 60 * 1000;
+const OUTAGE_AGE_MS = 3 * 60 * 60 * 1000;
 
 // Backs every endpoint the app calls on load or through user action, with
 // enough statefulness (roster add/remove, settings/policy saves) that
@@ -117,6 +118,18 @@ export const Default: Story = {
 
 export const NoContactsModerated: Story = {
   decorators: [withMockApi(controlDataRoutes([]))],
+};
+
+export const WhatsAppLoggedOut: Story = {
+  decorators: [
+    withMockApi(
+      controlDataRoutes(FIXTURE_ROSTER).map((route) =>
+        route.match === '/api/status'
+          ? { ...route, body: { ...FIXTURE_STATUS, whatsapp: { status: 'logged-out', since: Date.now(), statusCode: 401, outage: { kind: 'logged-out', since: Date.now() - OUTAGE_AGE_MS } } } }
+          : route,
+      ),
+    ),
+  ],
 };
 
 // authRequired: false swaps the signed-in user badge for the amber direct-connection one (DiagnosticsPopover).

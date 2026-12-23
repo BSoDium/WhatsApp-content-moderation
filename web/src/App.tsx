@@ -4,6 +4,7 @@ import { Activity, FileText, Settings } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useControlData } from '@/lib/useControlData';
 import { useStrikeLimits } from '@/lib/useStrikeLimits';
+import { useWhatsAppOutage } from '@/lib/useWhatsAppOutage';
 import { useMediaQuery } from '@/lib/useMediaQuery';
 import { useViewportWidth } from '@/lib/useViewportWidth';
 import { detailPaneTarget, listPaneTarget } from '@/lib/paneLayout';
@@ -25,6 +26,7 @@ import { SignedInUserSkeleton } from '@/components/SignedInUser';
 import { PolicyEditor } from '@/components/PolicyEditor';
 import { SettingsPanel } from '@/components/SettingsPanel';
 import { BannerReveal } from '@/components/BannerReveal';
+import { WhatsAppOutageBanner } from '@/components/WhatsAppOutageBanner';
 import { ErrorBanner } from '@/components/ErrorBanner';
 import { ShadowModeBanner } from '@/components/ShadowModeBanner';
 
@@ -78,6 +80,7 @@ function App() {
   );
   const { meta, settled: metaSettled } = useMeta();
   const { shadowMode, settled: shadowModeSettled } = useShadowMode();
+  const outage = useWhatsAppOutage();
   const strikeLimits = useStrikeLimits();
   const [openPanel, setOpenPanel] = useState<PanelName | null>(initialUrlState.openPanel);
   const [skipInitialPanelAnimation, setSkipInitialPanelAnimation] = useState(initialUrlState.openPanel !== null);
@@ -311,6 +314,11 @@ function App() {
                 </div>
               </div>
               <AnimatePresence initial={false}>
+                {outage && (
+                  <BannerReveal key="whatsapp-outage-banner" animate={initialDataSettled}>
+                    <WhatsAppOutageBanner outage={outage} />
+                  </BannerReveal>
+                )}
                 {shadowMode && (
                   <BannerReveal key="shadow-mode-banner" animate={initialDataSettled}>
                     <ShadowModeBanner onOpenSettings={() => showPanel('settings')} />
