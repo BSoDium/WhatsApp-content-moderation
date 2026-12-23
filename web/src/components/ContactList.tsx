@@ -7,6 +7,7 @@ import { useDebouncedValue } from '@/lib/useDebouncedValue';
 import { ContactColumn } from './ContactColumn';
 import { ContactRow, ContactRowSkeletons } from './ContactRow';
 import { ContactSearch } from './ContactSearch';
+import { OverlayScrollArea } from './OverlayScrollArea';
 import type { StrikeLimits } from '@/lib/strikeLimits';
 import type { Contact, RosterEntry } from '@/lib/types';
 
@@ -42,7 +43,8 @@ const SEARCH_DEBOUNCE_MS = 150;
 export function ContactList({ contacts, roster, strikeLimits, selectedId, onSelect, onToggle, onViewHistory, onUnblock, initialLoadComplete, scrollerRef, stickyRef, isDesktop, columns = false, searchSlot = null }: ContactListProps) {
   const [query, setQuery] = useState('');
   const rootRef = useRef<HTMLDivElement>(null);
-  const listScrollRef = useRef<HTMLUListElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
+  const viewportRef = useRef<HTMLDivElement>(null);
   const monitoredIds = useMemo(() => new Set(roster.map((entry) => entry.id)), [roster]);
   const rosterById = useMemo(() => new Map(roster.map((entry) => [entry.id, entry])), [roster]);
   const debouncedQuery = useDebouncedValue(query, SEARCH_DEBOUNCE_MS);
@@ -54,11 +56,11 @@ export function ContactList({ contacts, roster, strikeLimits, selectedId, onSele
   const applyFade = useCallback((scroller: HTMLElement) => {
     rootRef.current?.style.setProperty('--fade', String(clamp01(scroller.scrollTop / FADE_RANGE_PX)));
   }, []);
-  useScrollLinkedStyle(listScrollRef, isDesktop && !columns, applyFade);
+  useScrollLinkedStyle(viewportRef, isDesktop && !columns, applyFade);
 
   // Neither the first load nor another search is a reorder: the whole list is new.
   const contentKey = initialLoadComplete ? `loaded:${debouncedQuery}` : 'loading';
-  useListReorder(listScrollRef, { scrollerRef: isDesktop ? listScrollRef : scrollerRef, stickyRef: isDesktop ? undefined : stickyRef, contentKey });
+  useListReorder(listRef, { scrollerRef: isDesktop ? viewportRef : scrollerRef, stickyRef: isDesktop ? undefined : stickyRef, contentKey });
 
   const search = <ContactSearch query={query} onQueryChange={setQuery} />;
 
@@ -109,21 +111,23 @@ export function ContactList({ contacts, roster, strikeLimits, selectedId, onSele
         />
       </div>
       <div className="relative min-h-0 flex-1 lg:mt-4">
-        <ul
-          ref={listScrollRef}
-          className="@container relative pb-28 [overflow-anchor:none] lg:h-full lg:overflow-y-auto lg:pb-8"
-          aria-label="Contacts"
-          aria-busy={!initialLoadComplete}
-        >
-          {!initialLoadComplete && <ContactRowSkeletons />}
-          {initialLoadComplete && filtered.length === 0 && (
-            <li className="py-6 text-center text-muted-foreground">{contacts.length === 0 ? 'No contacts to show.' : 'No contacts match your search.'}</li>
-          )}
-          {moderated.length > 0 && <SectionHeading key="heading-moderated" id="heading-moderated" title="Moderated" count={moderated.length} />}
-          {renderRows(moderated, true)}
-          {others.length > 0 && <SectionHeading key="heading-others" id="heading-others" title="Other contacts" count={others.length} />}
-          {renderRows(others, false)}
-        </ul>
+        <OverlayScrollArea desktopOnly viewportRef={viewportRef} className="lg:h-full">
+          <ul
+            ref={listRef}
+            className="@container relative pb-28 lg:pb-8"
+            aria-label="Contacts"
+            aria-busy={!initialLoadComplete}
+          >
+            {!initialLoadComplete && <ContactRowSkeletons />}
+            {initialLoadComplete && filtered.length === 0 && (
+              <li className="py-6 text-center text-muted-foreground">{contacts.length === 0 ? 'No contacts to show.' : 'No contacts match your search.'}</li>
+            )}
+            {moderated.length > 0 && <SectionHeading key="heading-moderated" id="heading-moderated" title="Moderated" count={moderated.length} />}
+            {renderRows(moderated, true)}
+            {others.length > 0 && <SectionHeading key="heading-others" id="heading-others" title="Other contacts" count={others.length} />}
+            {renderRows(others, false)}
+          </ul>
+        </OverlayScrollArea>
       </div>
     </div>
   );

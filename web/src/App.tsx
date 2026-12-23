@@ -288,7 +288,7 @@ function App() {
             initial={false}
             animate={listPaneTarget(isDesktop, panelOpen, viewportWidth)}
             transition={paneTransition}
-            className="isolate flex h-screen w-full flex-col overflow-y-auto [overflow-anchor:none] lg:min-w-[500px] lg:overflow-visible"
+            className="isolate flex h-screen w-full flex-col overflow-x-hidden overflow-y-auto [overflow-anchor:none] lg:min-w-[500px] lg:overflow-visible"
           >
             <motion.div
               ref={headerRef}

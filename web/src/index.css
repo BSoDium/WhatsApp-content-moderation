@@ -140,6 +140,14 @@
     }
   html {
     @apply font-sans;
+    color-scheme: light;
+    scrollbar-color: color-mix(in oklab, var(--foreground) 30%, transparent) transparent;
+    }
+  html.dark {
+    color-scheme: dark;
+    }
+  * {
+    scrollbar-width: thin;
     }
 }
 
