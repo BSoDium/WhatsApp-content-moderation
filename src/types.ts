@@ -14,7 +14,7 @@ export interface BlockRecord {
   id: number;
   contact_id: string;
   blocked_at: number;
-  unblock_at: number;
+  unblock_at: number | null;
   unblocked_at: number | null;
 }
 

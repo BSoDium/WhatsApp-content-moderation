@@ -6,9 +6,9 @@ import type { BlockRecord } from '../types.ts';
 /**
  * Opens a block record for a contact, due to expire at `unblockAt`
  * (a jittered timestamp — see docs/decisions.md "The block/unblock cycle is
- * itself a ban signal").
+ * itself a ban signal"), or never when it is null.
  */
-export function createBlock(contactId: string, unblockAt: number): number {
+export function createBlock(contactId: string, unblockAt: number | null): number {
   const { lastInsertRowid } = getOrm()
     .insert(blocks)
     .values({ contact_id: contactId, blocked_at: Date.now(), unblock_at: unblockAt })
@@ -53,8 +53,21 @@ export function countActiveBlocks(): number {
 }
 
 /**
+ * Moves the end of a block that is still active. Returns whether it was.
+ */
+export function setUnblockAt(blockId: number, unblockAt: number | null): boolean {
+  const { changes } = getOrm()
+    .update(blocks)
+    .set({ unblock_at: unblockAt })
+    .where(and(eq(blocks.id, blockId), isNull(blocks.unblocked_at)))
+    .run();
+  return changes > 0;
+}
+
+/**
  * Returns every active block whose `unblock_at` has passed, for the
- * jittered unblock scheduler (docs/roadmap.md issue #8) to act on.
+ * jittered unblock scheduler (docs/roadmap.md issue #8) to act on. A block
+ * with no end date is never among them.
  */
 export function getExpiredBlocks(now = Date.now()): BlockRecord[] {
   return getOrm()
