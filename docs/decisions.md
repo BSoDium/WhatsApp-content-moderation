@@ -2090,6 +2090,20 @@ more height for rows. Below 1400 px nothing changed.
   Settings splits into two fixed columns, Activity puts its categories beside the
   tiles, and the policy text keeps a readable line length inside a full-width field.
 
+**Scroll bars float over the contents (`OverlayScrollArea`).** With a mouse plugged
+in, macOS draws classic bars: a pale strip beside every scrolling area, white even in
+dark mode, that also pushed the rows out of line with the KPI tiles. The bars are now
+Radix's, thin and only there while the pointer is over the area. Phones keep their
+native ones. `html` also declares its `color-scheme`, so what the browser still draws
+itself (the policy field, menus) follows the theme.
+
+## Opening a contact's chat through wa.me
+
+The top of a contact's page links to `https://wa.me/<number>`, not `whatsapp://`. It
+works on phones and computers, and without the app installed it leads to WhatsApp Web
+instead of doing nothing. WhatsApp only links to a chat by phone number, so a contact
+known by their `@lid` alone gets no link.
+
 ## A screen for an unreachable server, and an installable app
 
 With Tailscale off, opening the control app gave the browser's own error page, and

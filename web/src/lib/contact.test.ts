@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { compactRelativeTime, relativeTime } from './contact';
+import { chatUrl, compactRelativeTime, relativeTime } from './contact';
 
 const HOUR_MS = 60 * 60 * 1000;
 
@@ -14,4 +14,9 @@ test('handles the last minute and a contact with no messages', () => {
   expect(compactRelativeTime(Date.now())).toBe('just now');
   expect(relativeTime(null)).toBe('No interactions yet');
   expect(compactRelativeTime(null)).toBe('No interactions yet');
+});
+
+test('links to a chat only when the phone number is known', () => {
+  expect(chatUrl('33639980001@s.whatsapp.net')).toBe('https://wa.me/33639980001');
+  expect(chatUrl('123456789012345@lid')).toBeNull();
 });
