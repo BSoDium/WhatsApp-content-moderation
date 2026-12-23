@@ -1969,12 +1969,19 @@ The control app's floating and tactile controls use
 [Liquid Glass UI](https://github.com/bilalgursen/liquid-glass) (MIT), copied
 verbatim into `web/src/components/liquid-glass/` from upstream commit
 `eb79ea7`. Rows, cards, tables, inputs and sheets stay shadcn: the kit's own
-guidance is glass on controls and plain panels, and clear glass over a flat
-surface only reads as a grey pill.
+guidance is glass on controls and plain panels.
+
+The kit's default lighting darkens glass from the top and adds highlights below.
+Over this app's white pages the highlights clip and only the darkening is left,
+which reads as a grey, pressed-in pill. `GlassPill` turns that shading off
+through `GlassLayer`'s `optics` prop; the profile pill and the toolbar use it.
 
 On phones the Settings/Policy/Activity actions moved from the header to a bar
 floating over the contact list, which is where the refraction has something to
-bend and where a thumb reaches. The kit draws through WebGL2 and falls back to
+bend and where a thumb reaches. They are tabs, with a Contacts tab selected
+while no panel is open: the kit's lens needs a resting selection to travel from,
+and three equal buttons in one pill read as a single button. Arrow keys only
+move focus, because selecting a tab opens a modal sheet. The kit draws through WebGL2 and falls back to
 plain CSS without it, except its switch, which would be invisible; `GlassSwitch`
 renders the shadcn switch in that case.
 

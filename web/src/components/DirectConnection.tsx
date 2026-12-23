@@ -10,7 +10,7 @@ export function DirectConnection() {
           <ShieldAlert className="size-5" aria-hidden="true" />
         </AvatarFallback>
       </Avatar>
-      <span className="hidden min-w-0 text-left leading-tight lg:block">
+      <span className="hidden min-w-0 text-left leading-tight lg:block lg:@max-[29rem]/header:hidden">
         <span className="block truncate text-sm font-medium">Direct connection</span>
         <span className="block truncate text-xs font-normal text-warning">Not access-restricted</span>
       </span>

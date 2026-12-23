@@ -281,7 +281,7 @@ function App() {
               initial={false}
               animate={headerPaddingTarget(isDesktop, panelOpen)}
               transition={paneTransition}
-              className="flex-none px-4 pb-4 lg:px-8"
+              className="@container/header flex-none px-4 pb-4 lg:px-8"
             >
               <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3">
                 {(!metaSettled || (meta && (meta.user || !meta.authRequired))) && (
@@ -295,7 +295,7 @@ function App() {
                 </p>
                 {isDesktop && (
                   <div className="col-start-2 row-start-1 mb-4 flex justify-end">
-                    <PanelToolbar floating={false} onOpenPanel={(panel) => showPanel(panel)} />
+                    <PanelToolbar floating={false} openPanel={openPanel} onSelect={(panel) => (panel ? showPanel(panel) : closePanel())} />
                   </div>
                 )}
               </div>
@@ -334,7 +334,7 @@ function App() {
         {/* Before the detail pane in the DOM, so an open contact covers it. */}
         {!isDesktop && (
           <div inert={panelOpen} className="pointer-events-none fixed inset-x-0 bottom-[max(1rem,env(safe-area-inset-bottom))] flex justify-center *:pointer-events-auto">
-            <PanelToolbar floating onOpenPanel={(panel) => showPanel(panel)} />
+            <PanelToolbar floating openPanel={openPanel} onSelect={(panel) => (panel ? showPanel(panel) : closePanel())} />
           </div>
         )}
 

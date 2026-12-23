@@ -4,6 +4,7 @@ import { Separator } from '@/components/ui/separator';
 import { GlassPopover, GlassPopoverClose, GlassPopoverContent, GlassPopoverDescription, GlassPopoverTitle, GlassPopoverTrigger } from '@/components/liquid-glass/glass-popover';
 import { DirectAccessWarning } from '@/components/DirectAccessWarning';
 import { DirectConnection } from '@/components/DirectConnection';
+import { GlassPill } from '@/components/GlassPill';
 import { SignedInUser } from '@/components/SignedInUser';
 import { TailscaleLogo } from '@/components/TailscaleLogo';
 import { formatElapsed } from '@/lib/duration';
@@ -114,13 +115,16 @@ export function DiagnosticsPopover(props: DiagnosticsPopoverProps) {
   const isDesktop = useMediaQuery(DESKTOP_QUERY);
 
   return (
-    <GlassPopover>
-      <GlassPopoverTrigger
-        className="max-w-full min-w-0 px-1! lg:pr-5!"
-        aria-label={props.user ? `${props.user.name} — session and diagnostics` : 'Direct connection, not access-restricted — session and diagnostics'}
-      >
-        {props.user ? <SignedInUser user={props.user} /> : <DirectConnection />}
-      </GlassPopoverTrigger>
+    <GlassPopover tempo="quick">
+      {/* The trigger can't take the pill's optics, so its own glass is hidden and the pill supplies it, leaving as the popover grows out of it. */}
+      <GlassPill className="max-w-full min-w-0 transition-opacity duration-150 has-[[aria-expanded=true]]:opacity-0">
+        <GlassPopoverTrigger
+          className="max-w-full min-w-0 shrink! scale-100! border-transparent! bg-transparent! px-1! lg:pr-5! lg:@max-[29rem]/header:pr-1! [&>canvas]:hidden [&>span]:min-w-0"
+          aria-label={props.user ? `${props.user.name} — session and diagnostics` : 'Direct connection, not access-restricted — session and diagnostics'}
+        >
+          {props.user ? <SignedInUser user={props.user} /> : <DirectConnection />}
+        </GlassPopoverTrigger>
+      </GlassPill>
       <GlassPopoverContent over="edge" align={isDesktop ? 'start' : 'end'} className="w-80">
         <DiagnosticsBody {...props} />
         <GlassPopoverClose>Done</GlassPopoverClose>

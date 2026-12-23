@@ -1,37 +1,64 @@
-import { Activity, FileText, Settings, type LucideIcon } from 'lucide-react';
-import { GlassButtonGroup, GlassButtonGroupItem } from '@/components/liquid-glass/glass-button-group';
+import { Activity, FileText, Settings, Users, type LucideIcon } from 'lucide-react';
+import { Tabs } from 'radix-ui';
+import { GlassPill } from '@/components/GlassPill';
+import { GlassLens } from '@/components/liquid-glass/glass-lens';
+import { cn } from '@/lib/utils';
 import type { PanelName } from '@/lib/urlState';
 
+const CONTACTS = 'contacts';
+
 interface PanelToolbarProps {
-  // Clear glass needs content passing behind it to bend; in the flat desktop header it would read as a grey pill, so it is tinted there.
+  // Floating over the contact list on phones: icons above labels, like a native tab bar.
   floating: boolean;
-  onOpenPanel: (panel: PanelName) => void;
+  // null = no panel is open, which selects the contact list.
+  openPanel: PanelName | null;
+  onSelect: (panel: PanelName | null) => void;
 }
 
-// The kit's 0.6 lets contact names show through strongly enough to compete with the labels.
-const FLOATING_TINT = 0.82;
-
-const PANELS: { name: PanelName; label: string; icon: LucideIcon }[] = [
+const TABS: { name: PanelName | typeof CONTACTS; label: string; icon: LucideIcon }[] = [
+  { name: CONTACTS, label: 'Contacts', icon: Users },
   { name: 'settings', label: 'Settings', icon: Settings },
   { name: 'policy', label: 'Policy', icon: FileText },
   { name: 'activity', label: 'Activity', icon: Activity },
 ];
 
-export function PanelToolbar({ floating, onOpenPanel }: PanelToolbarProps) {
+export function PanelToolbar({ floating, openPanel, onSelect }: PanelToolbarProps) {
+  const selected = openPanel ?? CONTACTS;
+
   return (
-    <GlassButtonGroup
-      aria-label="Control panels"
-      size={floating ? 'lg' : 'md'}
-      material={floating ? 'clear' : 'tinted'}
-      tint={FLOATING_TINT}
-      className={floating ? '' : 'border border-border bg-card text-card-foreground dark:bg-secondary'}
-    >
-      {PANELS.map(({ name, label, icon: Icon }) => (
-        <GlassButtonGroupItem key={name} className="max-[374px]:px-2.5" onClick={() => onOpenPanel(name)}>
-          <Icon aria-hidden="true" />
-          {label}
-        </GlassButtonGroupItem>
-      ))}
-    </GlassButtonGroup>
+    <Tabs.Root value={selected} activationMode="manual">
+      <Tabs.List asChild aria-label="Control panels">
+        <GlassPill className="isolate gap-0.5 p-1">
+          <GlassLens value={selected} orientation="horizontal" />
+          {TABS.map(({ name, label, icon: Icon }) => (
+            <Tabs.Trigger
+              key={name}
+              value={name}
+              // The panels are sheets and the list is the page, so there is no tabpanel to point at.
+              aria-controls={undefined}
+              className={cn(
+                'relative inline-flex cursor-pointer items-center justify-center rounded-full whitespace-nowrap outline-none select-none focus-visible:ring-2 focus-visible:ring-ring',
+                'transition-[background-color,color,scale] duration-200 active:scale-95 motion-reduce:active:scale-100 [[data-glass-moving]_&]:transition-none',
+                floating ? 'h-13 w-18 flex-col gap-0.5 text-[11px] font-medium' : 'h-9 gap-2 px-4 text-sm font-semibold @max-[42rem]/header:px-3',
+                name === selected ? 'text-foreground' : 'text-foreground/70 hover:bg-foreground/6 hover:text-foreground',
+              )}
+              onClick={() => {
+                if (name !== selected) onSelect(name === CONTACTS ? null : name);
+              }}
+            >
+              {name === selected && (
+                <span
+                  aria-hidden="true"
+                  data-glass-highlight=""
+                  className="absolute inset-0 rounded-full bg-neutral-200 dark:bg-neutral-600 [[data-glass-moving]_&]:opacity-0"
+                />
+              )}
+              <Icon aria-hidden="true" className={cn('relative z-20 shrink-0', floating ? 'size-5.5' : 'size-4 @max-[42rem]/header:hidden')} />
+              <span className="relative z-20">{label}</span>
+            </Tabs.Trigger>
+          ))}
+        </GlassPill>
+      </Tabs.List>
+    </Tabs.Root>
   );
 }
