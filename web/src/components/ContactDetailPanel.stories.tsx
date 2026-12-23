@@ -20,9 +20,9 @@ const meta = {
     onToggleMonitor: fn(async () => {}),
     onRunCommand: fn(async () => undefined),
     onSetEscalation: fn(async () => {}),
-    onSetContext: fn(async () => true as const),
-    onSetCallNuisanceThreshold: fn(async () => true as const),
-    onSetBlockBackoffMax: fn(async () => true as const),
+    onSetContext: fn(async () => ({ ok: true as const, value: undefined })),
+    onSetCallNuisanceThreshold: fn(async () => true),
+    onSetBlockBackoffMax: fn(async () => true),
     onViewHistory: fn(),
   },
 } satisfies Meta<typeof ContactDetailPanel>;

@@ -18,7 +18,7 @@ export function ActivityPanel({ initialContactId, contacts, isDesktop }: Activit
 
   return (
     <Page label="Moderation activity" isDesktop={isDesktop}>
-      {error && <ErrorBanner error={{ title: 'Could not load activity', description: error, retry: refresh }} onDismiss={() => {}} />}
+      {error && <ErrorBanner error={{ title: "Couldn't load activity", description: error, retry: refresh }} />}
       <StatsCards stats={stats} />
       <MessageExplorer
         contacts={contacts}

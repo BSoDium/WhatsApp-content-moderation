@@ -114,7 +114,7 @@ export function ContactList({ contacts, roster, strikeLimits, selectedId, onSele
         <OverlayScrollArea desktopOnly viewportRef={viewportRef} className="lg:h-full">
           <ul
             ref={listRef}
-            className="@container relative pb-28 lg:pb-8"
+            className="@container relative pb-[calc(7rem+var(--save-failure-room,0px))] lg:pb-[calc(2rem+var(--save-failure-room,0px))]"
             aria-label="Contacts"
             aria-busy={!initialLoadComplete}
           >

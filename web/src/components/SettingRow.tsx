@@ -1,14 +1,17 @@
 import type { ReactNode } from 'react';
+import { AnimatePresence } from 'motion/react';
+import { BannerReveal } from './BannerReveal';
 
 // Android-settings-style row: title/subtitle left, one control flush right — shared by toggles and read-only stats so the panel lines up on one grid.
 interface SettingRowProps {
   title: string;
   description?: string;
   control: ReactNode;
-  error?: ReactNode;
+  // A `FieldNote`, revealed under the description.
+  note?: ReactNode;
 }
 
-export function SettingRow({ title, description, control, error }: SettingRowProps) {
+export function SettingRow({ title, description, control, note }: SettingRowProps) {
   return (
     <div className="py-3.5">
       <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-6">
@@ -16,13 +19,15 @@ export function SettingRow({ title, description, control, error }: SettingRowPro
         {/* h-6 matches the title's leading-6 line box, so the control centers on the title's own line rather than the combined title+description block. */}
         <div className="flex h-6 items-center">{control}</div>
         {/* On phones it runs under the control too, or a wide control would squeeze it into a sliver. */}
-        {description && <p className="col-span-2 mt-2 text-sm text-muted-foreground sm:col-span-1 sm:mt-0.5">{description}</p>}
+        {description && <p className="col-span-2 mt-2 text-sm text-foreground/70 sm:col-span-1 sm:mt-0.5">{description}</p>}
       </div>
-      {error && (
-        <p role="alert" className="mt-1.5 text-right text-xs text-destructive">
-          {error}
-        </p>
-      )}
+      <AnimatePresence initial={false}>
+        {note && (
+          <BannerReveal key="note" spacing="0.5rem">
+            {note}
+          </BannerReveal>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

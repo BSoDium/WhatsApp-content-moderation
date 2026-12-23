@@ -53,6 +53,16 @@ export const Empty: Story = {
   decorators: [withMockApi(policyRoutes(''))],
 };
 
+export const SaveFails: Story = {
+  args: { draft: 'Flag nothing.' },
+  decorators: [
+    withMockApi([
+      { match: '/api/policy', body: { text: FIXTURE_POLICY_TEXT } },
+      { method: 'POST', match: '/api/policy', status: 500, body: { error: 'Policy store is locked' } },
+    ]),
+  ],
+};
+
 export const LoadFailed: Story = {
   decorators: [withMockApi([{ match: '/api/policy', status: 500, body: { error: 'Policy store is locked' } }])],
 };

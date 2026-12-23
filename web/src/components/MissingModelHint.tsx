@@ -20,14 +20,14 @@ export function MissingModelHint({ model }: { model: string }) {
   }
 
   return (
-    <span className="flex flex-col items-end gap-2 pt-1.5">
-      <span>Not installed on this Ollama. Run:</span>
-      <span className="inline-flex max-w-full items-center gap-1 rounded-lg bg-muted py-0.5 pl-2 pr-0.5 font-mono text-foreground">
-        <code className="min-w-0 break-all">{command}</code>
-        <Button type="button" variant="ghost" size="icon-xs" className="text-foreground/50 hover:bg-transparent hover:text-foreground" aria-label="Copy command" onClick={copy}>
+    <>
+      Not installed on this Ollama. Install it with:
+      <div className="mt-1.5 flex w-fit max-w-full items-center gap-1 rounded-lg bg-foreground/5 py-1 pr-1 pl-2.5 font-mono text-xs">
+        <code className="min-w-0 wrap-break-word">{command}</code>
+        <Button type="button" variant="ghost" size="icon-xs" className="text-foreground/70 hover:bg-transparent hover:text-foreground" aria-label="Copy command" onClick={copy}>
           {copied ? <Check /> : <Copy />}
         </Button>
-      </span>
-    </span>
+      </div>
+    </>
   );
 }

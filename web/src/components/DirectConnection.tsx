@@ -13,7 +13,7 @@ export function DirectConnection({ compact = false }: { compact?: boolean }) {
       </Avatar>
       <span className="hidden min-w-0 text-left leading-tight lg:block lg:@max-[29rem]/header:hidden">
         <span className={cn('block truncate font-medium', compact ? 'text-[13px]' : 'text-sm')}>Direct connection</span>
-        {!compact && <span className="block truncate text-xs font-normal text-warning">Not access-restricted</span>}
+        {!compact && <span className="block truncate text-xs font-normal text-orange-700 dark:text-warning">Not access-restricted</span>}
       </span>
     </span>
   );

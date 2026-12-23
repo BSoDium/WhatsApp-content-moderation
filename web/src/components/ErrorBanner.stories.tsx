@@ -12,9 +12,6 @@ const meta = {
       </div>
     ),
   ],
-  args: {
-    onDismiss: fn(),
-  },
 } satisfies Meta<typeof ErrorBanner>;
 
 export default meta;
@@ -28,6 +25,6 @@ export const WithRetry: Story = {
 
 export const WithoutRetry: Story = {
   args: {
-    error: { title: 'Could not save "Strike limit"', description: 'Strike limit must be at least 1' },
+    error: { title: "Couldn't load settings", description: 'Settings store is locked' },
   },
 };
