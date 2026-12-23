@@ -11,6 +11,7 @@ import { verifyTailscaleIdentity } from './tailscale-auth.ts';
 import { readTailscaleIdentity } from './tailscale-identity.ts';
 import { APP_VERSION } from '../version.ts';
 import type { ConnectionState } from '../whatsapp/connection-state.ts';
+import type { Outage } from '../alerts/outage-monitor.ts';
 import { onControlEvent } from '../store/events.ts';
 import { NON_INDIVIDUAL_JID_SUFFIXES } from '../whatsapp/contact-directory.ts';
 import type { createManualOverride } from '../override/manual-override.ts';
@@ -57,7 +58,7 @@ interface ControlServerDependencies {
   // unknown until the WhatsApp socket connects, sometime after this server
   // itself starts listening.
   getSelfId: () => string | null;
-  getConnectionState: () => ConnectionState;
+  getConnectionState: () => ConnectionState & { outage: Outage | null };
   allowSelf: boolean;
   listModels?: typeof listInstalledModels;
 }

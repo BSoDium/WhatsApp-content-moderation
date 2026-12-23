@@ -148,7 +148,7 @@ async function withServer(
     auditLog = makeAuditLog(),
     blocks = makeBlocks(),
     getSelfId = () => null,
-    getConnectionState = () => ({ status: 'open', since: 1, statusCode: null }),
+    getConnectionState = () => ({ status: 'open', since: 1, statusCode: null, outage: null }),
     allowSelf = false,
     listModels = undefined,
     // A distinct flag rather than an `allowedLogin` option defaulting to
@@ -250,7 +250,7 @@ test('GET /api/meta surfaces the Tailscale display identity for the signed-in us
 });
 
 test('GET /api/status reports version, start time and the WhatsApp connection state', async () => {
-  const getConnectionState = () => ({ status: 'logged-out', since: 42, statusCode: 401 });
+  const getConnectionState = () => ({ status: 'logged-out', since: 42, statusCode: 401, outage: { kind: 'logged-out', since: 40 } });
   await withServer({ getConnectionState }, async (base) => {
     const res = await fetch(`${base}/api/status`, { headers: authHeaders() });
     assert.equal(res.status, 200);
@@ -258,7 +258,7 @@ test('GET /api/status reports version, start time and the WhatsApp connection st
     assert.equal(typeof body.version, 'string');
     assert.equal(typeof body.startedAt, 'number');
     assert.equal(typeof body.serverTime, 'number');
-    assert.deepEqual(body.whatsapp, { status: 'logged-out', since: 42, statusCode: 401 });
+    assert.deepEqual(body.whatsapp, { status: 'logged-out', since: 42, statusCode: 401, outage: { kind: 'logged-out', since: 40 } });
   });
 });
 
