@@ -1983,6 +1983,11 @@ between the control's glass and the panel's, so the contents vanish, an empty
 bubble reshapes, and the label returns in one frame. `GlassMorph` resizes a
 single `GlassPill` on a spring and cross-fades the contents on it.
 
+Glass pictures everything on the page under its box, including what lies above
+it, and keeps that picture until it next redraws. Anything that slides over a
+glass control (sheets, the detail pane) therefore carries `data-glass-skip`, or
+its colours stay in the glass after it closes.
+
 On phones the Settings/Policy/Activity actions moved from the header to a bar
 floating over the contact list, which is where the refraction has something to
 bend and where a thumb reaches. They are tabs, with a Contacts tab selected

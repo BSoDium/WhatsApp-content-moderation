@@ -1,15 +1,24 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { AnimatePresence, animate, motion, useMotionValue, useMotionValueEvent, useReducedMotion, useTransform } from 'motion/react';
+import { AnimatePresence, animate, motion, useMotionValue, useMotionValueEvent, useReducedMotion, useTransform, type PanInfo } from 'motion/react';
 import { Dialog } from 'radix-ui';
 import { GlassPill } from '@/components/GlassPill';
+import { rubberBand } from '@/components/liquid-glass/engine';
 import { useElementSize } from '@/lib/useElementSize';
 import { cn } from '@/lib/utils';
 
-const OPEN_SPRING = { type: 'spring', visualDuration: 0.42, bounce: 0.2 } as const;
-const CLOSE_SPRING = { type: 'spring', visualDuration: 0.36, bounce: 0.12 } as const;
+// Width lags height and bounces more, so the glass wobbles like a drop instead of scaling like a box.
+const OPEN_SPRINGS = {
+  width: { type: 'spring', visualDuration: 0.42, bounce: 0.42 },
+  height: { type: 'spring', visualDuration: 0.36, bounce: 0.38 },
+} as const;
+const CLOSE_SPRINGS = {
+  width: { type: 'spring', visualDuration: 0.36, bounce: 0.4 },
+  height: { type: 'spring', visualDuration: 0.32, bounce: 0.34 },
+} as const;
 const RESIZE_SPRING = { type: 'spring', visualDuration: 0.3, bounce: 0 } as const;
-const PULL_BACK = { bounceStiffness: 420, bounceDamping: 22 };
-const PULL_ELASTICITY = 0.12;
+const PULL_BACK_SPRING = { type: 'spring', visualDuration: 0.3, bounce: 0.45 } as const;
+const PULL_LIMIT_PX = 5;
+const PANEL_START_SCALE = 0.8;
 const OPEN_RADIUS_PX = 26;
 // Extra corner radius halfway through, so the glass swells like a drop instead of stretching like a box.
 const SWELL_RADIUS_PX = 28;
@@ -19,7 +28,12 @@ const SHARP = { opacity: 1, filter: 'blur(0px)' };
 const MotionGlassPill = motion.create(GlassPill);
 
 function mix(from: number, to: number, progress: number): number {
-  return Math.max(0, from + (to - from) * progress);
+  return from + (to - from) * progress;
+}
+
+/** Past shut, the spring dips by a share of the pill, not of the much larger distance to the panel. */
+function sizeAt(pill: number, panel: number, progress: number): number {
+  return progress < 0 ? pill * (1 + progress) : mix(pill, panel, progress);
 }
 
 interface GlassMorphProps {
@@ -46,43 +60,69 @@ export function GlassMorph({ triggerLabel, pill, align, className, children }: G
   const glassRef = useRef<HTMLDivElement>(null);
   const [pillRef, pillSize] = useElementSize();
   const [panelRef, panelSize] = useElementSize();
-  const progress = useMotionValue(0);
+  const widthProgress = useMotionValue(0);
+  const heightProgress = useMotionValue(0);
+  const pullX = useMotionValue(0);
+  const pullY = useMotionValue(0);
   const panelWidth = useMotionValue(0);
   const panelHeight = useMotionValue(0);
 
-  const width = useTransform(() => mix(pillSize?.width ?? 0, panelWidth.get(), progress.get()));
-  const height = useTransform(() => mix(pillSize?.height ?? 0, panelHeight.get(), progress.get()));
+  const width = useTransform(() => sizeAt(pillSize?.width ?? 0, panelWidth.get(), widthProgress.get()));
+  const height = useTransform(() => sizeAt(pillSize?.height ?? 0, panelHeight.get(), heightProgress.get()));
   const borderRadius = useTransform(() => {
-    const travelled = Math.min(Math.max(progress.get(), 0), 1);
+    const travelled = Math.min(Math.max(heightProgress.get(), 0), 1);
     const swell = SWELL_RADIUS_PX * 4 * travelled * (1 - travelled);
     return Math.min(height.get() / 2, mix((pillSize?.height ?? 0) / 2, OPEN_RADIUS_PX, travelled) + swell);
   });
+  const pillScale = useTransform(() => 1 + Math.min(0, widthProgress.get()));
+  const panelScale = useTransform(() => mix(PANEL_START_SCALE, 1, widthProgress.get()));
   const measured = panelSize !== null;
 
   useEffect(() => {
     if (!panelSize) return;
     panelWidth.set(panelSize.width);
-    if (progress.get() === 0 || reducedMotion) {
+    if (heightProgress.get() === 0 || reducedMotion) {
       panelHeight.set(panelSize.height);
       return;
     }
     const controls = animate(panelHeight, panelSize.height, RESIZE_SPRING);
     return () => controls.stop();
-  }, [panelSize, panelWidth, panelHeight, progress, reducedMotion]);
+  }, [panelSize, panelWidth, panelHeight, heightProgress, reducedMotion]);
 
   useEffect(() => {
     if (open && !measured) return;
-    const spring = open ? OPEN_SPRING : CLOSE_SPRING;
-    const controls = animate(progress, open ? 1 : 0, {
-      ...(reducedMotion ? { duration: 0 } : spring),
-      onComplete: () => {
-        if (!open) setResting(true);
-      },
+    const springs = open ? OPEN_SPRINGS : CLOSE_SPRINGS;
+    const target = open ? 1 : 0;
+    const controls = [
+      animate(widthProgress, target, reducedMotion ? { duration: 0 } : springs.width),
+      animate(heightProgress, target, reducedMotion ? { duration: 0 } : springs.height),
+    ];
+    let current = true;
+    void Promise.all(controls).then(() => {
+      if (current && !open) setResting(true);
     });
-    return () => controls.stop();
-  }, [open, measured, progress, reducedMotion]);
+    return () => {
+      current = false;
+      for (const control of controls) control.stop();
+    };
+  }, [open, measured, widthProgress, heightProgress, reducedMotion]);
 
-  useMotionValueEvent(height, 'change', () => glassRef.current?.dispatchEvent(new Event('glass-measure')));
+  const redrawGlass = () => glassRef.current?.dispatchEvent(new Event('glass-measure'));
+  useMotionValueEvent(width, 'change', redrawGlass);
+  useMotionValueEvent(height, 'change', redrawGlass);
+
+  function handlePan(_event: PointerEvent, { offset }: PanInfo): void {
+    if (!resting || reducedMotion) return;
+    const distance = Math.hypot(offset.x, offset.y);
+    const share = distance > 0 ? rubberBand(distance, PULL_LIMIT_PX) / distance : 0;
+    pullX.set(offset.x * share);
+    pullY.set(offset.y * share);
+  }
+
+  function letGo(): void {
+    animate(pullX, 0, PULL_BACK_SPRING);
+    animate(pullY, 0, PULL_BACK_SPRING);
+  }
 
   function handleOpenChange(next: boolean): void {
     if (next) setResting(false);
@@ -97,14 +137,13 @@ export function GlassMorph({ triggerLabel, pill, align, className, children }: G
       <motion.div
         data-glass-expanded={resting ? undefined : ''}
         className={cn('relative z-10 flex max-w-full min-w-0 transition-[scale] duration-200 ease-out select-none [&_img]:pointer-events-none', resting && 'motion-safe:hover:scale-103')}
-        drag={resting && !reducedMotion}
-        dragConstraints={{ top: 0, right: 0, bottom: 0, left: 0 }}
-        dragElastic={PULL_ELASTICITY}
-        dragTransition={PULL_BACK}
+        style={{ x: pullX, y: pullY }}
+        onPan={handlePan}
+        onPanEnd={letGo}
       >
         <MotionGlassPill
           ref={glassRef}
-          frosted={!resting}
+          placement={resting ? 'resting' : 'panel'}
           className={cn('absolute! top-0', edge, !resting && 'shadow-lg')}
           style={pillSize ? { width, height, borderRadius } : { width: '100%', height: '100%' }}
         />
@@ -114,7 +153,7 @@ export function GlassMorph({ triggerLabel, pill, align, className, children }: G
           aria-label={triggerLabel}
           className="relative flex max-w-full min-w-0 cursor-pointer rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <motion.span className="flex min-w-0" initial={false} animate={open ? FADED : SHARP} transition={{ duration: open ? 0.16 : 0.24, delay: open ? 0 : 0.14 }}>
+          <motion.span className="flex min-w-0" style={{ scale: pillScale, originX: align === 'start' ? 0 : 1, originY: 0 }} initial={false} animate={open ? FADED : SHARP} transition={{ duration: open ? 0.16 : 0.24, delay: open ? 0 : 0.14 }}>
             {pill}
           </motion.span>
         </Dialog.Trigger>
@@ -125,6 +164,7 @@ export function GlassMorph({ triggerLabel, pill, align, className, children }: G
                 <motion.div
                   ref={panelRef}
                   className={cn('absolute top-0 outline-none', edge, className)}
+                  style={{ scale: panelScale, originX: align === 'start' ? 0 : 1, originY: 0 }}
                   initial={FADED}
                   animate={{ ...SHARP, transition: { duration: 0.26, delay: 0.1 } }}
                   exit={{ ...FADED, transition: { duration: 0.16 } }}

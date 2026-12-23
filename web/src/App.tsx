@@ -345,6 +345,7 @@ function App() {
           onAnimationComplete={() => {
             if (isDesktop && panelOpen) setDesktopDetailReady(true);
           }}
+          data-glass-skip=""
           aria-label="Contact details"
           aria-hidden={!detailInteractive}
           inert={!detailInteractive}

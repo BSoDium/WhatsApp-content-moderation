@@ -57,6 +57,7 @@ function SheetOverlay({
   return (
     <SheetPrimitive.Overlay
       data-slot="sheet-overlay"
+      data-glass-skip=""
       style={skipInitialAnimation ? { animation: "none" } : undefined}
       className={cn(
         "fixed inset-0 z-50 bg-black/10 duration-100 supports-backdrop-filter:backdrop-blur-xs data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0",
@@ -101,6 +102,7 @@ function SheetContent({
       <SheetOverlay skipInitialAnimation={skipInitialAnimation} />
       <SheetPrimitive.Content
         data-slot="sheet-content"
+        data-glass-skip=""
         data-side={side}
         style={{
           ...(resizeActive ? { width, maxWidth: "none" } : {}),
