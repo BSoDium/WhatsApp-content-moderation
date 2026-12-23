@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { Dialog } from 'radix-ui';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
 import { Separator } from '@/components/ui/separator';
 import { DirectAccessWarning } from '@/components/DirectAccessWarning';
 import { DirectConnection } from '@/components/DirectConnection';
@@ -47,6 +48,15 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
+/** Holds a row's place until the status arrives, so the panel opens at its full height. */
+function LoadingRow({ label }: { label: string }) {
+  return (
+    <Row label={label}>
+      <Skeleton className="h-4 w-16" />
+    </Row>
+  );
+}
+
 function WhatsAppRow({ status, now }: { status: ServerStatus['whatsapp']; now: number }) {
   const { label, variant } = WHATSAPP_LABELS[status.status];
   return (
@@ -61,6 +71,7 @@ function WhatsAppRow({ status, now }: { status: ServerStatus['whatsapp']; now: n
 
 function DiagnosticsBody({ user, lastRefreshedAt, streamLive }: DiagnosticsPopoverProps) {
   const { status, failed, clockSkewMs } = useServerStatus();
+  const loading = !status && !failed;
   const localNow = useNow(CLOCK_TICK_MS);
   const now = localNow + clockSkewMs;
 
@@ -93,6 +104,7 @@ function DiagnosticsBody({ user, lastRefreshedAt, streamLive }: DiagnosticsPopov
           </Row>
         )}
         {status && <WhatsAppRow status={status.whatsapp} now={now} />}
+        {loading && <LoadingRow label="WhatsApp" />}
         <Row label="Live updates">
           <Badge variant={streamLive ? 'default' : 'secondary'}>{streamLive ? 'Streaming' : 'Polling'}</Badge>
         </Row>
@@ -107,6 +119,12 @@ function DiagnosticsBody({ user, lastRefreshedAt, streamLive }: DiagnosticsPopov
             <Row label="Version">
               <span className="font-mono text-xs">{status.version}</span>
             </Row>
+          </>
+        )}
+        {loading && (
+          <>
+            <LoadingRow label="Uptime" />
+            <LoadingRow label="Version" />
           </>
         )}
       </dl>
