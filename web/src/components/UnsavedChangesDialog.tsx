@@ -1,4 +1,5 @@
 import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogTitle } from '@/components/liquid-glass/glass-dialog';
+import { PANEL_GLASS } from '@/lib/glassLook';
 
 interface UnsavedChangesDialogProps {
   open: boolean;
@@ -24,7 +25,7 @@ export function UnsavedChangesDialog({ open, contactName, saving, onStay, onDisc
 
   return (
     <GlassDialog alert open={open} onOpenChange={(next, details) => handleOpenChange(next, details.returnValue)}>
-      <GlassDialogContent>
+      <GlassDialogContent {...PANEL_GLASS}>
         <GlassDialogTitle>Save the changes to {contactName}’s context?</GlassDialogTitle>
         <GlassDialogDescription>If you don’t, your edit to the moderation context will be lost.</GlassDialogDescription>
         <GlassDialogFooter>

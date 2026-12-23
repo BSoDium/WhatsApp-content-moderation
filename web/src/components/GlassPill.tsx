@@ -1,30 +1,13 @@
 import type { ComponentProps } from 'react';
-import { GlassLayer, type GlassOptics } from '@/components/liquid-glass/glass-layer';
+import { GlassLayer } from '@/components/liquid-glass/glass-layer';
+import { CLEAR_DARK, CLEAR_OPTICS, PANEL_GLASS } from '@/lib/glassLook';
 import { cn } from '@/lib/utils';
 
-// The kit lights glass by darkening it from the top and adding highlights below. On a white page the highlights clip and only the darkening is left, which reads as a grey, pressed-in pill.
-const OPTICS: GlassOptics = {
-  reflection: 0,
-  caustic: 0,
-  fresnel: 0,
-  inner: 0.25,
-  saturation: 1.5,
-  shadow: 0.4,
-  shadowSoftness: 1.3,
-  shadowOffset: 0.6,
-  shadowFlush: true,
-  // Light that follows the cursor redraws every pill on every mouse move, anywhere on the page.
-  cursorLight: false,
-  borderColor: '#000000',
-  borderAlpha: 0.08,
-  dark: { tint: 0.62, tintColor: '#2a2a2a', borderColor: '#ffffff', borderAlpha: 0.3 },
-};
 const GLASS = {
   // Over blank page the bend reaches past the glass and drags in smudges of the text and colours around it.
-  resting: { tint: 0.6, blur: 0, optics: { ...OPTICS, refraction: 0, mirror: 0 } },
-  floating: { tint: 0.6, blur: 3, optics: OPTICS },
-  // A panel's rim is as deep as a pill is tall, which frames the contents: bend only at the very edge.
-  panel: { tint: 0.82, blur: 12, optics: { ...OPTICS, inner: 0, bendCurve: 12, bendDepth: 0.4 } },
+  resting: { tint: 0.6, blur: 0, optics: { ...CLEAR_OPTICS, refraction: 0, dark: CLEAR_DARK } },
+  floating: { tint: 0.72, blur: 6, optics: { ...CLEAR_OPTICS, saturation: 1.4, bendCurve: 12, bendDepth: 0.7, dark: CLEAR_DARK } },
+  panel: PANEL_GLASS,
 };
 
 const NO_WEBGL_PANEL = 'bg-white/90 dark:bg-neutral-900/90';
