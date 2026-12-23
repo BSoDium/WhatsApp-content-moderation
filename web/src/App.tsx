@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { Activity, FileText, Settings } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useControlData } from '@/lib/useControlData';
 import { useStrikeLimits } from '@/lib/useStrikeLimits';
@@ -10,23 +9,24 @@ import { detailPaneTarget, listPaneTarget } from '@/lib/paneLayout';
 import { useAnimatePanes } from '@/lib/useAnimatePanes';
 import { useMeta } from '@/lib/useMeta';
 import { useShadowMode } from '@/lib/useShadowMode';
+import { warmGlassControls } from '@/lib/warmGlassControls';
 import { useScrollLinkedStyle } from '@/lib/useScrollLinkedStyle';
 import { planPopState } from '@/lib/popStatePlan';
 import { historyIndex, popUrlStateIfPrevious, readUrlState, sameUrlState, toUrlState, writeUrlState, type PanelName, type UrlState } from '@/lib/urlState';
 import { TooltipProvider } from '@/components/ui/tooltip';
-import { Button } from '@/components/ui/button';
 import { ContactList } from '@/components/ContactList';
 import { ContactDetailPanel, type ContactDetailPanelHandle } from '@/components/ContactDetailPanel';
 import { OverviewStats } from '@/components/OverviewStats';
-import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { ActivityPanel } from '@/components/ActivityPanel';
 import { DiagnosticsPopover } from '@/components/DiagnosticsPopover';
 import { SignedInUserSkeleton } from '@/components/SignedInUser';
+import { PanelToolbar } from '@/components/PanelToolbar';
 import { PolicyEditor } from '@/components/PolicyEditor';
 import { SettingsPanel } from '@/components/SettingsPanel';
 import { BannerReveal } from '@/components/BannerReveal';
 import { ErrorBanner } from '@/components/ErrorBanner';
 import { ShadowModeBanner } from '@/components/ShadowModeBanner';
+import { UnsavedChangesDialog } from '@/components/UnsavedChangesDialog';
 
 // Matches Tailwind's `lg:` breakpoint, where list/detail split side by side.
 const DESKTOP_QUERY = '(min-width: 1024px)';
@@ -84,6 +84,8 @@ function App() {
   const [activityContactId, setActivityContactId] = useState<string | null>(initialUrlState.activityContactId);
   // Bumped on every open so each Sheet remounts and a discarded draft never carries over.
   const [panelSeq, setPanelSeq] = useState({ activity: 0, policy: 0, settings: 0 });
+
+  useEffect(warmGlassControls, []);
 
   const selectedContact = contacts.find((contact) => contact.id === selectedId) ?? null;
   // Driven by the id, not the resolved contact, so a deep-linked load doesn't animate open once contacts arrive.
@@ -157,7 +159,6 @@ function App() {
 
   const isDesktop = useMediaQuery(DESKTOP_QUERY);
   const viewportWidth = useViewportWidth();
-  const actionVariant = isDesktop ? 'ghost' : 'outline';
   const reduceMotion = useReducedMotion();
   // On desktop the detail pane is only reachable by keyboard/screen reader once its open transition completes.
   const [desktopDetailReady, setDesktopDetailReady] = useState(panelOpen);
@@ -283,7 +284,7 @@ function App() {
               initial={false}
               animate={headerPaddingTarget(isDesktop, panelOpen)}
               transition={paneTransition}
-              className="flex-none px-4 pb-4 lg:px-8"
+              className="@container/header relative flex-none has-data-glass-expanded:z-30 px-4 pb-4 lg:px-8"
             >
               <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3">
                 {(!metaSettled || (meta && (meta.user || !meta.authRequired))) && (
@@ -295,20 +296,11 @@ function App() {
                 <p className="col-start-1 row-start-2 self-start text-sm leading-relaxed text-muted-foreground sm:text-base lg:col-span-2 lg:row-start-3">
                   Flip a switch to moderate a contact, or tap their name for detailed controls.
                 </p>
-                <div className="col-span-2 row-start-3 mt-4 grid shrink-0 grid-cols-3 gap-2 lg:col-span-1 lg:col-start-2 lg:row-start-1 lg:mt-0 lg:mb-4 lg:flex lg:justify-end lg:gap-0.5">
-                  <Button variant={actionVariant} size="lg" className="h-11 px-2 lg:h-9 lg:px-3" onClick={() => showPanel('settings')}>
-                    <Settings data-icon="inline-start" />
-                    <span>Settings</span>
-                  </Button>
-                  <Button variant={actionVariant} size="lg" className="h-11 px-2 lg:h-9 lg:px-3" onClick={() => showPanel('policy')}>
-                    <FileText data-icon="inline-start" />
-                    <span>Policy</span>
-                  </Button>
-                  <Button variant={actionVariant} size="lg" className="h-11 px-2 lg:h-9 lg:px-3" onClick={() => showPanel('activity')}>
-                    <Activity data-icon="inline-start" />
-                    <span>Activity</span>
-                  </Button>
-                </div>
+                {isDesktop && (
+                  <div className="col-start-2 row-start-1 mb-4 flex justify-end">
+                    <PanelToolbar floating={false} openPanel={openPanel} onSelect={(panel) => (panel ? showPanel(panel) : closePanel())} />
+                  </div>
+                )}
               </div>
               <AnimatePresence initial={false}>
                 {shadowMode && (
@@ -342,6 +334,13 @@ function App() {
           </motion.section>
         </div>
 
+        {/* Before the detail pane in the DOM, so an open contact covers it. */}
+        {!isDesktop && (
+          <div inert={panelOpen} className="pointer-events-none fixed inset-x-0 bottom-[max(1rem,env(safe-area-inset-bottom))] flex justify-center *:pointer-events-auto">
+            <PanelToolbar floating openPanel={openPanel} onSelect={(panel) => (panel ? showPanel(panel) : closePanel())} />
+          </div>
+        )}
+
         <motion.section
           initial={false}
           animate={detailPaneTarget(isDesktop, panelOpen, viewportWidth)}
@@ -349,6 +348,7 @@ function App() {
           onAnimationComplete={() => {
             if (isDesktop && panelOpen) setDesktopDetailReady(true);
           }}
+          data-glass-skip=""
           aria-label="Contact details"
           aria-hidden={!detailInteractive}
           inert={!detailInteractive}
@@ -388,33 +388,17 @@ function App() {
         <PolicyEditor key={`policy-${panelSeq.policy}`} open={openPanel === 'policy'} onOpenChange={(next) => (next ? showPanel('policy') : closePanel())} skipInitialAnimation={skipInitialPanelAnimation && initialUrlState.openPanel === 'policy'} />
         <SettingsPanel key={`settings-${panelSeq.settings}`} open={openPanel === 'settings'} onOpenChange={(next) => (next ? showPanel('settings') : closePanel())} skipInitialAnimation={skipInitialPanelAnimation && initialUrlState.openPanel === 'settings'} />
 
-        <AlertDialog
+        <UnsavedChangesDialog
           open={pendingSelection !== undefined}
-          onOpenChange={(open) => {
-            // Dismissing mid-save can't cancel the request, and the captured target would still navigate, contradicting "Stay".
-            if (open || confirmSaving) return;
+          contactName={selectedContact?.name ?? 'this contact'}
+          saving={confirmSaving}
+          onStay={() => {
             pendingUrlTarget.current = null;
             setPendingSelection(undefined);
           }}
-        >
-          <AlertDialogContent>
-            <AlertDialogHeader>
-              <AlertDialogTitle>Unsaved moderation context</AlertDialogTitle>
-              <AlertDialogDescription>
-                {selectedContact?.name ?? 'This contact'} has an unsaved moderation-context edit. Save it, discard it, or stay and keep editing.
-              </AlertDialogDescription>
-            </AlertDialogHeader>
-            <AlertDialogFooter>
-              <AlertDialogCancel disabled={confirmSaving}>Stay</AlertDialogCancel>
-              <Button variant="outline" onClick={confirmDiscardAndContinue} disabled={confirmSaving}>
-                Discard
-              </Button>
-              <Button onClick={confirmSaveAndContinue} disabled={confirmSaving} aria-busy={confirmSaving}>
-                {confirmSaving ? 'Saving…' : 'Save & continue'}
-              </Button>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
+          onDiscard={confirmDiscardAndContinue}
+          onSave={confirmSaveAndContinue}
+        />
       </div>
     </TooltipProvider>
   );

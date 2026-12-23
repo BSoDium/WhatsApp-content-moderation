@@ -1962,3 +1962,59 @@ connect closes with 405 and the app reconnects forever, which is what happened
 to a deployment on 1 December 2026. `connectWhatsApp` now fetches the current
 version before opening each socket. A failed or slow fetch falls back to the
 bundled version, and the next reconnect tries again.
+
+## Liquid Glass UI for the controls, shadcn for everything else
+
+The control app's floating and tactile controls use
+[Liquid Glass UI](https://github.com/bilalgursen/liquid-glass) (MIT), copied
+verbatim into `web/src/components/liquid-glass/` from upstream commit
+`eb79ea7`. Rows, cards, tables, inputs and sheets stay shadcn: the kit's own
+guidance is glass on controls and plain panels.
+
+The kit's default lighting is off everywhere (`web/src/lib/glassLook.ts`, passed
+through the `optics` prop). On a white page its highlights clip and leave a grey,
+pressed-in pill; on a dark one the rim light, inner shading and mirrored
+surroundings each draw their own band, so one edge reads as three. What is left
+is a tint, a frost and one hairline. Glass that carries text (the profile menu,
+the unsaved-changes dialog) is also nearly opaque and does not bend, because a
+bent, saturated page shows behind text as streaks and blobs of colour.
+
+`GlassPill` also keeps the glass from swelling: a bar that grows leaves its tabs
+behind, and the light the kit adds on a press hid the label in dark mode.
+Main actions (Save, Unblock) are `GlassActionPill`, a solid capsule that does
+swell. The kit's own action button splits a droplet off for its icon, which is
+more show than a settings form needs.
+
+The profile menu is `GlassMorph`, not the kit's popover. The popover hands over
+between the control's glass and the panel's, so the contents vanish, an empty
+bubble reshapes, and the label returns in one frame. `GlassMorph` resizes a
+single `GlassPill` on a spring and cross-fades the contents on it. While
+it grows it dips, drifts up and outwards, and settles a moment later, as the
+kit's does: pinned to one corner it only stretches. The corner radius goes
+straight from the pill's to the panel's, because a rounder shape half way reads
+as the corners growing and shrinking back.
+
+Glass pictures everything on the page under its box, including what lies above
+it, and keeps that picture until it next redraws. Anything that slides over a
+glass control (sheets, the detail pane) therefore carries `data-glass-skip`, or
+its colours stay in the glass after it closes.
+
+Three things made the panel transitions stutter once the glass was in. The kit's
+cursor light redraws every glass on every mouse move, so `GlassPill` turns it
+off. The switch shaders compiled on the first switch, which meant while the
+contact pane was sliding in, so `warmGlassControls` does it when the page is
+idle. The sheet overlay's `backdrop-blur` was worked out again on every frame
+that the glass beneath it moved, so the overlay only dims.
+
+On phones the Settings/Policy/Activity actions moved from the header to a bar
+floating over the contact list, which is where the refraction has something to
+bend and where a thumb reaches. They are tabs, with a Contacts tab selected
+while no panel is open: the kit's lens needs a resting selection to travel from,
+and three equal buttons in one pill read as a single button. Arrow keys only
+move focus, because selecting a tab opens a modal sheet. The kit draws through WebGL2 and falls back to
+plain CSS without it, except its switch, which would be invisible; `GlassSwitch`
+renders the shadcn switch in that case.
+
+The cost is bundle size (about 125 kB more gzipped JavaScript) and a dependency
+on `@ui-sdk/*`, which is in beta and therefore pinned exactly. Both are
+acceptable for a single-operator app served over a LAN or tailnet.

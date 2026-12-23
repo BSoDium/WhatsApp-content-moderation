@@ -2,10 +2,11 @@ import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 're
 import { ArrowLeft, CircleAlert, History, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Switch } from '@/components/ui/switch';
 import { Separator } from '@/components/ui/separator';
 import { Textarea } from '@/components/ui/textarea';
 import { ContactAvatar } from './ContactAvatar';
+import { GlassActionPill } from './GlassActionPill';
+import { GlassSwitch } from './GlassSwitch';
 import { SelfModerationNotice } from './SelfModerationNotice';
 import { SettingRow } from './SettingRow';
 import { moderationState, relativeTime } from '@/lib/contact';
@@ -325,7 +326,8 @@ export const ContactDetailPanel = forwardRef<ContactDetailPanelHandle, ContactDe
                     : 'Start tracking strikes and enable auto-blocking for this contact.'
               }
               control={
-                <Switch
+                <GlassSwitch
+                  label="Moderate this contact"
                   checked={monitored}
                   disabled={pending.has('monitor')}
                   onCheckedChange={(checked) => withPending('monitor', () => onToggleMonitor(contact.id, checked))}
@@ -362,9 +364,9 @@ export const ContactDetailPanel = forwardRef<ContactDetailPanelHandle, ContactDe
               description={block ? `Until ${formatTimestamp(block.unblockAt)}` : entry?.escalationEnabled === false ? 'Escalation is off, so strikes never block this contact.' : 'Blocked when either strike counter reaches its limit.'}
               control={
                 block ? (
-                  <Button variant="outline" size="sm" disabled={pending.has('unblock')} onClick={() => withPending('unblock', () => runAndReport('unblock'))}>
+                  <GlassActionPill disabled={pending.has('unblock')} onClick={() => withPending('unblock', () => runAndReport('unblock'))}>
                     Unblock
-                  </Button>
+                  </GlassActionPill>
                 ) : (
                   <span className="text-muted-foreground">Not blocked</span>
                 )
@@ -416,7 +418,8 @@ export const ContactDetailPanel = forwardRef<ContactDetailPanelHandle, ContactDe
               title="Paused"
               description="Temporarily ignore this contact's messages and calls. Unlike turning moderation off, strikes and any block are kept (strikes still expire over time), and it resets when the app restarts."
               control={
-                <Switch
+                <GlassSwitch
+                  label="Paused"
                   checked={Boolean(entry?.paused)}
                   disabled={!monitored || pending.has('pause')}
                   onCheckedChange={(checked) => withPending('pause', () => runAndReport(checked ? 'pause' : 'resume'))}
@@ -428,7 +431,8 @@ export const ContactDetailPanel = forwardRef<ContactDetailPanelHandle, ContactDe
               title="Escalation"
               description="Automatically block this contact when message strikes or call strikes reach their limit."
               control={
-                <Switch
+                <GlassSwitch
+                  label="Escalation"
                   checked={entry?.escalationEnabled ?? true}
                   disabled={!monitored || pending.has('escalation')}
                   onCheckedChange={(checked) => withPending('escalation', () => onSetEscalation(contact.id, checked))}
@@ -473,9 +477,9 @@ export const ContactDetailPanel = forwardRef<ContactDetailPanelHandle, ContactDe
                   )}
                   {contextSaveState === 'idle' && contextDirty && 'Unsaved changes'}
                 </p>
-                <Button size="sm" onClick={saveContext} disabled={!contextDirty || contextSaveState === 'saving'} aria-busy={contextSaveState === 'saving'}>
-                  {contextSaveState === 'saving' ? 'Saving…' : contextSaveState === 'error' ? 'Retry save' : 'Save'}
-                </Button>
+                <GlassActionPill onClick={saveContext} disabled={!contextDirty || contextSaveState === 'saving'} aria-busy={contextSaveState === 'saving'}>
+                  {contextSaveState === 'saving' ? 'Saving…' : contextSaveState === 'error' ? 'Retry' : 'Save'}
+                </GlassActionPill>
               </div>
             </section>
           )}

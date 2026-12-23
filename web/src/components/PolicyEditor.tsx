@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Textarea } from '@/components/ui/textarea';
-import { Button } from '@/components/ui/button';
+import { GlassActionPill } from './GlassActionPill';
 import { ErrorBanner } from './ErrorBanner';
 import { usePolicy } from '@/lib/useSettings';
 
@@ -11,8 +11,11 @@ interface PolicyEditorProps {
   skipInitialAnimation?: boolean;
 }
 
+const SAVED_CONFIRMATION_MS = 2000;
+const SAVE_LABELS = { idle: 'Save', saving: 'Saving…', saved: 'Saved', error: 'Retry' };
+
 export function PolicyEditor({ open, onOpenChange, skipInitialAnimation }: PolicyEditorProps) {
-  const { text, loading, saving, error, refresh, save } = usePolicy({ open });
+  const { text, loading, error, refresh, save } = usePolicy({ open });
   const [draft, setDraft] = useState(text);
   // The last server text this draft synced from, to tell "no local edit" from "edit in progress".
   const lastSyncedText = useRef(text);
@@ -25,11 +28,20 @@ export function PolicyEditor({ open, onOpenChange, skipInitialAnimation }: Polic
 
   const dirty = draft !== text;
 
+  const [saveState, setSaveState] = useState<keyof typeof SAVE_LABELS>('idle');
+  const savedConfirmationTimeout = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(savedConfirmationTimeout.current), []);
+
   async function handleSave() {
-    if (await save(draft)) {
-      lastSyncedText.current = draft.trim();
-      setDraft(draft.trim());
+    setSaveState('saving');
+    if (!(await save(draft))) {
+      setSaveState('error');
+      return;
     }
+    lastSyncedText.current = draft.trim();
+    setDraft(draft.trim());
+    setSaveState('saved');
+    savedConfirmationTimeout.current = setTimeout(() => setSaveState('idle'), SAVED_CONFIRMATION_MS);
   }
 
   return (
@@ -60,9 +72,9 @@ export function PolicyEditor({ open, onOpenChange, skipInitialAnimation }: Polic
           />
           <div className="flex items-center justify-end gap-3">
             {dirty && <p className="text-sm text-muted-foreground">Unsaved changes</p>}
-            <Button onClick={handleSave} disabled={!dirty || saving || draft.trim().length === 0}>
-              {saving ? 'Saving…' : 'Save'}
-            </Button>
+            <GlassActionPill disabled={saveState !== 'idle' ? saveState !== 'error' : !dirty || draft.trim().length === 0} aria-busy={saveState === 'saving'} onClick={handleSave}>
+              {SAVE_LABELS[saveState]}
+            </GlassActionPill>
           </div>
         </div>
       </SheetContent>

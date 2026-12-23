@@ -2,9 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import { Check, Info, Loader2 } from 'lucide-react';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Input } from '@/components/ui/input';
-import { Switch } from '@/components/ui/switch';
 import { Separator } from '@/components/ui/separator';
 import { ErrorBanner } from './ErrorBanner';
+import { GlassSwitch } from './GlassSwitch';
 import { SettingRow } from './SettingRow';
 import { ModelSelect } from './ModelSelect';
 import { MissingModelHint } from './MissingModelHint';
@@ -97,13 +97,14 @@ function SettingField({ setting, pending, installedModels, onSave, onValidationC
 
   if (setting.type === 'bool') {
     return (
-      <Switch
+      <GlassSwitch
+        label={setting.label}
         checked={draft === '1'}
         disabled={pending}
         onCheckedChange={(checked) => {
           const next = checked ? '1' : '0';
           setDraft(next);
-          commit(next);
+          return commit(next);
         }}
       />
     );
