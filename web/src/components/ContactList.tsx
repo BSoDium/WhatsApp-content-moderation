@@ -2,7 +2,7 @@ import { useCallback, useMemo, useRef, useState, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { matchesQuery } from '@/lib/contact';
 import { clamp01, useScrollLinkedStyle } from '@/lib/useScrollLinkedStyle';
-import { useContactListAnimation } from '@/lib/useContactListAnimation';
+import { useListReorder } from '@/lib/useListReorder';
 import { useDebouncedValue } from '@/lib/useDebouncedValue';
 import { ContactColumn } from './ContactColumn';
 import { ContactRow, ContactRowSkeletons } from './ContactRow';
@@ -20,7 +20,9 @@ interface ContactListProps {
   onViewHistory: (contactId: string) => void;
   onUnblock: (contactId: string) => Promise<void>;
   initialLoadComplete: boolean;
-  stickyRef?: RefObject<HTMLDivElement | null>;
+  // What scrolls the list on phones, and what stays on top of it there.
+  scrollerRef: RefObject<HTMLElement | null>;
+  stickyRef: RefObject<HTMLDivElement | null>;
   isDesktop: boolean;
   // Moderated and other contacts side by side, each scrolling on its own, with the search field moved out to `searchSlot`.
   columns?: boolean;
@@ -37,10 +39,10 @@ function sortedFiltered(contacts: Contact[], query: string): Contact[] {
 const FADE_RANGE_PX = 32;
 const SEARCH_DEBOUNCE_MS = 150;
 
-export function ContactList({ contacts, roster, strikeLimits, selectedId, onSelect, onToggle, onViewHistory, onUnblock, initialLoadComplete, stickyRef, isDesktop, columns = false, searchSlot = null }: ContactListProps) {
+export function ContactList({ contacts, roster, strikeLimits, selectedId, onSelect, onToggle, onViewHistory, onUnblock, initialLoadComplete, scrollerRef, stickyRef, isDesktop, columns = false, searchSlot = null }: ContactListProps) {
   const [query, setQuery] = useState('');
   const rootRef = useRef<HTMLDivElement>(null);
-  const listScrollRef = useRef<HTMLUListElement | null>(null);
+  const listScrollRef = useRef<HTMLUListElement>(null);
   const monitoredIds = useMemo(() => new Set(roster.map((entry) => entry.id)), [roster]);
   const rosterById = useMemo(() => new Map(roster.map((entry) => [entry.id, entry])), [roster]);
   const debouncedQuery = useDebouncedValue(query, SEARCH_DEBOUNCE_MS);
@@ -48,20 +50,15 @@ export function ContactList({ contacts, roster, strikeLimits, selectedId, onSele
   // Contacts land before the roster does; rows drawn on that partial data would sit under the skeleton and then reshuffle.
   const moderated = useMemo(() => (initialLoadComplete ? filtered.filter((contact) => monitoredIds.has(contact.id)) : []), [filtered, monitoredIds, initialLoadComplete]);
   const others = useMemo(() => (initialLoadComplete ? filtered.filter((contact) => !monitoredIds.has(contact.id)) : []), [filtered, monitoredIds, initialLoadComplete]);
-  const listRef = useContactListAnimation(initialLoadComplete);
-  const setListRef = useCallback(
-    (element: HTMLUListElement | null) => {
-      listScrollRef.current = element;
-      listRef(element);
-    },
-    [listRef],
-  );
-
   // On desktop the list scrolls inside a fixed pane; on mobile the whole pane scrolls and App drives `--fade` instead.
   const applyFade = useCallback((scroller: HTMLElement) => {
     rootRef.current?.style.setProperty('--fade', String(clamp01(scroller.scrollTop / FADE_RANGE_PX)));
   }, []);
   useScrollLinkedStyle(listScrollRef, isDesktop && !columns, applyFade);
+
+  // Neither the first load nor another search is a reorder: the whole list is new.
+  const contentKey = initialLoadComplete ? `loaded:${debouncedQuery}` : 'loading';
+  useListReorder(listScrollRef, { scrollerRef: isDesktop ? listScrollRef : scrollerRef, stickyRef: isDesktop ? undefined : stickyRef, contentKey });
 
   const search = <ContactSearch query={query} onQueryChange={setQuery} />;
 
@@ -90,10 +87,10 @@ export function ContactList({ contacts, roster, strikeLimits, selectedId, onSele
       <>
         {searchSlot && createPortal(search, searchSlot)}
         <div className="grid min-h-0 flex-1 grid-cols-2 gap-3 pt-2">
-          <ContactColumn title="Moderated" count={moderated.length} loading={!initialLoadComplete} emptyText={searching ? 'No matches here.' : 'Nobody yet. Flip a switch to moderate a contact.'}>
+          <ContactColumn title="Moderated" count={moderated.length} loading={!initialLoadComplete} contentKey={contentKey} emptyText={searching ? 'No matches here.' : 'Nobody yet. Flip a switch to moderate a contact.'}>
             {renderRows(moderated, true)}
           </ContactColumn>
-          <ContactColumn title="Other contacts" count={others.length} loading={!initialLoadComplete} emptyText={searching ? 'No matches here.' : 'No other contacts.'}>
+          <ContactColumn title="Other contacts" count={others.length} loading={!initialLoadComplete} contentKey={contentKey} emptyText={searching ? 'No matches here.' : 'No other contacts.'}>
             {renderRows(others, false)}
           </ContactColumn>
         </div>
@@ -113,8 +110,8 @@ export function ContactList({ contacts, roster, strikeLimits, selectedId, onSele
       </div>
       <div className="relative min-h-0 flex-1 lg:mt-4">
         <ul
-          ref={setListRef}
-          className="@container pb-28 lg:h-full lg:overflow-y-auto lg:pb-8"
+          ref={listScrollRef}
+          className="@container relative pb-28 [overflow-anchor:none] lg:h-full lg:overflow-y-auto lg:pb-8"
           aria-label="Contacts"
           aria-busy={!initialLoadComplete}
         >
@@ -122,9 +119,9 @@ export function ContactList({ contacts, roster, strikeLimits, selectedId, onSele
           {initialLoadComplete && filtered.length === 0 && (
             <li className="py-6 text-center text-muted-foreground">{contacts.length === 0 ? 'No contacts to show.' : 'No contacts match your search.'}</li>
           )}
-          {moderated.length > 0 && <SectionHeading key="heading-moderated" title="Moderated" count={moderated.length} />}
+          {moderated.length > 0 && <SectionHeading key="heading-moderated" id="heading-moderated" title="Moderated" count={moderated.length} />}
           {renderRows(moderated, true)}
-          {others.length > 0 && <SectionHeading key="heading-others" title="Other contacts" count={others.length} />}
+          {others.length > 0 && <SectionHeading key="heading-others" id="heading-others" title="Other contacts" count={others.length} />}
           {renderRows(others, false)}
         </ul>
       </div>
@@ -132,9 +129,9 @@ export function ContactList({ contacts, roster, strikeLimits, selectedId, onSele
   );
 }
 
-function SectionHeading({ title, count }: { title: string; count: number }) {
+function SectionHeading({ id, title, count }: { id: string; title: string; count: number }) {
   return (
-    <li className="flex items-baseline gap-2 px-4 pt-6 pb-2 first:pt-0">
+    <li data-reorder-key={id} className="flex items-baseline gap-2 px-4 pt-6 pb-2 first:pt-0">
       <span role="heading" aria-level={2} className="font-semibold">
         {title}
       </span>

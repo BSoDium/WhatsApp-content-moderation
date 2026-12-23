@@ -13,6 +13,7 @@ const meta = {
     count: FIXTURE_CONTACTS.length,
     emptyText: 'Everyone is moderated.',
     loading: false,
+    contentKey: 'loaded',
     children: FIXTURE_CONTACTS.map((contact, index) => (
       <ContactRow
         key={contact.id}

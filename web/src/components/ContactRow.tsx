@@ -2,13 +2,12 @@ import { memo } from 'react';
 import { Ban, History, MessageSquareWarning, PhoneMissed } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 import { compactRelativeTime, moderationState, timeUntil } from '@/lib/contact';
 import { ContactAvatar } from './ContactAvatar';
 import { StrikeCounter } from './StrikeCounter';
 import { ModerationSwitch } from './ModerationSwitch';
-import { UnblockButton } from './UnblockButton';
+import { ROW_ACTION, UnblockButton } from './UnblockButton';
 import type { StrikeLimits } from '@/lib/strikeLimits';
 import type { Contact, RosterEntry } from '@/lib/types';
 
@@ -52,6 +51,8 @@ export const ContactRow = memo(function ContactRow({ contact, monitored, entry, 
 
   return (
     <li
+      data-reorder-key={contact.id}
+      data-reorder-fill=""
       className={cn(
         ROW_LAYOUT,
         groupEdges(first, last),
@@ -83,26 +84,24 @@ export const ContactRow = memo(function ContactRow({ contact, monitored, entry, 
           {strikes && <span className="flex shrink-0 items-center gap-3 @lg:hidden">{strikes}</span>}
         </div>
       </div>
+      <Button
+        variant="secondary"
+        size="sm"
+        aria-label={`View message history for ${contact.name}`}
+        title="Message history"
+        onClick={(event) => {
+          event.stopPropagation();
+          onViewHistory(contact.id);
+        }}
+        // Touch has no hover to reveal it with; there it is one tap away, on the contact's own page.
+        className={cn(ROW_ACTION, 'opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:hidden')}
+      >
+        <History data-icon="inline-start" className="text-muted-foreground" />
+        {/* A narrow row can't hold this label as well as a second button or the strikes next to the time. */}
+        <span className={cn((block || strikes) && '@max-lg:hidden')}>History</span>
+      </Button>
       {strikes && <div className="hidden shrink-0 items-center gap-4 @lg:flex">{strikes}</div>}
       {block && <UnblockButton blockedUntil={block.unblockAt} contactName={contact.name} onUnblock={() => onUnblock(contact.id)} />}
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label={`View message history for ${contact.name}`}
-            onClick={(event) => {
-              event.stopPropagation();
-              onViewHistory(contact.id);
-            }}
-            // Touch has no hover to reveal it with; there it is one tap away, on the contact's own page.
-            className="-mx-1 rounded-full text-muted-foreground opacity-0 group-hover/row:opacity-100 hover:bg-foreground/10 focus-visible:opacity-100 dark:hover:bg-foreground/10 [@media(hover:none)]:hidden"
-          >
-            <History />
-          </Button>
-        </TooltipTrigger>
-        <TooltipContent>Message history</TooltipContent>
-      </Tooltip>
       <ModerationSwitch
         label={selfBlocked ? "You can't moderate your own account" : `Moderate ${contact.name}`}
         checked={monitored}

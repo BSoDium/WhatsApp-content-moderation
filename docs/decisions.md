@@ -1988,7 +1988,11 @@ more show than a settings form needs.
 The profile menu is `GlassMorph`, not the kit's popover. The popover hands over
 between the control's glass and the panel's, so the contents vanish, an empty
 bubble reshapes, and the label returns in one frame. `GlassMorph` resizes a
-single `GlassPill` on a spring and cross-fades the contents on it.
+single `GlassPill` on a spring and cross-fades the contents on it. While
+it grows it dips, drifts up and outwards, and settles a moment later, as the
+kit's does: pinned to one corner it only stretches. The corner radius goes
+straight from the pill's to the panel's, because a rounder shape half way reads
+as the corners growing and shrinking back.
 
 Glass pictures everything on the page under its box, including what lies above
 it, and keeps that picture until it next redraws. Anything that slides over a
@@ -2040,6 +2044,17 @@ and stop the list from scrolling when a touch lands on a switch.
 
 **Message history is hidden on touch screens**, where nothing can hover to reveal
 it. It is one tap away on the contact's page.
+
+**The list animates its own reorders (`useListReorder`), not `@formkit/auto-animate`.**
+That library caches each row's position in the window and only notices the window
+scrolling, but here a pane scrolls. A message arriving after a scroll sent every
+row flying by the distance scrolled, over the header and the KPIs. Positions are
+now relative to the list. A contact with a new message fades in at the top and the
+rows it passed slide by one place, rather than it crossing the whole list. Once the
+top of the list is out of view, the scroll position follows the rows being read, so
+a contact going above them doesn't move them. The browser's own scroll anchoring is
+off because it can follow the contact that moved, which threw the desktop list back
+to the top.
 
 ## Settings, Policy and Activity as pages, not sheets
 
