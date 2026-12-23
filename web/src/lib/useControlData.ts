@@ -1,5 +1,8 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiFetch } from './api';
+import { subscribeControlEvents } from './controlEvents';
+import { blockCapSaveKey, callThresholdSaveKey } from './contactSaveKeys';
+import { trackSave, type SaveResult } from './saveFeedback';
 import type { Contact, ControlError, OverrideCommand, RosterEntry } from './types';
 
 // Fallback for what the SSE stream misses, so it can be far slower than a real poll.
@@ -8,6 +11,16 @@ const FALLBACK_POLL_MS = 30_000;
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
+
+const COMMAND_VERBS: Record<OverrideCommand, string> = {
+  pause: 'pause',
+  resume: 'resume',
+  unblock: 'unblock',
+  'reset-strikes': 'reset the counters of',
+};
+
+// The answer to these is the command's own message: an unblock that WhatsApp refused still comes back as a success.
+const SELF_REPORTING_COMMANDS: ReadonlySet<OverrideCommand> = new Set(['unblock', 'reset-strikes']);
 
 // Controlled inputs read straight from state, so a failed mutation never applies the optimistic change.
 export function useControlData(initialSelectedId: string | null = null) {
@@ -20,13 +33,21 @@ export function useControlData(initialSelectedId: string | null = null) {
   const [lastRefreshedAt, setLastRefreshedAt] = useState<number | null>(null);
   const [streamLive, setStreamLive] = useState(false);
 
+  // A ref, so that naming the contact in a failure doesn't give the mutations below a new identity on every refresh, which would re-render every memoized row.
+  const latestContacts = useRef(contacts);
+  useEffect(() => {
+    latestContacts.current = contacts;
+  }, [contacts]);
+  const contactName = useCallback((contactId: string) => latestContacts.current.find(({ id }) => id === contactId)?.name ?? 'this contact', []);
+
   // Named function expressions, not bare arrows, so a retry closure can call the in-progress function by name.
   const refreshContacts = useCallback(async function refreshContacts() {
     try {
       setContacts(await apiFetch<Contact[]>('/api/contacts'));
       setLastRefreshedAt(Date.now());
+      setError((current) => (current?.retry === refreshContacts ? null : current));
     } catch (error: unknown) {
-      setError({ title: 'Could not load contacts', description: errorMessage(error), retry: refreshContacts });
+      setError({ title: "Couldn't load contacts", description: errorMessage(error), retry: refreshContacts });
     } finally {
       setContactsLoaded(true);
     }
@@ -36,6 +57,7 @@ export function useControlData(initialSelectedId: string | null = null) {
     try {
       setRoster(await apiFetch<RosterEntry[]>('/api/roster'));
       setLastRefreshedAt(Date.now());
+      setError((current) => (current?.retry === refreshRoster ? null : current));
     } catch (error: unknown) {
       setError({ title: "Couldn't reach the server", description: errorMessage(error), retry: refreshRoster });
     }
@@ -45,89 +67,113 @@ export function useControlData(initialSelectedId: string | null = null) {
     // Both refreshes catch their own errors, so an initial fetch failure still counts as settled.
     Promise.all([refreshContacts(), refreshRoster()]).then(() => setInitialLoadComplete(true));
 
-    const events = new EventSource('/api/events');
-    events.onopen = () => setStreamLive(true);
-    events.onerror = () => setStreamLive(false);
-    events.onmessage = (event) => {
-      if (event.data === 'contacts') refreshContacts();
-      else if (event.data === 'roster') {
-        // Strikes and blocks of contacts that aren't on the roster only exist in the contacts feed.
-        refreshRoster();
-        refreshContacts();
-      } else if (event.data === 'settings') refreshRoster();
-    };
+    const unsubscribe = subscribeControlEvents({
+      onLiveChange: setStreamLive,
+      onTopic: (topic) => {
+        if (topic === 'contacts') refreshContacts();
+        else if (topic === 'roster') {
+          // Strikes and blocks of contacts that aren't on the roster only exist in the contacts feed.
+          refreshRoster();
+          refreshContacts();
+        } else if (topic === 'settings') refreshRoster();
+      },
+    });
 
     const id = setInterval(() => {
       refreshContacts();
       refreshRoster();
     }, FALLBACK_POLL_MS);
     return () => {
-      events.close();
+      unsubscribe();
       clearInterval(id);
     };
   }, [refreshContacts, refreshRoster]);
 
   const setMonitored = useCallback(
     async function setMonitored(contactId: string, monitored: boolean): Promise<void> {
-      try {
-        if (monitored) {
-          await apiFetch('/api/roster', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ contactId }),
-          });
-        } else {
-          await apiFetch(`/api/roster/${encodeURIComponent(contactId)}`, { method: 'DELETE' });
-        }
-        setError(null);
-        // Not refreshContacts() too: nothing reads /api/contacts' `monitored` field — ContactList derives it from `roster` instead.
-        await refreshRoster();
-      } catch (error: unknown) {
-        setError({ title: 'Could not update moderation', description: errorMessage(error), retry: () => setMonitored(contactId, monitored) });
-      }
+      await trackSave({
+        key: `monitored:${contactId}`,
+        failureMessage: `Couldn't turn moderation ${monitored ? 'on' : 'off'} for ${contactName(contactId)}`,
+        run: async () => {
+          if (monitored) {
+            await apiFetch('/api/roster', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ contactId }),
+            });
+          } else {
+            await apiFetch(`/api/roster/${encodeURIComponent(contactId)}`, { method: 'DELETE' });
+          }
+          // Not refreshContacts() too: nothing reads /api/contacts' `monitored` field — ContactList derives it from `roster` instead.
+          await refreshRoster();
+        },
+      });
     },
-    [refreshRoster],
+    [contactName, refreshRoster],
   );
 
   const runCommand = useCallback(
     async function runCommand(contactId: string, action: OverrideCommand): Promise<string | undefined> {
-      try {
-        const result = await apiFetch<{ message: string | null }>(`/api/roster/${encodeURIComponent(contactId)}/${action}`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: '{}',
-        });
-        setError(null);
-        await Promise.all([refreshRoster(), refreshContacts()]);
-        return result.message ?? '';
-      } catch (error: unknown) {
-        setError({ title: 'Command failed', description: errorMessage(error), retry: async () => { await runCommand(contactId, action); } });
-        return undefined;
-      }
+      const result = await trackSave({
+        key: `command:${action === 'resume' ? 'pause' : action}:${contactId}`,
+        failureMessage: `Couldn't ${COMMAND_VERBS[action]} ${contactName(contactId)}`,
+        confirm: !SELF_REPORTING_COMMANDS.has(action),
+        run: async () => {
+          const { message } = await apiFetch<{ message: string | null }>(`/api/roster/${encodeURIComponent(contactId)}/${action}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: '{}',
+          });
+          await Promise.all([refreshRoster(), refreshContacts()]);
+          return message ?? '';
+        },
+      });
+      return result.ok ? result.value : undefined;
     },
-    [refreshRoster, refreshContacts],
+    [contactName, refreshRoster, refreshContacts],
+  );
+
+  // Resolves either way: the row shows a block that worked, and the save pill one that didn't.
+  const blockContact = useCallback(
+    async function blockContact(contactId: string, unblockAt: number | null): Promise<void> {
+      await trackSave({
+        key: `block:${contactId}`,
+        failureMessage: `Couldn't block ${contactName(contactId)}`,
+        confirm: false,
+        run: async () => {
+          await apiFetch(`/api/roster/${encodeURIComponent(contactId)}/block`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ unblockAt }),
+          });
+          await Promise.all([refreshRoster(), refreshContacts()]);
+        },
+      });
+    },
+    [contactName, refreshRoster, refreshContacts],
   );
 
   const setEscalation = useCallback(
     async function setEscalation(contactId: string, enabled: boolean): Promise<void> {
-      try {
-        await apiFetch(`/api/roster/${encodeURIComponent(contactId)}/escalation`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ enabled }),
-        });
-        setError(null);
-        await refreshRoster();
-      } catch (error: unknown) {
-        setError({ title: 'Could not update escalation', description: errorMessage(error), retry: () => setEscalation(contactId, enabled) });
-      }
+      await trackSave({
+        key: `escalation:${contactId}`,
+        failureMessage: `Couldn't turn escalation ${enabled ? 'on' : 'off'} for ${contactName(contactId)}`,
+        run: async () => {
+          await apiFetch(`/api/roster/${encodeURIComponent(contactId)}/escalation`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ enabled }),
+          });
+          await refreshRoster();
+        },
+      });
     },
-    [refreshRoster],
+    [contactName, refreshRoster],
   );
 
-  // Rejects with a message instead of only feeding the shared banner, so the Save button can show a field-local error.
+  // Doesn't report to the save pill, because the Save button that was pressed shows the outcome itself.
   const setContext = useCallback(
-    async function setContext(contactId: string, context: string): Promise<true> {
+    async function setContext(contactId: string, context: string): Promise<SaveResult<void>> {
       try {
         await apiFetch(`/api/roster/${encodeURIComponent(contactId)}/context`, {
           method: 'POST',
@@ -135,50 +181,52 @@ export function useControlData(initialSelectedId: string | null = null) {
           body: JSON.stringify({ context }),
         });
         await refreshRoster();
-        return true;
+        return { ok: true, value: undefined };
       } catch (error: unknown) {
-        throw new Error(errorMessage(error));
+        console.error('Could not save the moderation context', error);
+        return { ok: false, reason: errorMessage(error) };
       }
     },
     [refreshRoster],
   );
 
-  // Same throw-on-failure contract as setContext above, for the same reason: ContactDetailPanel's own save-on-blur field state needs the failure itself, not just the shared banner.
   const setCallNuisanceThreshold = useCallback(
-    async function setCallNuisanceThreshold(contactId: string, threshold: number | null): Promise<true> {
-      try {
-        await apiFetch(`/api/roster/${encodeURIComponent(contactId)}/call-nuisance-threshold`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ threshold }),
-        });
-        await refreshRoster();
-        return true;
-      } catch (error: unknown) {
-        throw new Error(errorMessage(error));
-      }
+    async function setCallNuisanceThreshold(contactId: string, threshold: number | null): Promise<boolean> {
+      const { ok } = await trackSave({
+        key: callThresholdSaveKey(contactId),
+        failureMessage: `Couldn't save the unanswered call threshold for ${contactName(contactId)}`,
+        run: async () => {
+          await apiFetch(`/api/roster/${encodeURIComponent(contactId)}/call-nuisance-threshold`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ threshold }),
+          });
+          await refreshRoster();
+        },
+      });
+      return ok;
     },
-    [refreshRoster],
+    [contactName, refreshRoster],
   );
 
   const setBlockBackoffMax = useCallback(
-    async function setBlockBackoffMax(contactId: string, maxDurationMs: number | null): Promise<true> {
-      try {
-        await apiFetch(`/api/roster/${encodeURIComponent(contactId)}/block-backoff-max`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ maxDurationMs }),
-        });
-        await refreshRoster();
-        return true;
-      } catch (error: unknown) {
-        throw new Error(errorMessage(error));
-      }
+    async function setBlockBackoffMax(contactId: string, maxDurationMs: number | null): Promise<boolean> {
+      const { ok } = await trackSave({
+        key: blockCapSaveKey(contactId),
+        failureMessage: `Couldn't save the growing-block cap for ${contactName(contactId)}`,
+        run: async () => {
+          await apiFetch(`/api/roster/${encodeURIComponent(contactId)}/block-backoff-max`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ maxDurationMs }),
+          });
+          await refreshRoster();
+        },
+      });
+      return ok;
     },
-    [refreshRoster],
+    [contactName, refreshRoster],
   );
-
-  const dismissError = useCallback(() => setError(null), []);
 
   return {
     contacts,
@@ -187,9 +235,9 @@ export function useControlData(initialSelectedId: string | null = null) {
     selectedId,
     setSelectedId,
     error,
-    dismissError,
     setMonitored,
     runCommand,
+    blockContact,
     setEscalation,
     setContext,
     setCallNuisanceThreshold,

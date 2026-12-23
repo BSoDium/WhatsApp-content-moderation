@@ -1,6 +1,7 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
+import { TitleBarDragArea } from './components/TitleBarDragArea.tsx'
 import { DemoBanner } from './demo/DemoBanner.tsx'
 import { createSeededBackend } from './demo/history.ts'
 import { installDemoApi } from './demo/installDemoApi.ts'
@@ -18,6 +19,7 @@ initSystemTheme();
 
 createRoot(rootElement).render(
   <StrictMode>
+    <TitleBarDragArea />
     <App />
     <DemoBanner />
   </StrictMode>,

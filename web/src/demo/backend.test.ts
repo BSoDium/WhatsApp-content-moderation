@@ -110,6 +110,16 @@ describe('strike engine', () => {
     expect(afterReset).toBeLessThanOrEqual(3 * hourMs * 1.25);
   });
 
+  it('keeps a block with no end date until it is lifted by hand', () => {
+    const backend = new DemoBackend(NOW);
+    const person = firstMonitored('friend');
+    backend.blockByHand(person.id, null, NOW);
+    backend.expireBlocks(NOW + 365 * 24 * 60 * 60 * 1000);
+    expect(backend.contact(person.id)?.block).toEqual({ unblockAt: null });
+    backend.runOverride(person.id, 'unblock', NOW);
+    expect(backend.contact(person.id)?.block).toBeNull();
+  });
+
   it('logs a grouped delete, not a new strike, inside the cooldown', () => {
     const backend = new DemoBackend(NOW);
     backend.setSetting('SHADOW_MODE', '0');

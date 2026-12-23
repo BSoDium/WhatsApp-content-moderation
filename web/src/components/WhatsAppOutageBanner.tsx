@@ -1,4 +1,5 @@
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { WifiOff } from 'lucide-react';
+import { Notice } from './Notice';
 import type { OutageKind, WhatsAppOutage } from '@/lib/types';
 
 interface WhatsAppOutageBannerProps {
@@ -22,11 +23,8 @@ function formatSince(since: number): string {
 export function WhatsAppOutageBanner({ outage }: WhatsAppOutageBannerProps) {
   const { title, action } = MESSAGES[outage.kind];
   return (
-    <Alert variant="destructive">
-      <AlertTitle>{title}</AlertTitle>
-      <AlertDescription>
-        No messages have been moderated since {formatSince(outage.since)}. {action}
-      </AlertDescription>
-    </Alert>
+    <Notice tone="error" icon={WifiOff} title={title}>
+      No messages have been moderated since {formatSince(outage.since)}. {action}
+    </Notice>
   );
 }

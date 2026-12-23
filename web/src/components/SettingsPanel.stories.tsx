@@ -1,4 +1,3 @@
-import { fn } from 'storybook/test';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { FIXTURE_SETTINGS } from '@/lib/fixtures';
 import { withMockApi, type MockRoute } from '../../.storybook/withMockApi';
@@ -34,8 +33,7 @@ const meta = {
   title: 'Components/SettingsPanel',
   component: SettingsPanel,
   args: {
-    open: true,
-    onOpenChange: fn(),
+    isDesktop: false,
   },
 } satisfies Meta<typeof SettingsPanel>;
 
@@ -44,6 +42,10 @@ type Story = StoryObj<typeof meta>;
 
 export const Default: Story = {
   decorators: [withMockApi(settingsRoutes())],
+};
+
+export const ShadowModeOn: Story = {
+  decorators: [withMockApi(settingsRoutes(FIXTURE_SETTINGS.map((setting) => (setting.key === 'SHADOW_MODE' ? { ...setting, value: '1' } : setting))))],
 };
 
 export const LoadFailed: Story = {

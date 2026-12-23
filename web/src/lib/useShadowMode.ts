@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { apiFetch } from './api';
+import { subscribeControlEvents } from './controlEvents';
 import type { Setting } from './types';
 
-const SHADOW_MODE_KEY = 'SHADOW_MODE';
+export const SHADOW_MODE_KEY = 'SHADOW_MODE';
 
 // `shadowMode` is false until the first response, so the banner never flashes on for a deployment that has it off.
 export function useShadowMode(): { shadowMode: boolean; settled: boolean } {
@@ -25,13 +26,14 @@ export function useShadowMode(): { shadowMode: boolean; settled: boolean } {
     }
 
     refresh();
-    const events = new EventSource('/api/events');
-    events.onmessage = (event) => {
-      if (event.data === 'settings') refresh();
-    };
+    const unsubscribe = subscribeControlEvents({
+      onTopic: (topic) => {
+        if (topic === 'settings') refresh();
+      },
+    });
     return () => {
       cancelled = true;
-      events.close();
+      unsubscribe();
     };
   }, []);
 

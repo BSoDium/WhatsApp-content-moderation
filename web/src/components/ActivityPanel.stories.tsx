@@ -1,4 +1,3 @@
-import { fn } from 'storybook/test';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { FIXTURE_AUDIT_LOG, FIXTURE_CONTACTS, FIXTURE_STATS } from '@/lib/fixtures';
 import { withMockApi, type MockRoute } from '../../.storybook/withMockApi';
@@ -15,8 +14,7 @@ const meta = {
   title: 'Components/ActivityPanel',
   component: ActivityPanel,
   args: {
-    open: true,
-    onOpenChange: fn(),
+    isDesktop: false,
     initialContactId: null,
     contacts: FIXTURE_CONTACTS,
   },

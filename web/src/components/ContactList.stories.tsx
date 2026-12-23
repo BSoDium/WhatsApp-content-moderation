@@ -19,9 +19,12 @@ const meta = {
     initialLoadComplete: true,
     selectedId: null,
     isDesktop: true,
+    scrollerRef: { current: null },
+    stickyRef: { current: null },
     onSelect: fn(),
     onToggle: fn(async () => {}),
     onViewHistory: fn(),
+    onBlock: fn(async () => {}),
     onUnblock: fn(async () => {}),
   },
 } satisfies Meta<typeof ContactList>;
@@ -80,4 +83,19 @@ export const Scrollable: Story = {
     contacts: [...FIXTURE_CONTACTS, ...FIXTURE_CONTACTS.map((contact) => ({ ...contact, id: `${contact.id}-2`, isSelf: false }))],
     roster: FIXTURE_ROSTER,
   },
+};
+
+export const Columns: Story = {
+  args: {
+    contacts: FIXTURE_CONTACTS,
+    roster: FIXTURE_ROSTER,
+    columns: true,
+  },
+  decorators: [
+    (Story) => (
+      <div className="flex h-[500px] w-[900px] flex-col">
+        <Story />
+      </div>
+    ),
+  ],
 };

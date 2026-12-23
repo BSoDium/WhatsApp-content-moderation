@@ -1,10 +1,12 @@
 import type { ReactNode } from 'react';
+import { Dialog } from 'radix-ui';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Popover, PopoverContent, PopoverDescription, PopoverHeader, PopoverTitle, PopoverTrigger } from '@/components/ui/popover';
+import { Skeleton } from '@/components/ui/skeleton';
 import { Separator } from '@/components/ui/separator';
 import { DirectAccessWarning } from '@/components/DirectAccessWarning';
 import { DirectConnection } from '@/components/DirectConnection';
+import { GlassMorph } from '@/components/GlassMorph';
 import { SignedInUser } from '@/components/SignedInUser';
 import { TailscaleLogo } from '@/components/TailscaleLogo';
 import { formatElapsed } from '@/lib/duration';
@@ -12,6 +14,7 @@ import type { ServerStatus, SignedInUser as SignedInUserData, WhatsAppStatus } f
 import { useMediaQuery } from '@/lib/useMediaQuery';
 import { useNow } from '@/lib/useNow';
 import { useServerStatus } from '@/lib/useServerStatus';
+import { cn } from '@/lib/utils';
 
 const CLOCK_TICK_MS = 1000;
 const DESKTOP_QUERY = '(min-width: 1024px)';
@@ -21,6 +24,8 @@ interface DiagnosticsPopoverProps {
   user: SignedInUserData | null;
   lastRefreshedAt: number | null;
   streamLive: boolean;
+  // In an installed app's title bar, where the pill has to line up with the window buttons.
+  compact?: boolean;
 }
 
 interface WhatsAppLabel {
@@ -46,6 +51,15 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
+/** Holds a row's place until the status arrives, so the panel opens at its full height. */
+function LoadingRow({ label }: { label: string }) {
+  return (
+    <Row label={label}>
+      <Skeleton className="h-4 w-16" />
+    </Row>
+  );
+}
+
 function WhatsAppRow({ status, now }: { status: ServerStatus['whatsapp']; now: number }) {
   const { label, variant } = WHATSAPP_LABELS[status.status];
   return (
@@ -60,6 +74,7 @@ function WhatsAppRow({ status, now }: { status: ServerStatus['whatsapp']; now: n
 
 function DiagnosticsBody({ user, lastRefreshedAt, streamLive }: DiagnosticsPopoverProps) {
   const { status, failed, clockSkewMs } = useServerStatus();
+  const loading = !status && !failed;
   const localNow = useNow(CLOCK_TICK_MS);
   const now = localNow + clockSkewMs;
 
@@ -72,14 +87,17 @@ function DiagnosticsBody({ user, lastRefreshedAt, streamLive }: DiagnosticsPopov
             <span className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-border p-2 text-foreground" aria-hidden="true">
               <TailscaleLogo className="size-full" />
             </span>
-            <PopoverHeader className="min-w-0 gap-0 leading-snug">
-              <PopoverTitle className="truncate">{user.name}</PopoverTitle>
-              <PopoverDescription className="truncate">{user.login}</PopoverDescription>
-            </PopoverHeader>
+            <div className="min-w-0">
+              <Dialog.Title className="truncate font-semibold">{user.name}</Dialog.Title>
+              <p className="truncate text-sm text-muted-foreground">{user.login}</p>
+            </div>
           </div>
         </div>
       ) : (
-        <DirectAccessWarning />
+        <>
+          <Dialog.Title className="sr-only">Direct connection</Dialog.Title>
+          <DirectAccessWarning />
+        </>
       )}
       <Separator />
       <dl className="flex flex-col gap-2 text-sm">
@@ -89,6 +107,7 @@ function DiagnosticsBody({ user, lastRefreshedAt, streamLive }: DiagnosticsPopov
           </Row>
         )}
         {status && <WhatsAppRow status={status.whatsapp} now={now} />}
+        {loading && <LoadingRow label="WhatsApp" />}
         <Row label="Live updates">
           <Badge variant={streamLive ? 'default' : 'secondary'}>{streamLive ? 'Streaming' : 'Polling'}</Badge>
         </Row>
@@ -105,6 +124,12 @@ function DiagnosticsBody({ user, lastRefreshedAt, streamLive }: DiagnosticsPopov
             </Row>
           </>
         )}
+        {loading && (
+          <>
+            <LoadingRow label="Uptime" />
+            <LoadingRow label="Version" />
+          </>
+        )}
       </dl>
       {failed && <p className="text-xs text-destructive">Couldn't reach the server for a status update.</p>}
     </>
@@ -115,19 +140,22 @@ export function DiagnosticsPopover(props: DiagnosticsPopoverProps) {
   const isDesktop = useMediaQuery(DESKTOP_QUERY);
 
   return (
-    <Popover>
-      <PopoverTrigger asChild>
-        <Button
-          variant="ghost"
-          className="h-auto max-w-full min-w-0 justify-start rounded-lg p-1.5 font-normal lg:-ml-1.5 lg:pr-3"
-          aria-label={props.user ? `${props.user.name} — session and diagnostics` : 'Direct connection, not access-restricted — session and diagnostics'}
-        >
-          {props.user ? <SignedInUser user={props.user} /> : <DirectConnection />}
+    <GlassMorph
+      align={isDesktop ? 'start' : 'end'}
+      triggerLabel={props.user ? `${props.user.name} — session and diagnostics` : 'Direct connection, not access-restricted — session and diagnostics'}
+      pill={
+        <span className={cn('flex min-w-0 items-center', props.compact ? 'h-8 px-1 pr-3' : 'h-12 px-1 lg:pr-5 lg:@max-[29rem]/header:pr-1')}>
+          {props.user ? <SignedInUser user={props.user} compact={props.compact} /> : <DirectConnection compact={props.compact} />}
+        </span>
+      }
+      className="flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-3 p-4 text-[15px]"
+    >
+      <DiagnosticsBody {...props} />
+      <Dialog.Close asChild>
+        <Button variant="ghost" className="h-10 rounded-full bg-foreground/8 font-semibold hover:bg-foreground/12">
+          Done
         </Button>
-      </PopoverTrigger>
-      <PopoverContent align={isDesktop ? 'start' : 'end'} className="w-80">
-        <DiagnosticsBody {...props} />
-      </PopoverContent>
-    </Popover>
+      </Dialog.Close>
+    </GlassMorph>
   );
 }

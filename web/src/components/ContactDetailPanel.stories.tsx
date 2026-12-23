@@ -19,10 +19,11 @@ const meta = {
     onClose: fn(),
     onToggleMonitor: fn(async () => {}),
     onRunCommand: fn(async () => undefined),
+    onBlock: fn(async () => {}),
     onSetEscalation: fn(async () => {}),
-    onSetContext: fn(async () => true as const),
-    onSetCallNuisanceThreshold: fn(async () => true as const),
-    onSetBlockBackoffMax: fn(async () => true as const),
+    onSetContext: fn(async () => ({ ok: true as const, value: undefined })),
+    onSetCallNuisanceThreshold: fn(async () => true),
+    onSetBlockBackoffMax: fn(async () => true),
     onViewHistory: fn(),
   },
 } satisfies Meta<typeof ContactDetailPanel>;
@@ -48,6 +49,13 @@ export const Blocked: Story = {
   args: {
     contact: FIXTURE_CONTACTS[1],
     entry: FIXTURE_ROSTER[1],
+  },
+};
+
+export const BlockedWithoutEnd: Story = {
+  args: {
+    contact: FIXTURE_CONTACTS[1],
+    entry: { ...FIXTURE_ROSTER[1], block: { unblockAt: null } },
   },
 };
 

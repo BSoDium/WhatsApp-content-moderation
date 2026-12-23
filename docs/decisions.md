@@ -1991,3 +1991,276 @@ connect closes with 405 and the app reconnects forever, which is what happened
 to a deployment on 1 December 2026. `connectWhatsApp` now fetches the current
 version before opening each socket. A failed or slow fetch falls back to the
 bundled version, and the next reconnect tries again.
+
+## Liquid Glass UI for the controls, shadcn for everything else
+
+The control app's floating and tactile controls use
+[Liquid Glass UI](https://github.com/bilalgursen/liquid-glass) (MIT), copied
+verbatim into `web/src/components/liquid-glass/` from upstream commit
+`eb79ea7`. Rows, cards, tables, inputs and sheets stay shadcn: the kit's own
+guidance is glass on controls and plain panels.
+
+The kit's default lighting is off everywhere (`web/src/lib/glassLook.ts`, passed
+through the `optics` prop). On a white page its highlights clip and leave a grey,
+pressed-in pill; on a dark one the rim light, inner shading and mirrored
+surroundings each draw their own band, so one edge reads as three. What is left
+is a tint, a frost and one hairline. Glass that carries text (the profile menu,
+the unsaved-changes dialog) is also nearly opaque and does not bend, because a
+bent, saturated page shows behind text as streaks and blobs of colour.
+
+`GlassPill` also keeps the glass from swelling: a bar that grows leaves its tabs
+behind, and the light the kit adds on a press hid the label in dark mode.
+Main actions (Save, Unblock) are `GlassActionPill`, a solid capsule that does
+swell. The kit's own action button splits a droplet off for its icon, which is
+more show than a settings form needs.
+
+The profile menu is `GlassMorph`, not the kit's popover. The popover hands over
+between the control's glass and the panel's, so the contents vanish, an empty
+bubble reshapes, and the label returns in one frame. `GlassMorph` resizes a
+single `GlassPill` on a spring and cross-fades the contents on it. While
+it grows it dips, drifts up and outwards, and settles a moment later, as the
+kit's does: pinned to one corner it only stretches. The corner radius goes
+straight from the pill's to the panel's, because a rounder shape half way reads
+as the corners growing and shrinking back.
+
+Glass pictures everything on the page under its box, including what lies above
+it, and keeps that picture until it next redraws. Anything that slides over a
+glass control (sheets, the detail pane) therefore carries `data-glass-skip`, or
+its colours stay in the glass after it closes.
+
+Three things made the panel transitions stutter once the glass was in. The kit's
+cursor light redraws every glass on every mouse move, so `GlassPill` turns it
+off. The switch shaders compiled on the first switch, which meant while the
+contact pane was sliding in, so `warmGlassControls` does it when the page is
+idle. The sheet overlay's `backdrop-blur` was worked out again on every frame
+that the glass beneath it moved, so the overlay only dims.
+
+On phones the Settings/Policy/Activity actions moved from the header to a bar
+floating over the contact list, which is where the refraction has something to
+bend and where a thumb reaches. They are tabs, with a Contacts tab selected
+while no panel is open: the kit's lens needs a resting selection to travel from,
+and three equal buttons in one pill read as a single button. Arrow keys only
+move focus, because selecting a tab loads
+another page. The kit draws through WebGL2 and falls back to
+plain CSS without it, except its switch, which would be invisible; `GlassSwitch`
+renders the shadcn switch in that case.
+
+The kit has nothing for a device that can draw the glass but not smoothly, nor
+for the system's reduced transparency setting. `web/src/lib/solidGlass.ts` adds
+both: glass controls become opaque CSS. Speed is measured while the tabs or the
+profile menu move, not guessed from the device, and three choppy animations in a
+row turn the glass off for that tab session, so a device that was only busy gets
+it back. The limit is 25 frames a second because phones in low power mode hold
+pages to 30. Safari does not report reduced transparency (December 2026), so
+there only the speed check applies.
+
+The cost is bundle size (about 125 kB more gzipped JavaScript) and a dependency
+on `@ui-sdk/*`, which is in beta and therefore pinned exactly. Both are
+acceptable for a single-operator app served over a LAN or tailnet.
+
+## The main page as grouped lists
+
+The overview and the contact list follow the inset grouped lists of iOS and macOS
+Settings: borderless grey groups, hairlines inset to the text, one switch per
+row. They share the `--group` tokens in `web/src/index.css`.
+
+**Colour marks exceptions.** The KPI tiles each had a gradient, an icon pattern
+and a coloured number, so a routine count was as loud as an error. They are now
+Reminders-style tiles: a solid badge and the label share the left edge, the number
+sits opposite the badge, and only the badge is tinted. A first attempt put a small
+badge in front of the label, which pushed the label out of line with the number
+under it. Likewise a row shows strikes and a block only when there are some; "0/3"
+and "Not blocked" on every line hid the few contacts that needed a look.
+
+**On phones the KPIs scroll away and only the search field sticks.** They used to
+stay pinned and collapse, which took a third of the screen and a scroll-driven
+`--collapse` mechanism.
+
+**Rows use `ModerationSwitch`, not `GlassSwitch`.** A glass switch draws on its own
+canvas and sets `touch-action: none`, so one per contact would cost a canvas each
+and stop the list from scrolling when a touch lands on a switch.
+
+**A row says its state on the left and holds its controls on the right.** Time or
+block, then strikes, share the second line at every width. Strikes used to sit between
+the buttons and the switch, so no button lined up with the one in the next row.
+
+- **Row buttons are words without icons** (`RowAction`), all of one width. The icons were
+  a lighter weight than their labels, and Block's repeated the sign that marks a blocked
+  contact. *Rejected: icons alone*, which were unclear.
+- **Hidden buttons lie over the end of the text** instead of keeping room for themselves,
+  which used to cut names short on every row. They carry the row's own colour
+  (`--row-fill`), so whatever sets the row's background must set that variable.
+
+**Message history is hidden on touch screens**, where nothing can hover to reveal
+it. It is one tap away on the contact's page.
+
+**The list animates its own reorders (`useListReorder`), not `@formkit/auto-animate`.**
+That library caches each row's position in the window and only notices the window
+scrolling, but here a pane scrolls. A message arriving after a scroll sent every
+row flying by the distance scrolled, over the header and the KPIs. Positions are
+now relative to the list. A contact with a new message fades in at the top and the
+rows it passed slide by one place, rather than it crossing the whole list. Once the
+top of the list is out of view, the scroll position follows the rows being read, so
+a contact going above them doesn't move them. The browser's own scroll anchoring is
+off because it can follow the contact that moved, which threw the desktop list back
+to the top.
+
+## Settings, Policy and Activity as pages, not sheets
+
+The toolbar became tabs, but picking one still slid a modal sheet over the page and
+covered the tab bar. Each tab now swaps the content under the header, on phones
+too, so the bar stays the one place to navigate from. The resizable sheet and its
+width hook went with it.
+
+- An open contact belongs to the Contacts page. Another tab hides it, and coming
+  back shows it again with any unsaved context.
+- The contact list stays mounted but hidden, which keeps its search and scroll
+  position. The other pages mount on demand: each holds a `/api/events` stream, and
+  browsers allow six connections per host over HTTP/1.1.
+- An unsaved policy edit therefore lives in `App.tsx`. Closing the sheet used to
+  discard it, but nobody expects switching tabs to.
+- The `openPanel` query parameter keeps its name so existing links still work.
+
+## Two contact columns on wide screens
+
+The page was one 960 px column however wide the window was. Stretching it would only
+have moved each switch further from its name, so from 1400 px the two sections of the
+list, Moderated and Other contacts, sit side by side, and each scrolls on its own.
+The KPI tiles share the columns' gap, so two of them line up with each column. The
+search field covers both columns and sits under the tab bar, which leaves
+more height for rows. Below 1400 px nothing changed.
+
+- **Opening a contact keeps both columns.** The contact pane takes 36% of the window
+  (500 to 760 px) there instead of half, because a list that drops to one column
+  mid-slide reads as a different page. `web/src/lib/paneLayout.ts` picks 1400 px as
+  the narrowest window where that fits.
+- **Content stops at 1760 px**, where a row is as wide as it was in the old column.
+- **The other tabs share the width**, or the tab bar would jump on every switch.
+  Settings splits into two fixed columns, Activity puts its categories beside the
+  tiles, and the policy text keeps a readable line length inside a full-width field.
+
+**Scroll bars float over the contents (`OverlayScrollArea`).** With a mouse plugged
+in, macOS draws classic bars: a pale strip beside every scrolling area, white even in
+dark mode, that also pushed the rows out of line with the KPI tiles. The bars are now
+Radix's, thin and only there while the pointer is over the area. Phones keep their
+native ones. `html` also declares its `color-scheme`, so what the browser still draws
+itself (the policy field, menus) follows the theme.
+
+## Opening a contact's chat through wa.me
+
+The top of a contact's page links to `https://wa.me/<number>`, not `whatsapp://`. It
+works on phones and computers, and without the app installed it leads to WhatsApp Web
+instead of doing nothing. WhatsApp only links to a chat by phone number, so a contact
+known by their `@lid` alone gets no link.
+
+## A screen for an unreachable server, and an installable app
+
+With Tailscale off, opening the control app gave the browser's own error page, and
+losing the connection later left a stale page with a red banner. `ServerGate` now
+covers the app with a screen that says what is probably wrong. A service worker
+(`web/src/service-worker/sw.ts`) stores the app's own files so that the screen can
+open at all without the server, and a manifest makes the app installable.
+
+- **The screen names the likely cause.** No network on the device, a gateway error
+  (the proxy answers, the app does not) and no answer at all are told apart. Only
+  an address ending in `.ts.net` points at Tailscale; the browser can't see
+  whether it is on, so the wording stays a question.
+- **Nothing from `/api` is stored.** Contacts, messages and photos stay off the
+  device, so there is no read-only offline mode.
+- **The page is network first, with a 3 second limit.** Storing it first would open
+  faster but run the previous release once after each update. The limit is there
+  because requests to a tailnet address hang when Tailscale is off.
+- **An app that had loaded stays mounted under the screen**, so an unsaved edit
+  survives. One dropped request is not enough to cover it: a second probe has to
+  fail too.
+- **`subscribeControlEvents` replaces the bare `EventSource`s.** A browser gives up
+  on a stream for good after an error status, which is what Tailscale Serve sends
+  while the container restarts, so the page silently fell back to polling. It now
+  reopens, and refetches what it missed.
+- **The worker is written by hand** rather than with `vite-plugin-pwa`: it is short,
+  and the only generated part is the file list (`web/serviceWorkerPlugin.ts`).
+- **Plain-HTTP LAN addresses get no service worker**, because browsers only allow
+  one over HTTPS. There the screen appears only when the connection drops while the
+  page is open.
+- `sw.js`, the manifest and the icons are served without the identity check, like
+  the bundle: they contain nothing personal.
+
+## The header in the title bar of the installed app
+
+The manifest asks for Window Controls Overlay, so Chrome and Edge on a computer can
+draw the page under the window buttons. Without it the installed app has an empty
+title bar above a header that already looks like one. Safari has no equivalent and
+keeps its own title bar.
+
+- **From 1024 px the profile pill and the tabs sit in the title bar**, in a slimmer
+  size, because the bar is shorter than the pills. `web/src/lib/titleBar.ts` moves an
+  end of the row in only when it would run under the window buttons, so the row stays
+  in line with the content wherever it can.
+- **Narrower windows and the contact pane start below the bar.** Their top corners
+  hold a page title and a back button, not a toolbar.
+- **The free area is read in JavaScript, not from `env(titlebar-area-*)`**, because
+  the insets depend on where the list pane is, which is also computed there.
+- The live demo links the manifest too, so a preview can be installed to try this.
+
+## Notices, save feedback and field notes
+
+Warnings were red paragraphs in an outlined box, and each screen reported saves its
+own way: a word under the Settings title (out of view once scrolled), a button label,
+text next to a field, or a banner that an open contact covers on phones.
+
+**A notice (`Notice`) is a grey card with a coloured badge**, like the KPI tiles. The
+text stays neutral, which also fixes its contrast: `--destructive` on `--group` is
+4.4:1 in light mode, under the 4.5:1 minimum.
+
+**Shadow mode is a caution, not an error.** It is the safe default. The notice leads
+to the switch and has no "Turn off" button, because turning it off starts deleting
+and blocking at once. Settings shows no notice: the switch is its first row and
+carries the warning itself.
+
+**One pill (`SaveToast`) reports every automatic save**, through `trackSave` in
+`web/src/lib/saveFeedback.ts`.
+
+- It holds one message, so quick edits can't pile up. "Saved" appears only after the
+  server has accepted everything in flight.
+- A failure has no timer. It stays, across pages too, until it is retried, replaced by
+  a newer save of the same thing, or dismissed. Pages get extra room at the bottom
+  meanwhile, or it would cover the policy's Save button on phones.
+- Retry sends the change again. The old banner's Retry only reloaded the settings,
+  which cleared the error and lost the edit.
+- Unblock and reset don't get a "Saved": an unblock that WhatsApp refuses still
+  answers with a success status, and only its message says otherwise.
+- It is opaque, not glass, because it floats over scrolling content.
+
+*Rejected: sonner, shadcn's toast.* Its stacking, timers and swipe to dismiss would
+all have to be turned off, and it can't centre itself on the contact pane.
+
+**Explicit Save buttons (policy, moderation context) answer by themselves** through
+`SaveButton`, with no pill.
+
+**A `FieldNote` sits under the control's description**, on the left where the text is
+read. A rejected value goes back to what the server holds, and the note says so.
+
+## Blocking by hand
+
+WhatsApp can only block for good, and only from inside a chat. The control app now
+blocks any individual contact for a few days, until a date, or with no end
+(`src/override/manual-block.ts`, `POST /api/roster/:contactId/block`).
+
+- **It ignores shadow mode and the escalation switch.** Both restrain what the app
+  decides by itself; here the operator decided.
+- **The end is exact, with no jitter.** The operator picked a time and is shown it. The
+  jitter exists to break up a repeating automatic cycle, and blocks started by hand
+  don't repeat on a schedule.
+- **No end date is `unblock_at = NULL`**, not a date far in the future, so nothing can
+  mistake it for a real time. The API refuses a request without `unblockAt`, because a
+  lost field must not turn into an endless block.
+- **Blocking someone already blocked moves the end** of that block without calling
+  WhatsApp. The record is checked against the WhatsApp blocklist first: after a missed
+  unblock from the phone, moving the end of a stale record would block nobody.
+- **A refused block is an HTTP error**, so the save pill keeps it on screen with a retry.
+- **Manual blocks count as recent blocks for growing durations.** Telling them apart
+  would need another column, and a contact blocked by hand has usually earned it.
+- **The presets block at one press.** They are the point of the feature, and Unblock
+  appears in the same place.
+- **The date field is the browser's own**, which phones show as their native picker.
+  *Rejected: shadcn's calendar*, which adds a date library and still has no time field.

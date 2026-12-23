@@ -1,4 +1,5 @@
-import type { Contact, RosterEntry } from './types';
+import { formatTimeLeft } from './duration';
+import type { BlockState, Contact, RosterEntry } from './types';
 
 // A small fixed palette, not a full HSL wheel, so colors stay legible against both light and dark surfaces without per-theme tuning.
 const AVATAR_COLORS = ['#1d7874', '#c65102', '#5b3a9e', '#0f6e94', '#a8325e', '#2f7a3f', '#8a5a00', '#3f51b5'];
@@ -18,6 +19,7 @@ export function initialsFor(name: string): string {
 }
 
 const RELATIVE_TIME_FORMAT = new Intl.RelativeTimeFormat('en', { numeric: 'always' });
+const COMPACT_TIME_FORMAT = new Intl.RelativeTimeFormat('en', { numeric: 'always', style: 'narrow' });
 const RELATIVE_UNITS: Array<[Intl.RelativeTimeFormatUnit, number]> = [
   ['year', 365 * 24 * 60 * 60 * 1000],
   ['month', 30 * 24 * 60 * 60 * 1000],
@@ -26,14 +28,28 @@ const RELATIVE_UNITS: Array<[Intl.RelativeTimeFormatUnit, number]> = [
   ['minute', 60 * 1000],
 ];
 
-export function relativeTime(ms: number | null): string {
-  if (!ms) return 'No interactions yet';
+const NO_INTERACTIONS = 'No interactions yet';
+
+function timeAgo(ms: number, format: Intl.RelativeTimeFormat): string {
   const diff = Date.now() - ms;
   for (const [unit, unitMs] of RELATIVE_UNITS) {
     const count = Math.floor(diff / unitMs);
-    if (count >= 1) return `Last interaction ${RELATIVE_TIME_FORMAT.format(-count, unit)}`;
+    if (count >= 1) return format.format(-count, unit);
   }
-  return 'Last interaction just now';
+  return 'just now';
+}
+
+export function relativeTime(ms: number | null): string {
+  return ms ? `Last interaction ${timeAgo(ms, RELATIVE_TIME_FORMAT)}` : NO_INTERACTIONS;
+}
+
+// For rows, where the wording would repeat down the whole list.
+export function compactRelativeTime(ms: number | null): string {
+  return ms ? timeAgo(ms, COMPACT_TIME_FORMAT) : NO_INTERACTIONS;
+}
+
+export function timeUntil(ms: number): string {
+  return formatTimeLeft(ms - Date.now());
 }
 
 function digitsOnly(value: string): string {
@@ -48,8 +64,15 @@ export function matchesQuery(contact: Contact, query: string): boolean {
   return digits.length > 0 && contact.id.split('@')[0].includes(digits);
 }
 
+const PHONE_JID_SUFFIX = '@s.whatsapp.net';
+
+// WhatsApp only links to a chat by phone number. A contact known by their private `@lid` id alone has none to link to.
+export function chatUrl(contactId: string): string | null {
+  return contactId.endsWith(PHONE_JID_SUFFIX) ? `https://wa.me/${contactId.slice(0, -PHONE_JID_SUFFIX.length)}` : null;
+}
+
 // Strikes and a block outlive the roster row, so a contact switched off after being blocked is only described by the contacts feed.
-export function moderationState(contact: Contact, entry: RosterEntry | undefined): { strikeCount: number; block: { unblockAt: number } | null } {
+export function moderationState(contact: Contact, entry: RosterEntry | undefined): { strikeCount: number; block: BlockState | null } {
   return {
     strikeCount: entry?.strikeCount ?? contact.strikeCount ?? 0,
     block: entry ? entry.block : (contact.block ?? null),

@@ -1,34 +1,39 @@
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { Activity, FileText, Settings } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useControlData } from '@/lib/useControlData';
 import { useStrikeLimits } from '@/lib/useStrikeLimits';
 import { useWhatsAppOutage } from '@/lib/useWhatsAppOutage';
 import { useMediaQuery } from '@/lib/useMediaQuery';
+import { useTitleBarArea } from '@/lib/useTitleBarArea';
 import { useViewportWidth } from '@/lib/useViewportWidth';
-import { detailPaneTarget, listPaneTarget } from '@/lib/paneLayout';
+import { detailPaneTarget, detailPaneWidth, isWideViewport, listPaneTarget, PANE_SIDE_PADDING_PX } from '@/lib/paneLayout';
 import { useAnimatePanes } from '@/lib/useAnimatePanes';
+import { titleBarRowInsets, titleBarRowTop, type TitleBarArea } from '@/lib/titleBar';
 import { useMeta } from '@/lib/useMeta';
 import { useShadowMode } from '@/lib/useShadowMode';
-import { useScrollLinkedStyle } from '@/lib/useScrollLinkedStyle';
+import { warmGlassControls } from '@/lib/warmGlassControls';
+import { clamp01, useScrollLinkedStyle } from '@/lib/useScrollLinkedStyle';
+import { saveFeedback } from '@/lib/saveFeedback';
+import { useSaveFeedback } from '@/lib/useSaveFeedback';
 import { planPopState } from '@/lib/popStatePlan';
 import { historyIndex, popUrlStateIfPrevious, readUrlState, sameUrlState, toUrlState, writeUrlState, type PanelName, type UrlState } from '@/lib/urlState';
 import { TooltipProvider } from '@/components/ui/tooltip';
-import { Button } from '@/components/ui/button';
 import { ContactList } from '@/components/ContactList';
 import { ContactDetailPanel, type ContactDetailPanelHandle } from '@/components/ContactDetailPanel';
 import { OverviewStats } from '@/components/OverviewStats';
-import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { ActivityPanel } from '@/components/ActivityPanel';
 import { DiagnosticsPopover } from '@/components/DiagnosticsPopover';
 import { SignedInUserSkeleton } from '@/components/SignedInUser';
+import { PanelToolbar } from '@/components/PanelToolbar';
 import { PolicyEditor } from '@/components/PolicyEditor';
+import { SaveToast } from '@/components/SaveToast';
 import { SettingsPanel } from '@/components/SettingsPanel';
 import { BannerReveal } from '@/components/BannerReveal';
 import { WhatsAppOutageBanner } from '@/components/WhatsAppOutageBanner';
 import { ErrorBanner } from '@/components/ErrorBanner';
 import { ShadowModeBanner } from '@/components/ShadowModeBanner';
+import { UnsavedChangesDialog } from '@/components/UnsavedChangesDialog';
 
 // Matches Tailwind's `lg:` breakpoint, where list/detail split side by side.
 const DESKTOP_QUERY = '(min-width: 1024px)';
@@ -36,10 +41,7 @@ const DESKTOP_QUERY = '(min-width: 1024px)';
 const HEADER_PT_BROWSING = '5rem';
 const HEADER_PT_OPEN = '1.5rem';
 const HEADER_PT_MOBILE = '1rem';
-const COLLAPSE_AFTER_PX = 48;
-const EXPAND_BELOW_PX = 0;
-// How much shorter the KPI block gets when collapsed (see StatTile's COLLAPSE styles).
-const COLLAPSE_HEIGHT_DELTA_PX = 80;
+const FADE_RANGE_PX = 32;
 
 // Material 3's "emphasized decelerate" curve.
 const EMPHASIZED_DECELERATE_EASE: [number, number, number, number] = [0.19, 0, 0, 1];
@@ -47,9 +49,19 @@ const MOVE_TRANSITION = { duration: 0.5, ease: EMPHASIZED_DECELERATE_EASE };
 const FADE_TRANSITION = { duration: 0.5, ease: EMPHASIZED_DECELERATE_EASE };
 const INSTANT_TRANSITION = { duration: 0 };
 
-function headerPaddingTarget(isDesktop: boolean, expanded: boolean) {
+const PAGE_HEADINGS: Record<PanelName | 'contacts', { title: string; description: string }> = {
+  contacts: { title: 'WhatsApp moderation control', description: 'Flip a switch to moderate a contact, or tap their name for detailed controls.' },
+  settings: { title: 'Settings', description: 'Changes are saved automatically.' },
+  policy: { title: 'Moderation policy', description: "The rules every message is judged against. Exceptions for one person go on that contact's page." },
+  activity: { title: 'Moderation activity', description: 'Every message this app has classified, warned about or deleted.' },
+};
+
+const NO_INSETS = { left: 0, right: 0 };
+
+function headerPaddingTarget(isDesktop: boolean, compact: boolean, titleBar: TitleBarArea | null) {
   if (!isDesktop) return { paddingTop: HEADER_PT_MOBILE };
-  return { paddingTop: expanded ? HEADER_PT_OPEN : HEADER_PT_BROWSING };
+  if (titleBar) return { paddingTop: titleBarRowTop(titleBar) };
+  return { paddingTop: compact ? HEADER_PT_OPEN : HEADER_PT_BROWSING };
 }
 
 function App() {
@@ -61,9 +73,9 @@ function App() {
     selectedId,
     setSelectedId,
     error,
-    dismissError,
     setMonitored,
     runCommand,
+    blockContact,
     setEscalation,
     setContext,
     setCallNuisanceThreshold,
@@ -83,14 +95,17 @@ function App() {
   const outage = useWhatsAppOutage();
   const strikeLimits = useStrikeLimits();
   const [openPanel, setOpenPanel] = useState<PanelName | null>(initialUrlState.openPanel);
-  const [skipInitialPanelAnimation, setSkipInitialPanelAnimation] = useState(initialUrlState.openPanel !== null);
   const [activityContactId, setActivityContactId] = useState<string | null>(initialUrlState.activityContactId);
-  // Bumped on every open so each Sheet remounts and a discarded draft never carries over.
-  const [panelSeq, setPanelSeq] = useState({ activity: 0, policy: 0, settings: 0 });
+  // Bumped on every request for the Activity page, so it remounts with that request's contact filter.
+  const [activitySeq, setActivitySeq] = useState(0);
+  const [policyDraft, setPolicyDraft] = useState<string | null>(null);
+  const saveFeedbackState = useSaveFeedback();
+
+  useEffect(warmGlassControls, []);
 
   const selectedContact = contacts.find((contact) => contact.id === selectedId) ?? null;
-  // Driven by the id, not the resolved contact, so a deep-linked load doesn't animate open once contacts arrive.
-  const panelOpen = selectedId !== null;
+  // Driven by the id, not the resolved contact, so a deep-linked load doesn't animate open once contacts arrive. The contact belongs to the Contacts page: another page hides it, and coming back shows it again, draft included.
+  const panelOpen = selectedId !== null && openPanel === null;
 
   // A stale deep-link id is corrected in place: making it a back stop would trap the back button on a link that instantly undoes itself.
   const replaceNextUrlWrite = useRef(false);
@@ -152,16 +167,20 @@ function App() {
   // Browsers ignore a custom message here and show their own prompt.
   useEffect(() => {
     function handleBeforeUnload(event: BeforeUnloadEvent) {
-      if (detailPanelRef.current?.hasUnsavedChanges()) event.preventDefault();
+      if (policyDraft !== null || detailPanelRef.current?.hasUnsavedChanges()) event.preventDefault();
     }
     window.addEventListener('beforeunload', handleBeforeUnload);
     return () => window.removeEventListener('beforeunload', handleBeforeUnload);
-  }, []);
+  }, [policyDraft]);
 
   const isDesktop = useMediaQuery(DESKTOP_QUERY);
   const viewportWidth = useViewportWidth();
-  const actionVariant = isDesktop ? 'ghost' : 'outline';
+  const isWide = isDesktop && isWideViewport(viewportWidth);
+  const [searchSlot, setSearchSlot] = useState<HTMLElement | null>(null);
   const reduceMotion = useReducedMotion();
+  const titleBar = useTitleBarArea();
+  // The header's top row shares the title bar with the window buttons on desktop widths. Narrower windows keep the whole page below it.
+  const inTitleBar = isDesktop && titleBar !== null;
   // On desktop the detail pane is only reachable by keyboard/screen reader once its open transition completes.
   const [desktopDetailReady, setDesktopDetailReady] = useState(panelOpen);
   useEffect(() => {
@@ -171,39 +190,39 @@ function App() {
 
   const listPaneRef = useRef<HTMLElement>(null);
   const headerRef = useRef<HTMLDivElement>(null);
-  // `--collapse` lives on the sticky KPI block, not the scroller: a custom property is inherited, so setting it higher up restyles every contact row on each flip.
+  // `--fade` lives on the sticky block, not the scroller: a custom property is inherited, so setting it higher up restyles every contact row on each frame.
   const stickyRef = useRef<HTMLDivElement>(null);
-  // Mobile only: the pane scrolls as a whole, and the KPI block sticks once the header has scrolled away. `--collapse` flips between 0 and 1 and the tiles' CSS transitions animate it — scrubbing it with the scroll position re-laid-out the list every frame.
-  const applyCollapse = useCallback((scroller: HTMLElement) => {
-    const headerHeight = headerRef.current?.offsetHeight ?? 0;
-    const pastHeader = scroller.scrollTop - headerHeight;
-    const sticky = stickyRef.current;
-    if (!sticky) return;
-    const collapsed = sticky.style.getPropertyValue('--collapse') === '1';
-    // Collapsing shortens the pane; without this guard a short list would clamp scrollTop back under EXPAND_BELOW_PX and flip straight back.
-    const roomToCollapse = scroller.scrollHeight - scroller.clientHeight - COLLAPSE_HEIGHT_DELTA_PX > headerHeight + COLLAPSE_AFTER_PX;
-    if (!collapsed && pastHeader > COLLAPSE_AFTER_PX && roomToCollapse) sticky.style.setProperty('--collapse', '1');
-    else if (collapsed && pastHeader < EXPAND_BELOW_PX) sticky.style.setProperty('--collapse', '0');
-  }, []);
-  useScrollLinkedStyle(listPaneRef, !isDesktop, applyCollapse);
+  const overviewRef = useRef<HTMLDivElement>(null);
+  const contactsScrollTop = useRef(0);
+  // Mobile only: the pane scrolls as a whole, and the search field sticks once the header and the KPIs have scrolled away.
+  const applyFade = useCallback(
+    (scroller: HTMLElement) => {
+      if (openPanel !== null) return;
+      contactsScrollTop.current = scroller.scrollTop;
+      const pastOverview = scroller.scrollTop - (headerRef.current?.offsetHeight ?? 0) - (overviewRef.current?.offsetHeight ?? 0);
+      stickyRef.current?.style.setProperty('--fade', String(clamp01(pastOverview / FADE_RANGE_PX)));
+    },
+    [openPanel],
+  );
+  // One pane scrolls every page there: a new page starts at its top, and the contacts come back where they were left.
+  useLayoutEffect(() => {
+    if (!isDesktop) listPaneRef.current?.scrollTo(0, openPanel === null ? contactsScrollTop.current : 0);
+  }, [isDesktop, openPanel]);
+  useScrollLinkedStyle(listPaneRef, !isDesktop, applyFade);
   useEffect(() => {
-    if (isDesktop) stickyRef.current?.style.removeProperty('--collapse');
+    if (isDesktop) stickyRef.current?.style.removeProperty('--fade');
   }, [isDesktop]);
 
   function showPanel(panel: PanelName, contactId: string | null = null) {
-    setSkipInitialPanelAnimation(false);
-    setPanelSeq((prev) => ({ ...prev, [panel]: prev[panel] + 1 }));
-    if (panel === 'activity') setActivityContactId(contactId);
+    if (panel === 'activity') {
+      setActivitySeq((prev) => prev + 1);
+      setActivityContactId(contactId);
+    }
     setOpenPanel(panel);
   }
 
-  function closePanelState() {
-    setSkipInitialPanelAnimation(false);
-    setOpenPanel(null);
-  }
-
   function closePanel() {
-    if (!popUrlStateIfPrevious(toUrlState(selectedId, null, null))) closePanelState();
+    if (!popUrlStateIfPrevious(toUrlState(selectedId, null, null))) setOpenPanel(null);
   }
 
   const currentUrl = toUrlState(selectedId, openPanel, activityContactId);
@@ -211,7 +230,7 @@ function App() {
   function applyUrlState(target: UrlState) {
     setSelectedId(target.contactId);
     if (target.openPanel === null) {
-      if (openPanel !== null) closePanelState();
+      setOpenPanel(null);
     } else if (!sameUrlState(target, { ...currentUrl, contactId: target.contactId })) {
       showPanel(target.openPanel, target.activityContactId);
     }
@@ -269,86 +288,135 @@ function App() {
   }, [selectedContact, isDesktop, moveTransition]);
   const displayedEntry = displayedContact ? roster.find((entry) => entry.id === displayedContact.id) : undefined;
 
+  const listPane = listPaneTarget(isDesktop, panelOpen, viewportWidth);
+  const rowInsets =
+    inTitleBar && typeof listPane.width === 'number'
+      ? titleBarRowInsets(titleBar, listPane.marginLeft + PANE_SIDE_PADDING_PX, listPane.marginLeft + listPane.width - PANE_SIDE_PADDING_PX)
+      : NO_INSETS;
+
+  const heading = PAGE_HEADINGS[openPanel ?? 'contacts'];
+
   return (
     <TooltipProvider>
-      <div className="relative min-h-screen overflow-x-hidden bg-background text-foreground">
+      {/* A failed save stays on screen, so every page gets room to scroll its last controls clear of the pill. */}
+      <div className={cn('relative min-h-screen overflow-x-hidden bg-background text-foreground', saveFeedbackState.failures.length > 0 && '[--save-failure-room:4rem]')}>
         {/* The detail pane below is deliberately not a flex item: an absolutely positioned one with a percentage right/width resolves against the wrong containing block in Chrome under this row's overflow-hidden. */}
         <div className="flex min-h-screen">
           <motion.section
             ref={listPaneRef}
             initial={false}
-            animate={listPaneTarget(isDesktop, panelOpen, viewportWidth)}
+            animate={listPane}
             transition={paneTransition}
-            className="isolate flex h-screen w-full flex-col overflow-y-auto [overflow-anchor:none] lg:min-w-[500px] lg:overflow-visible"
+            style={titleBar && !isDesktop ? { marginTop: titleBar.height, height: `calc(100vh - ${titleBar.height}px)` } : undefined}
+            className="isolate flex h-screen w-full flex-col overflow-x-hidden overflow-y-auto [overflow-anchor:none] lg:min-w-[500px] lg:overflow-visible"
           >
             <motion.div
               ref={headerRef}
               initial={false}
-              animate={headerPaddingTarget(isDesktop, panelOpen)}
+              animate={headerPaddingTarget(isDesktop, panelOpen || isWide, titleBar)}
               transition={paneTransition}
-              className="flex-none px-4 pb-4 lg:px-8"
+              className="@container/header relative flex-none has-data-glass-expanded:z-30 px-4 pb-4 lg:px-8"
             >
-              <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3">
+              <div className="relative grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3">
                 {(!metaSettled || (meta && (meta.user || !meta.authRequired))) && (
-                  <div className="col-start-2 row-span-2 row-start-1 flex min-w-0 self-start lg:col-start-1 lg:row-span-1 lg:mb-4 lg:self-center">
-                    {meta ? <DiagnosticsPopover user={meta.user} lastRefreshedAt={lastRefreshedAt} streamLive={streamLive} /> : <SignedInUserSkeleton />}
-                  </div>
+                  <motion.div
+                    initial={false}
+                    animate={{ marginLeft: rowInsets.left }}
+                    transition={paneTransition}
+                    className={cn('col-start-2 row-span-2 row-start-1 flex min-w-0 self-start lg:col-start-1 lg:row-span-1 lg:mb-4 lg:self-center', inTitleBar && 'lg:mb-6')}
+                  >
+                    {/* Its own box, as wide as the pill: the rest of the cell must still move the window. */}
+                    <div className="flex min-w-0 [app-region:no-drag]">
+                      {meta ? <DiagnosticsPopover user={meta.user} lastRefreshedAt={lastRefreshedAt} streamLive={streamLive} compact={inTitleBar} /> : <SignedInUserSkeleton compact={inTitleBar} />}
+                    </div>
+                  </motion.div>
                 )}
-                <h1 className="col-start-1 row-start-1 mb-1 min-w-0 self-start text-xl leading-tight font-semibold sm:text-2xl lg:row-start-2 lg:col-span-2">WhatsApp moderation control</h1>
-                <p className="col-start-1 row-start-2 self-start text-sm leading-relaxed text-muted-foreground sm:text-base lg:col-span-2 lg:row-start-3">
-                  Flip a switch to moderate a contact, or tap their name for detailed controls.
+                <h1 className="col-start-1 row-start-1 mb-1 min-w-0 self-start text-xl leading-tight font-semibold sm:text-2xl lg:row-start-2 lg:col-span-2">{heading.title}</h1>
+                <p
+                  className={cn(
+                    'col-start-1 row-start-2 self-start text-sm leading-relaxed text-muted-foreground sm:text-base lg:col-span-2 lg:row-start-3',
+                    isWide && openPanel === null && 'max-w-[35.5rem]',
+                  )}
+                >
+                  {heading.description}
                 </p>
-                <div className="col-span-2 row-start-3 mt-4 grid shrink-0 grid-cols-3 gap-2 lg:col-span-1 lg:col-start-2 lg:row-start-1 lg:mt-0 lg:mb-4 lg:flex lg:justify-end lg:gap-0.5">
-                  <Button variant={actionVariant} size="lg" className="h-11 px-2 lg:h-9 lg:px-3" onClick={() => showPanel('settings')}>
-                    <Settings data-icon="inline-start" />
-                    <span>Settings</span>
-                  </Button>
-                  <Button variant={actionVariant} size="lg" className="h-11 px-2 lg:h-9 lg:px-3" onClick={() => showPanel('policy')}>
-                    <FileText data-icon="inline-start" />
-                    <span>Policy</span>
-                  </Button>
-                  <Button variant={actionVariant} size="lg" className="h-11 px-2 lg:h-9 lg:px-3" onClick={() => showPanel('activity')}>
-                    <Activity data-icon="inline-start" />
-                    <span>Activity</span>
-                  </Button>
-                </div>
+                {isDesktop && (
+                  <motion.div
+                    initial={false}
+                    animate={{ marginRight: rowInsets.right }}
+                    transition={paneTransition}
+                    className={cn('col-start-2 row-start-1 mb-4 flex justify-end', inTitleBar && 'mb-6 [app-region:no-drag]')}
+                  >
+                    <PanelToolbar placement={inTitleBar ? 'title-bar' : 'header'} openPanel={openPanel} onSelect={(panel) => (panel ? showPanel(panel) : closePanel())} />
+                  </motion.div>
+                )}
+                {/* Takes what the description leaves, up to the width of the tab bar above it. */}
+                {isWide && <div ref={setSearchSlot} hidden={openPanel !== null} className="absolute right-0 bottom-0 w-[clamp(15rem,100cqw-36rem,28rem)]" />}
               </div>
-              <AnimatePresence initial={false}>
+              {/* Remounted by each page, so a banner that doesn't belong on it is simply not there, rather than folding away after the page has changed. */}
+              <AnimatePresence key={openPanel ?? 'contacts'} initial={false}>
                 {outage && (
                   <BannerReveal key="whatsapp-outage-banner" animate={initialDataSettled}>
                     <WhatsAppOutageBanner outage={outage} />
                   </BannerReveal>
                 )}
-                {shadowMode && (
+                {/* In Settings the switch's own row says it. */}
+                {shadowMode && openPanel !== 'settings' && (
                   <BannerReveal key="shadow-mode-banner" animate={initialDataSettled}>
                     <ShadowModeBanner onOpenSettings={() => showPanel('settings')} />
                   </BannerReveal>
                 )}
-                {error && (
+                {/* The other pages report what they failed to load themselves. */}
+                {error && openPanel === null && (
                   <BannerReveal key="error-banner" animate={initialDataSettled}>
-                    <ErrorBanner error={error} onDismiss={dismissError} />
+                    <ErrorBanner error={error} />
                   </BannerReveal>
                 )}
               </AnimatePresence>
             </motion.div>
-            <div className="flex-none px-4 lg:min-h-0 lg:flex-1 lg:px-8">
-              <ContactList
-                contacts={contacts}
-                roster={roster}
-                strikeLimits={strikeLimits}
-                selectedId={selectedId}
-                onSelect={requestSelectContact}
-                onToggle={setMonitored}
-                onViewHistory={(contactId) => showPanel('activity', contactId)}
-                onUnblock={unblockContact}
-                initialLoadComplete={initialLoadComplete}
-                stickyTop={<OverviewStats />}
-                stickyRef={stickyRef}
-                isDesktop={isDesktop}
-              />
+            <div className="relative flex-none lg:min-h-0 lg:flex-1">
+              {/* Hidden rather than unmounted, so the search and the scroll position survive a look at another page. Not with
+                  `visibility`: each row's own transitions delay it, and the list shows through the next page. */}
+              <div
+                role="tabpanel"
+                aria-label="Contacts"
+                inert={openPanel !== null}
+                className={cn('px-4 lg:absolute lg:inset-0 lg:flex lg:flex-col lg:px-8', openPanel && 'max-lg:hidden lg:opacity-0')}
+              >
+                <div ref={overviewRef} className="flex-none pb-4">
+                  <OverviewStats />
+                </div>
+                <ContactList
+                  contacts={contacts}
+                  roster={roster}
+                  strikeLimits={strikeLimits}
+                  selectedId={selectedId}
+                  onSelect={requestSelectContact}
+                  onToggle={setMonitored}
+                  onViewHistory={(contactId) => showPanel('activity', contactId)}
+                  onBlock={blockContact}
+                  onUnblock={unblockContact}
+                  initialLoadComplete={initialLoadComplete}
+                  scrollerRef={listPaneRef}
+                  stickyRef={stickyRef}
+                  isDesktop={isDesktop}
+                  columns={isWide}
+                  searchSlot={searchSlot}
+                />
+              </div>
+              {openPanel === 'settings' && <SettingsPanel isDesktop={isDesktop} />}
+              {openPanel === 'policy' && <PolicyEditor isDesktop={isDesktop} draft={policyDraft} onDraftChange={setPolicyDraft} />}
+              {openPanel === 'activity' && <ActivityPanel key={activitySeq} isDesktop={isDesktop} initialContactId={activityContactId} contacts={contacts} />}
             </div>
           </motion.section>
         </div>
+
+        {/* Before the detail pane in the DOM, so an open contact covers it. */}
+        {!isDesktop && (
+          <div inert={panelOpen} className="pointer-events-none fixed inset-x-0 bottom-[max(1rem,env(safe-area-inset-bottom))] flex justify-center *:pointer-events-auto">
+            <PanelToolbar placement="floating" openPanel={openPanel} onSelect={(panel) => (panel ? showPanel(panel) : closePanel())} />
+          </div>
+        )}
 
         <motion.section
           initial={false}
@@ -357,6 +425,8 @@ function App() {
           onAnimationComplete={() => {
             if (isDesktop && panelOpen) setDesktopDetailReady(true);
           }}
+          style={titleBar ? { paddingTop: titleBar.height } : undefined}
+          data-glass-skip=""
           aria-label="Contact details"
           aria-hidden={!detailInteractive}
           inert={!detailInteractive}
@@ -364,7 +434,7 @@ function App() {
             'fixed top-0 right-0 bottom-0 left-0 h-screen bg-background transition-transform duration-[250ms] ease-in-out',
             panelOpen ? 'translate-x-0' : 'translate-x-full',
             // `lg:translate-x-0` cancels the mobile CSS translate; alongside the `x` motion value the two compose and double the slide.
-            'lg:absolute lg:left-auto lg:bottom-auto lg:w-[50%] lg:translate-x-0 lg:overflow-hidden lg:border-l lg:border-transparent lg:transition-colors lg:duration-200 lg:ease-in-out',
+            'lg:absolute lg:left-auto lg:bottom-auto lg:translate-x-0 lg:overflow-hidden lg:border-l lg:border-transparent lg:transition-colors lg:duration-200 lg:ease-in-out',
             detailInteractive && 'lg:border-border',
           )}
         >
@@ -377,6 +447,7 @@ function App() {
             onClose={() => requestSelectContact(null)}
             onToggleMonitor={setMonitored}
             onRunCommand={runCommand}
+            onBlock={blockContact}
             onSetEscalation={setEscalation}
             onSetContext={setContext}
             onSetCallNuisanceThreshold={setCallNuisanceThreshold}
@@ -385,44 +456,30 @@ function App() {
           />
         </motion.section>
 
-        <ActivityPanel
-          key={`activity-${panelSeq.activity}`}
-          open={openPanel === 'activity'}
-          onOpenChange={(next) => (next ? showPanel('activity', activityContactId) : closePanel())}
-          initialContactId={activityContactId}
-          contacts={contacts}
-          skipInitialAnimation={skipInitialPanelAnimation && initialUrlState.openPanel === 'activity'}
-        />
-        <PolicyEditor key={`policy-${panelSeq.policy}`} open={openPanel === 'policy'} onOpenChange={(next) => (next ? showPanel('policy') : closePanel())} skipInitialAnimation={skipInitialPanelAnimation && initialUrlState.openPanel === 'policy'} />
-        <SettingsPanel key={`settings-${panelSeq.settings}`} open={openPanel === 'settings'} onOpenChange={(next) => (next ? showPanel('settings') : closePanel())} skipInitialAnimation={skipInitialPanelAnimation && initialUrlState.openPanel === 'settings'} />
+        <motion.div
+          initial={false}
+          animate={{ left: isDesktop && panelOpen ? viewportWidth - detailPaneWidth(viewportWidth) : 0 }}
+          transition={paneTransition}
+          className={cn(
+            'pointer-events-none fixed right-0 z-20 flex justify-center px-4 transition-[bottom] duration-[250ms] ease-in-out lg:bottom-6',
+            // On phones it rides above the tab bar, which an open contact covers.
+            panelOpen ? 'bottom-[max(1rem,env(safe-area-inset-bottom))]' : 'bottom-[calc(max(1rem,env(safe-area-inset-bottom))+4.5rem)]',
+          )}
+        >
+          <SaveToast state={saveFeedbackState} onDismiss={saveFeedback.dismissFailures} />
+        </motion.div>
 
-        <AlertDialog
+        <UnsavedChangesDialog
           open={pendingSelection !== undefined}
-          onOpenChange={(open) => {
-            // Dismissing mid-save can't cancel the request, and the captured target would still navigate, contradicting "Stay".
-            if (open || confirmSaving) return;
+          contactName={selectedContact?.name ?? 'this contact'}
+          saving={confirmSaving}
+          onStay={() => {
             pendingUrlTarget.current = null;
             setPendingSelection(undefined);
           }}
-        >
-          <AlertDialogContent>
-            <AlertDialogHeader>
-              <AlertDialogTitle>Unsaved moderation context</AlertDialogTitle>
-              <AlertDialogDescription>
-                {selectedContact?.name ?? 'This contact'} has an unsaved moderation-context edit. Save it, discard it, or stay and keep editing.
-              </AlertDialogDescription>
-            </AlertDialogHeader>
-            <AlertDialogFooter>
-              <AlertDialogCancel disabled={confirmSaving}>Stay</AlertDialogCancel>
-              <Button variant="outline" onClick={confirmDiscardAndContinue} disabled={confirmSaving}>
-                Discard
-              </Button>
-              <Button onClick={confirmSaveAndContinue} disabled={confirmSaving} aria-busy={confirmSaving}>
-                {confirmSaving ? 'Saving…' : 'Save & continue'}
-              </Button>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
+          onDiscard={confirmDiscardAndContinue}
+          onSave={confirmSaveAndContinue}
+        />
       </div>
     </TooltipProvider>
   );

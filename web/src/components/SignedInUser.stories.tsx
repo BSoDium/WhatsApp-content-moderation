@@ -35,6 +35,10 @@ export const NameOnly: Story = {
   args: { user: { ...FIXTURE_USER, name: FIXTURE_USER.login, tailnet: null } },
 };
 
+export const Compact: Story = {
+  args: { compact: true },
+};
+
 export const Loading: Story = {
   render: () => <SignedInUserSkeleton />,
 };

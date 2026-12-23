@@ -35,6 +35,10 @@ function makeOverride() {
       block: null,
       callNuisance: { unansweredCount: 0, strikeCount: 0, threshold: 2 },
     }),
+    block: async (contactId, unblockAt) => {
+      calls.push([contactId, 'block', unblockAt]);
+      return contactId.startsWith('refused') ? { ok: false, error: 'not connected' } : { ok: true };
+    },
     runCommand: async (contactId, command) => {
       calls.push([contactId, command]);
       switch (command) {
@@ -185,6 +189,17 @@ test('GET /assets/* (the built frontend bundle) is served with no auth headers a
     const js = await fetch(`${base}/assets/${jsFile}`);
     assert.equal(js.status, 200);
     assert.match(js.headers.get('content-type'), /javascript/);
+  });
+});
+
+test('the files that make the app installable are served with no auth headers at all', async () => {
+  const expected = { '/manifest.webmanifest': /manifest\+json/, '/sw.js': /javascript/, '/icons/icon-192.png': /image\/png/ };
+  await withServer({}, async (base) => {
+    for (const [path, contentType] of Object.entries(expected)) {
+      const res = await fetch(`${base}${path}`);
+      assert.equal(res.status, 200, path);
+      assert.match(res.headers.get('content-type'), contentType);
+    }
   });
 });
 
@@ -658,6 +673,52 @@ test('POST /api/roster/:contactId/unblock|reset-strikes still works for a contac
       ['nobody@s.whatsapp.net', 'unblock'],
       ['nobody@s.whatsapp.net', 'reset-strikes'],
     ]);
+  });
+});
+
+function postBlock(base, contactId, body) {
+  return fetch(`${base}/api/roster/${encodeURIComponent(contactId)}/block`, {
+    method: 'POST',
+    headers: authHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify(body),
+  });
+}
+
+test('POST /api/roster/:contactId/block takes an end date or null, for a contact that is not monitored too', async () => {
+  await withServer({}, async (base, { manualOverride }) => {
+    const unblockAt = Date.now() + 60_000;
+    assert.equal((await postBlock(base, 'nobody@s.whatsapp.net', { unblockAt })).status, 200);
+    assert.equal((await postBlock(base, 'nobody@s.whatsapp.net', { unblockAt: null })).status, 200);
+    assert.deepEqual(manualOverride.calls, [
+      ['nobody@s.whatsapp.net', 'block', unblockAt],
+      ['nobody@s.whatsapp.net', 'block', null],
+    ]);
+  });
+});
+
+test('POST /api/roster/:contactId/block rejects a missing, past or malformed end date and never blocks', async () => {
+  await withServer({}, async (base, { manualOverride }) => {
+    for (const body of [{}, { unblockAt: Date.now() - 1 }, { unblockAt: '1 day' }, { unblockAt: 9e15 }, []]) {
+      assert.equal((await postBlock(base, 'alice@s.whatsapp.net', body)).status, 400);
+    }
+    assert.deepEqual(manualOverride.calls, []);
+  });
+});
+
+test('POST /api/roster/:contactId/block refuses groups and the own account', async () => {
+  await withServer({ getSelfId: () => 'me@s.whatsapp.net' }, async (base, { manualOverride }) => {
+    for (const contactId of ['123@g.us', 'me@s.whatsapp.net']) {
+      assert.equal((await postBlock(base, contactId, { unblockAt: null })).status, 400);
+    }
+    assert.deepEqual(manualOverride.calls, []);
+  });
+});
+
+test('POST /api/roster/:contactId/block reports a refusal from WhatsApp as an error', async () => {
+  await withServer({}, async (base) => {
+    const res = await postBlock(base, 'refused@s.whatsapp.net', { unblockAt: null });
+    assert.equal(res.status, 500);
+    assert.deepEqual(await res.json(), { error: 'not connected' });
   });
 });
 

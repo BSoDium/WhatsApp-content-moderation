@@ -1,3 +1,8 @@
+// `unblockAt` is null for a block that only ends when it is lifted by hand.
+export interface BlockState {
+  unblockAt: number | null;
+}
+
 export interface Contact {
   id: string;
   name: string;
@@ -6,7 +11,7 @@ export interface Contact {
   isSelf: boolean;
   allowSelf: boolean;
   strikeCount?: number;
-  block?: { unblockAt: number } | null;
+  block?: BlockState | null;
   // A same-origin proxy path, never a raw WhatsApp CDN URL; the route can still 404, which the avatar falls back from.
   photoUrl?: string | null;
 }
@@ -18,7 +23,7 @@ export interface RosterEntry {
   context: string | null;
   paused: boolean;
   strikeCount: number;
-  block: { unblockAt: number } | null;
+  block: BlockState | null;
   callNuisance: { unansweredCount: number; strikeCount: number; threshold: number; thresholdOverride: number | null };
   blockBackoff: { maxDurationMs: number; maxDurationOverrideMs: number | null };
 }

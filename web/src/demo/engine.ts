@@ -35,7 +35,7 @@ function log(backend: DemoBackend, contactId: string, at: number, fields: EntryF
 }
 
 function isBlocked(state: ContactState, at: number): boolean {
-  return state.block !== null && state.block.unblockAt > at;
+  return state.block !== null && (state.block.unblockAt === null || state.block.unblockAt > at);
 }
 
 // A paused, unmoderated or blocked contact's traffic is never classified, so it leaves no audit row.
@@ -63,7 +63,7 @@ function baseBlockDuration(backend: DemoBackend, state: ContactState, at: number
   let recentBlocks = 0;
   let nextStart = at;
   for (const record of [...state.blockHistory].reverse()) {
-    if (nextStart - record.endsAt > resetMs) break;
+    if (nextStart - (record.endsAt ?? at) > resetMs) break;
     recentBlocks += 1;
     nextStart = record.startedAt;
   }

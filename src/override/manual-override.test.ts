@@ -15,7 +15,7 @@ after(() => {
 const TARGET = 'target@s.whatsapp.net';
 
 test('pause and resume toggle isPaused for that contact', async () => {
-  const override = createManualOverride({ unblock: async () => {} });
+  const override = createManualOverride({ block: async () => {}, unblock: async () => {} });
   assert.equal(override.isPaused(TARGET), false);
 
   await override.runCommand(TARGET, 'pause');
@@ -27,7 +27,7 @@ test('pause and resume toggle isPaused for that contact', async () => {
 
 test('pause is per-contact, not global', async () => {
   const other = 'other@s.whatsapp.net';
-  const override = createManualOverride({ unblock: async () => {} });
+  const override = createManualOverride({ block: async () => {}, unblock: async () => {} });
 
   await override.runCommand(TARGET, 'pause');
   assert.equal(override.isPaused(TARGET), true);
@@ -43,7 +43,7 @@ test('getStatus reports pause state, strikes, and the real block field shape', a
   recordStrike(contact);
   const unblockAt = Date.now() + 60_000;
   createBlock(contact, unblockAt);
-  const override = createManualOverride({ unblock: async () => {} });
+  const override = createManualOverride({ block: async () => {}, unblock: async () => {} });
 
   assert.deepEqual(override.getStatus(contact), {
     paused: false,
@@ -58,13 +58,13 @@ test('getStatus reports call-nuisance state and the effective threshold', async 
   const { recordUnansweredCall, recordCallStrike } = await import('../store/call-strikes.ts');
   recordUnansweredCall(contact);
   recordCallStrike(contact);
-  const override = createManualOverride({ unblock: async () => {} });
+  const override = createManualOverride({ block: async () => {}, unblock: async () => {} });
 
   assert.deepEqual(override.getStatus(contact).callNuisance, { unansweredCount: 1, strikeCount: 1, threshold: 2 });
 });
 
 test('getStatus reports block: null when there is no active block', () => {
-  const override = createManualOverride({ unblock: async () => {} });
+  const override = createManualOverride({ block: async () => {}, unblock: async () => {} });
   assert.equal(override.getStatus('no-block@s.whatsapp.net').block, null);
 });
 
@@ -72,7 +72,7 @@ test('unblock calls actions.unblock and clears the active block', async () => {
   const contact = 'blocked-contact@s.whatsapp.net';
   createBlock(contact, Date.now() + 60_000);
   const unblocked = [];
-  const override = createManualOverride({ unblock: async (jid) => unblocked.push(jid) });
+  const override = createManualOverride({ block: async () => {}, unblock: async (jid) => unblocked.push(jid) });
 
   const reply = await override.runCommand(contact, 'unblock');
 
@@ -82,7 +82,7 @@ test('unblock calls actions.unblock and clears the active block', async () => {
 });
 
 test('unblock on a contact with no active block is a no-op', async () => {
-  const override = createManualOverride({ unblock: async () => {} });
+  const override = createManualOverride({ block: async () => {}, unblock: async () => {} });
   const reply = await override.runCommand('never-blocked@s.whatsapp.net', 'unblock');
   assert.match(reply, /not currently blocked/);
 });
@@ -91,6 +91,7 @@ test('unblock reports failure without clearing the block when actions.unblock th
   const contact = 'unblock-fails@s.whatsapp.net';
   createBlock(contact, Date.now() + 60_000);
   const override = createManualOverride({
+    block: async () => {},
     unblock: async () => {
       throw new Error('WhatsApp call failed');
     },
@@ -108,7 +109,7 @@ test('unblock is a no-op (not a duplicate WhatsApp call) when already resolved b
   markUnblocked(blockId); // simulate a concurrent scheduler tick / second request having already resolved it
 
   const unblockCalls = [];
-  const override = createManualOverride({ unblock: async (jid) => unblockCalls.push(jid) });
+  const override = createManualOverride({ block: async () => {}, unblock: async (jid) => unblockCalls.push(jid) });
 
   // getActiveBlock no longer finds it once markUnblocked has resolved it, so this exercises the plain no-op path.
   const reply = await override.runCommand(contact, 'unblock');
@@ -122,6 +123,7 @@ test('two concurrent unblock calls for the same contact only invoke actions.unbl
   let resolveUnblock;
   const unblockCalls = [];
   const override = createManualOverride({
+    block: async () => {},
     unblock: async (jid) => {
       unblockCalls.push(jid);
       await new Promise((resolve) => (resolveUnblock = resolve));
@@ -147,7 +149,7 @@ test('concurrent unblock calls for different contacts do not block each other', 
   createBlock(contactA, Date.now() + 60_000);
   createBlock(contactB, Date.now() + 60_000);
   const unblockCalls = [];
-  const override = createManualOverride({ unblock: async (jid) => unblockCalls.push(jid) });
+  const override = createManualOverride({ block: async () => {}, unblock: async (jid) => unblockCalls.push(jid) });
 
   await Promise.all([override.runCommand(contactA, 'unblock'), override.runCommand(contactB, 'unblock')]);
 
@@ -164,7 +166,7 @@ test('reset-strikes clears message strikes and call state, leaving an active blo
   recordCallStrike(contact);
   const unblockAt = Date.now() + 60_000;
   createBlock(contact, unblockAt);
-  const override = createManualOverride({ unblock: async () => {} });
+  const override = createManualOverride({ block: async () => {}, unblock: async () => {} });
 
   const reply = await override.runCommand(contact, 'reset-strikes');
 
@@ -176,12 +178,12 @@ test('reset-strikes clears message strikes and call state, leaving an active blo
 });
 
 test('reset-strikes on a contact with no strikes is a harmless no-op', async () => {
-  const override = createManualOverride({ unblock: async () => {} });
+  const override = createManualOverride({ block: async () => {}, unblock: async () => {} });
   await override.runCommand('no-strikes@s.whatsapp.net', 'reset-strikes');
   assert.equal(override.getStatus('no-strikes@s.whatsapp.net').strikeCount, 0);
 });
 
 test('an unrecognized command returns null', async () => {
-  const override = createManualOverride({ unblock: async () => {} });
+  const override = createManualOverride({ block: async () => {}, unblock: async () => {} });
   assert.equal(await override.runCommand(TARGET, 'nonsense'), null);
 });

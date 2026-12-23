@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { apiFetch } from './api';
+import { subscribeControlEvents } from './controlEvents';
 import type { ServerStatus, WhatsAppOutage } from './types';
 
 export function useWhatsAppOutage(): WhatsAppOutage | null {
@@ -17,15 +18,14 @@ export function useWhatsAppOutage(): WhatsAppOutage | null {
     }
 
     refresh();
-    const events = new EventSource('/api/events');
-    // Also on every reconnect of the stream: a change while it was down was never announced.
-    events.onopen = refresh;
-    events.onmessage = (event) => {
-      if (event.data === 'whatsapp') refresh();
-    };
+    const unsubscribe = subscribeControlEvents({
+      onTopic: (topic) => {
+        if (topic === 'whatsapp') refresh();
+      },
+    });
     return () => {
       cancelled = true;
-      events.close();
+      unsubscribe();
     };
   }, []);
 

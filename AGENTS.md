@@ -69,11 +69,30 @@ diff in this repo.
   `web/`) rather than writing it by hand, and decline any overwrite prompt for
   a component that already exists. Don't restyle the generated files; compose
   them in feature components under `web/src/components/`.
+- Floating and tactile controls (the panel toolbar, on/off switches, the status
+  popover, the unsaved-changes dialog, main actions such as Save) are
+  [Liquid Glass UI](https://github.com/bilalgursen/liquid-glass). Its files in
+  `web/src/components/liquid-glass/` are verbatim copies: never edit, reformat
+  or lint-fix them, customise through props and classes only, and keep
+  `@ui-sdk/*` at the exact version the kit names. Glass is for controls; rows,
+  cards, tables and sheets stay plain shadcn. Use `GlassSwitch`, not the kit's
+  `Switch` directly: it adds the failed-save revert and the no-WebGL2 fallback.
+  The contact list is the exception: its rows use `ModerationSwitch`, the same
+  look in plain CSS, because each glass switch owns a canvas and blocks
+  scrolling from a touch that starts on it.
+  Put clear glass on the page through `GlassPill` (`GlassMorph` when it opens
+  into a panel) and main actions on `GlassActionPill`. Looks live in
+  `web/src/lib/glassLook.ts`: one hairline and no kit lighting, which turns grey
+  on white and draws several edges on black.
 - `web/src/demo/` is the fake backend behind the Vercel live demo
   (`web/demo.html`). Nothing in `main.tsx` or the real components may import
   from it, so it never reaches `web/dist/`; keep `web/src/demo/settings.ts` in
   step with `src/store/settings.ts`, and keep every name, message and number
   in it fictional.
+- The service worker (`web/src/service-worker/sw.ts`) must never store an
+  `/api` response: contacts, messages and photos stay off the device. Subscribe
+  to `/api/events` through `subscribeControlEvents`, never a bare `EventSource`,
+  which stays dead after the server restarts behind a proxy.
 - Every new component gets a Storybook story next to it, and any new
   `/api/*` route it calls gets a mock route in `App.stories.tsx`.
 

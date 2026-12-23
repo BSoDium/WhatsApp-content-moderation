@@ -1,33 +1,37 @@
-import { Alert, AlertTitle, AlertDescription, AlertAction } from '@/components/ui/alert';
-import { Button } from '@/components/ui/button';
+import { useState } from 'react';
+import { CircleAlert } from 'lucide-react';
+import { Notice } from './Notice';
+import { PillButton } from './PillButton';
 import type { ControlError } from '@/lib/types';
 
-interface ErrorBannerProps {
-  error: ControlError;
-  onDismiss: () => void;
-}
+/** Something that could not be loaded. A change that could not be saved goes to the save pill instead. */
+export function ErrorBanner({ error }: { error: ControlError }) {
+  const [retrying, setRetrying] = useState(false);
+  const { title, description, retry } = error;
 
-export function ErrorBanner({ error, onDismiss }: ErrorBannerProps) {
-  const retry = error.retry;
+  async function handleRetry(): Promise<void> {
+    setRetrying(true);
+    try {
+      await retry?.();
+    } finally {
+      setRetrying(false);
+    }
+  }
 
   return (
-    <Alert variant="destructive">
-      <AlertTitle>{error.title}</AlertTitle>
-      <AlertDescription>{error.description}</AlertDescription>
-      {retry && (
-        <AlertAction>
-          <Button
-            variant="destructive"
-            size="sm"
-            onClick={() => {
-              onDismiss();
-              retry();
-            }}
-          >
+    <Notice
+      tone="error"
+      icon={CircleAlert}
+      title={title}
+      action={
+        retry && (
+          <PillButton disabled={retrying} onClick={handleRetry}>
             Retry
-          </Button>
-        </AlertAction>
-      )}
-    </Alert>
+          </PillButton>
+        )
+      }
+    >
+      {description}
+    </Notice>
   );
 }

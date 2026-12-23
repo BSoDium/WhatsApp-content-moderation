@@ -119,7 +119,11 @@ const buffer = createMessageBuffer<IncomingMessage>(async (contactId, messages) 
   }
 });
 
-const manualOverride = createManualOverride({ unblock: (jid) => unblock(currentSocket(), jid) });
+const manualOverride = createManualOverride({
+  block: (jid) => block(currentSocket(), jid),
+  unblock: (jid) => unblock(currentSocket(), jid),
+  syncBlock: syncBlockState,
+});
 const contactDirectory = createContactDirectory();
 // A getter, not the socket itself — like currentSocket(), it must follow
 // reconnects, and a lookup while disconnected fails open instead of throwing.
