@@ -1,3 +1,4 @@
+import { extractJsonReply } from './json-reply.ts';
 import type { ChatRequest, ChatResponse, InstalledModel, LlmClient } from './llm-client.ts';
 
 const ERROR_BODY_PREVIEW_CHARS = 200;
@@ -82,6 +83,28 @@ export function createOpenAiClient({ baseUrl, apiKey, timeoutMs }: OpenAiClientC
     return new Error(`LLM provider returned ${status}${preview ? `: ${preview}` : ''}`);
   }
 
+  // Sends the request, dropping whatever features the server says it refuses, and remembers each refusal.
+  async function complete(request: ChatRequest, downgrades: Set<Downgrade>, cacheKey: string, signal: AbortSignal): Promise<ChatResponse> {
+    const send = () => call('/chat/completions', { method: 'POST', body: JSON.stringify(requestBody(request, downgrades)) }, signal);
+
+    let res = await send();
+    while (!res.ok) {
+      const body = await res.text().catch(() => '');
+      const downgrade = res.status === HTTP_BAD_REQUEST ? nextDowngrade(body, request, downgrades) : null;
+      if (!downgrade) throw failure(res.status, body);
+      downgrades.add(downgrade);
+      knownDowngrades.set(cacheKey, new Set(downgrades));
+      res = await send();
+    }
+
+    const choice = ((await res.json()) as CompletionResponse).choices?.[0];
+    const content = choice?.message?.content;
+    if (typeof content !== 'string') throw new Error('LLM provider returned no message content');
+    const result: ChatResponse = { message: { content } };
+    if (choice?.finish_reason === 'length') result.done_reason = 'length';
+    return result;
+  }
+
   return {
     async chat(request) {
       // One budget for the whole call, retries included, so a call never outlasts the configured timeout.
@@ -89,22 +112,19 @@ export function createOpenAiClient({ baseUrl, apiKey, timeoutMs }: OpenAiClientC
       const cacheKey = `${root}|${request.model}`;
       const downgrades = new Set(knownDowngrades.get(cacheKey));
 
-      let res = await call('/chat/completions', { method: 'POST', body: JSON.stringify(requestBody(request, downgrades)) }, signal);
-      while (!res.ok) {
-        const body = await res.text().catch(() => '');
-        const downgrade = res.status === HTTP_BAD_REQUEST ? nextDowngrade(body, request, downgrades) : null;
-        if (!downgrade) throw failure(res.status, body);
-        downgrades.add(downgrade);
-        knownDowngrades.set(cacheKey, new Set(downgrades));
-        res = await call('/chat/completions', { method: 'POST', body: JSON.stringify(requestBody(request, downgrades)) }, signal);
-      }
+      const reply = await complete(request, downgrades, cacheKey, signal);
+      if (request.format === undefined) return reply;
+      const json = extractJsonReply(reply.message.content, request.format);
+      if (json !== null) return { ...reply, message: { content: json } };
+      if (downgrades.has('json_mode') || reply.done_reason === 'length') return reply;
 
-      const choice = ((await res.json()) as CompletionResponse).choices?.[0];
-      const content = choice?.message?.content;
-      if (typeof content !== 'string') throw new Error('LLM provider returned no message content');
-      const result: ChatResponse = { message: { content } };
-      if (choice?.finish_reason === 'length') result.done_reason = 'length';
-      return result;
+      // Some servers accept json_schema and silently ignore it, so the model never saw the schema; spell it out in the prompt once before giving up.
+      downgrades.add('json_mode');
+      const retried = await complete(request, downgrades, cacheKey, signal);
+      const retriedJson = extractJsonReply(retried.message.content, request.format);
+      if (retriedJson === null) return retried;
+      knownDowngrades.set(cacheKey, new Set(downgrades));
+      return { ...retried, message: { content: retriedJson } };
     },
 
     async listModels() {
