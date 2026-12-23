@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiFetch } from './api';
+import { subscribeControlEvents } from './controlEvents';
 import { mergeLatestEntries } from './mergeLatestEntries';
 import type { AuditLogEntry, AuditLogPage, Stats } from './types';
 
@@ -118,13 +119,15 @@ export function useActivityData({ initialContactId }: UseActivityDataOptions) {
   }, [loadPage, refresh]);
 
   // Live audit-log entries while the page is shown.
-  useEffect(() => {
-    const events = new EventSource('/api/events');
-    events.onmessage = (event) => {
-      if (event.data === 'audit-log') refresh();
-    };
-    return () => events.close();
-  }, [refresh]);
+  useEffect(
+    () =>
+      subscribeControlEvents({
+        onTopic: (topic) => {
+          if (topic === 'audit-log') refresh();
+        },
+      }),
+    [refresh],
+  );
 
   return {
     stats,
