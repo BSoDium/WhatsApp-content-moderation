@@ -92,7 +92,7 @@ export function ContactList({ contacts, roster, strikeLimits, selectedId, onSele
       <div className="relative min-h-0 flex-1 lg:mt-4">
         <ul
           ref={setListRef}
-          className="@container pb-8 lg:h-full lg:overflow-y-auto"
+          className="@container pb-24 lg:h-full lg:pb-8 lg:overflow-y-auto"
           aria-label="Contacts"
           aria-busy={!initialLoadComplete}
         >

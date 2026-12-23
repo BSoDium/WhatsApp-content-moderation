@@ -1,8 +1,7 @@
 import type { ReactNode } from 'react';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { Popover, PopoverContent, PopoverDescription, PopoverHeader, PopoverTitle, PopoverTrigger } from '@/components/ui/popover';
 import { Separator } from '@/components/ui/separator';
+import { GlassPopover, GlassPopoverClose, GlassPopoverContent, GlassPopoverDescription, GlassPopoverTitle, GlassPopoverTrigger } from '@/components/liquid-glass/glass-popover';
 import { DirectAccessWarning } from '@/components/DirectAccessWarning';
 import { DirectConnection } from '@/components/DirectConnection';
 import { SignedInUser } from '@/components/SignedInUser';
@@ -72,10 +71,10 @@ function DiagnosticsBody({ user, lastRefreshedAt, streamLive }: DiagnosticsPopov
             <span className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-border p-2 text-foreground" aria-hidden="true">
               <TailscaleLogo className="size-full" />
             </span>
-            <PopoverHeader className="min-w-0 gap-0 leading-snug">
-              <PopoverTitle className="truncate">{user.name}</PopoverTitle>
-              <PopoverDescription className="truncate">{user.login}</PopoverDescription>
-            </PopoverHeader>
+            <div className="min-w-0">
+              <GlassPopoverTitle className="truncate">{user.name}</GlassPopoverTitle>
+              <GlassPopoverDescription className="mt-0! truncate">{user.login}</GlassPopoverDescription>
+            </div>
           </div>
         </div>
       ) : (
@@ -115,19 +114,17 @@ export function DiagnosticsPopover(props: DiagnosticsPopoverProps) {
   const isDesktop = useMediaQuery(DESKTOP_QUERY);
 
   return (
-    <Popover>
-      <PopoverTrigger asChild>
-        <Button
-          variant="ghost"
-          className="h-auto max-w-full min-w-0 justify-start rounded-lg p-1.5 font-normal lg:-ml-1.5 lg:pr-3"
-          aria-label={props.user ? `${props.user.name} — session and diagnostics` : 'Direct connection, not access-restricted — session and diagnostics'}
-        >
-          {props.user ? <SignedInUser user={props.user} /> : <DirectConnection />}
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent align={isDesktop ? 'start' : 'end'} className="w-80">
+    <GlassPopover>
+      <GlassPopoverTrigger
+        className="max-w-full min-w-0 px-1! lg:pr-5!"
+        aria-label={props.user ? `${props.user.name} — session and diagnostics` : 'Direct connection, not access-restricted — session and diagnostics'}
+      >
+        {props.user ? <SignedInUser user={props.user} /> : <DirectConnection />}
+      </GlassPopoverTrigger>
+      <GlassPopoverContent over="edge" align={isDesktop ? 'start' : 'end'} className="w-80">
         <DiagnosticsBody {...props} />
-      </PopoverContent>
-    </Popover>
+        <GlassPopoverClose>Done</GlassPopoverClose>
+      </GlassPopoverContent>
+    </GlassPopover>
   );
 }

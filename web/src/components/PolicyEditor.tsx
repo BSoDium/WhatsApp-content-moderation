@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
+import { Check } from 'lucide-react';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Textarea } from '@/components/ui/textarea';
-import { Button } from '@/components/ui/button';
+import { GlassActionButton } from '@/components/liquid-glass/glass-action-button';
 import { ErrorBanner } from './ErrorBanner';
 import { usePolicy } from '@/lib/useSettings';
 
@@ -11,8 +12,12 @@ interface PolicyEditorProps {
   skipInitialAnimation?: boolean;
 }
 
+const SAVED_CONFIRMATION_MS = 2000;
+// Outlasts the button's own reset, so it never greys out while it still reads "Saved".
+const DISABLE_AFTER_SAVE_MS = SAVED_CONFIRMATION_MS + 400;
+
 export function PolicyEditor({ open, onOpenChange, skipInitialAnimation }: PolicyEditorProps) {
-  const { text, loading, saving, error, refresh, save } = usePolicy({ open });
+  const { text, loading, error, refresh, save } = usePolicy({ open });
   const [draft, setDraft] = useState(text);
   // The last server text this draft synced from, to tell "no local edit" from "edit in progress".
   const lastSyncedText = useRef(text);
@@ -25,11 +30,22 @@ export function PolicyEditor({ open, onOpenChange, skipInitialAnimation }: Polic
 
   const dirty = draft !== text;
 
+  // Saving clears `dirty`; without this the button would grey out before it could show that it worked.
+  const [confirming, setConfirming] = useState(false);
+  const confirmingTimeout = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(confirmingTimeout.current), []);
+
+  // The button reads success or failure from this promise, so a refused save has to reject; ErrorBanner says why.
   async function handleSave() {
-    if (await save(draft)) {
-      lastSyncedText.current = draft.trim();
-      setDraft(draft.trim());
+    clearTimeout(confirmingTimeout.current);
+    setConfirming(true);
+    if (!(await save(draft))) {
+      setConfirming(false);
+      throw new Error('Policy was not saved');
     }
+    lastSyncedText.current = draft.trim();
+    setDraft(draft.trim());
+    confirmingTimeout.current = setTimeout(() => setConfirming(false), DISABLE_AFTER_SAVE_MS);
   }
 
   return (
@@ -60,9 +76,19 @@ export function PolicyEditor({ open, onOpenChange, skipInitialAnimation }: Polic
           />
           <div className="flex items-center justify-end gap-3">
             {dirty && <p className="text-sm text-muted-foreground">Unsaved changes</p>}
-            <Button onClick={handleSave} disabled={!dirty || saving || draft.trim().length === 0}>
-              {saving ? 'Saving…' : 'Save'}
-            </Button>
+            <GlassActionButton
+              material="tinted"
+              className="bg-primary text-primary-foreground"
+              icon={<Check aria-hidden="true" />}
+              pendingLabel="Saving"
+              successLabel="Saved"
+              errorLabel="Not saved, retry"
+              resetAfter={SAVED_CONFIRMATION_MS}
+              disabled={!confirming && (!dirty || draft.trim().length === 0)}
+              onAction={handleSave}
+            >
+              Save
+            </GlassActionButton>
           </div>
         </div>
       </SheetContent>
