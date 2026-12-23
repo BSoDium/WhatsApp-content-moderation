@@ -2,6 +2,8 @@ import { useRef, useState } from 'react';
 import { Switch as GlassControl } from '@/components/liquid-glass/controls/Switch';
 import { getGlassEngine } from '@/components/liquid-glass/engine';
 import { Switch } from '@/components/ui/switch';
+import { CSS_SWITCH_LOOK } from '@/lib/cssSwitchLook';
+import { useSolidGlass } from '@/lib/solidGlass';
 
 interface GlassSwitchProps {
   label: string;
@@ -22,6 +24,7 @@ const ON_COLOR = '#10b981';
  * A press during a save is sent once that save settles, so the last one wins.
  */
 export function GlassSwitch({ label, checked, disabled, onCheckedChange }: GlassSwitchProps) {
+  const solid = useSolidGlass();
   const [requested, setRequested] = useState<boolean | null>(null);
   const latest = useRef(checked);
   const saving = useRef(false);
@@ -49,11 +52,11 @@ export function GlassSwitch({ label, checked, disabled, onCheckedChange }: Glass
   return (
     <label className="inline-flex">
       <span className="sr-only">{label}</span>
-      {/* Unlike the rest of the kit, its switch has no CSS look: without WebGL2 it would be an invisible control. */}
-      {getGlassEngine() ? (
+      {/* Unlike the rest of the kit, its switch has no CSS look: without WebGL2, or with the glass turned off, it would be an invisible control. */}
+      {getGlassEngine() && !solid ? (
         <GlassControl label="" size="sm" color={ON_COLOR} checked={requested ?? checked} disabled={locked} onChange={handleChange} />
       ) : (
-        <Switch checked={requested ?? checked} disabled={locked} onCheckedChange={handleChange} />
+        <Switch className={CSS_SWITCH_LOOK} checked={requested ?? checked} disabled={locked} onCheckedChange={handleChange} />
       )}
     </label>
   );

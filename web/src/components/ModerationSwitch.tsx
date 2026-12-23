@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Switch } from '@/components/ui/switch';
+import { CSS_SWITCH_LOOK } from '@/lib/cssSwitchLook';
 import { cn } from '@/lib/utils';
 
 interface ModerationSwitchProps {
@@ -8,10 +9,6 @@ interface ModerationSwitchProps {
   disabled?: boolean;
   onCheckedChange: (checked: boolean) => Promise<void>;
 }
-
-const TRACK = 'data-[size=default]:h-[22px] data-[size=default]:w-[50px] data-checked:bg-active data-unchecked:bg-foreground/20 dark:data-unchecked:bg-foreground/20';
-const THUMB =
-  '*:data-[slot=switch-thumb]:h-[18px]! *:data-[slot=switch-thumb]:w-[29px]! *:data-[slot=switch-thumb]:bg-white! *:data-[slot=switch-thumb]:duration-200 *:data-[slot=switch-thumb]:data-checked:translate-x-[18px]! *:data-[slot=switch-thumb]:data-unchecked:translate-x-px!';
 
 /**
  * `GlassSwitch`'s shape and colour in plain CSS. A glass switch owns a canvas
@@ -42,7 +39,7 @@ export function ModerationSwitch({ label, checked, disabled, onCheckedChange }: 
         if (requested === null) void handleChange(next);
       }}
       onClick={(event) => event.stopPropagation()}
-      className={cn('cursor-pointer', TRACK, THUMB)}
+      className={cn('cursor-pointer', CSS_SWITCH_LOOK)}
     />
   );
 }
