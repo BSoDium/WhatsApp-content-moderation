@@ -19,6 +19,7 @@ interface ContactListProps {
   onSelect: (contactId: string) => void;
   onToggle: (contactId: string, monitored: boolean) => Promise<void>;
   onViewHistory: (contactId: string) => void;
+  onBlock: (contactId: string, unblockAt: number | null) => Promise<void>;
   onUnblock: (contactId: string) => Promise<void>;
   initialLoadComplete: boolean;
   // What scrolls the list on phones, and what stays on top of it there.
@@ -40,7 +41,7 @@ function sortedFiltered(contacts: Contact[], query: string): Contact[] {
 const FADE_RANGE_PX = 32;
 const SEARCH_DEBOUNCE_MS = 150;
 
-export function ContactList({ contacts, roster, strikeLimits, selectedId, onSelect, onToggle, onViewHistory, onUnblock, initialLoadComplete, scrollerRef, stickyRef, isDesktop, columns = false, searchSlot = null }: ContactListProps) {
+export function ContactList({ contacts, roster, strikeLimits, selectedId, onSelect, onToggle, onViewHistory, onBlock, onUnblock, initialLoadComplete, scrollerRef, stickyRef, isDesktop, columns = false, searchSlot = null }: ContactListProps) {
   const [query, setQuery] = useState('');
   const rootRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
@@ -78,6 +79,7 @@ export function ContactList({ contacts, roster, strikeLimits, selectedId, onSele
         strikeLimits={strikeLimits}
         onToggle={onToggle}
         onViewHistory={onViewHistory}
+        onBlock={onBlock}
         onUnblock={onUnblock}
       />
     ));

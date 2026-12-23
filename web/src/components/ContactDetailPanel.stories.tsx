@@ -19,6 +19,7 @@ const meta = {
     onClose: fn(),
     onToggleMonitor: fn(async () => {}),
     onRunCommand: fn(async () => undefined),
+    onBlock: fn(async () => {}),
     onSetEscalation: fn(async () => {}),
     onSetContext: fn(async () => ({ ok: true as const, value: undefined })),
     onSetCallNuisanceThreshold: fn(async () => true),
@@ -48,6 +49,13 @@ export const Blocked: Story = {
   args: {
     contact: FIXTURE_CONTACTS[1],
     entry: FIXTURE_ROSTER[1],
+  },
+};
+
+export const BlockedWithoutEnd: Story = {
+  args: {
+    contact: FIXTURE_CONTACTS[1],
+    entry: { ...FIXTURE_ROSTER[1], block: { unblockAt: null } },
   },
 };
 

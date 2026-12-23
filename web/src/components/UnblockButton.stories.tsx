@@ -20,4 +20,6 @@ type Story = StoryObj<typeof meta>;
 
 export const Blocked: Story = {};
 
+export const NoEndDate: Story = { args: { blockedUntil: null } };
+
 export const Unblocking: Story = { args: { onUnblock: fn(() => new Promise<void>(() => {})) } };

@@ -22,7 +22,8 @@ export const blocks = sqliteTable(
     id: integer().primaryKey({ autoIncrement: true }),
     contact_id: text().notNull(),
     blocked_at: integer().notNull(),
-    unblock_at: integer().notNull(),
+    // null = no end date: only an unblock by hand ends it.
+    unblock_at: integer(),
     unblocked_at: integer(),
   },
   (table) => [

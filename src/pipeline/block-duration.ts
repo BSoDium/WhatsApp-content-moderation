@@ -12,7 +12,7 @@ export function countRecentBlocks(history: readonly BlockRecord[], now: number, 
   let count = 0;
   let nextStart = now;
   for (const record of history) {
-    const end = record.unblocked_at ?? record.unblock_at;
+    const end = record.unblocked_at ?? record.unblock_at ?? now;
     if (nextStart - end > resetMs) break;
     count += 1;
     nextStart = record.blocked_at;

@@ -1,5 +1,5 @@
 import { formatTimeLeft } from './duration';
-import type { Contact, RosterEntry } from './types';
+import type { BlockState, Contact, RosterEntry } from './types';
 
 // A small fixed palette, not a full HSL wheel, so colors stay legible against both light and dark surfaces without per-theme tuning.
 const AVATAR_COLORS = ['#1d7874', '#c65102', '#5b3a9e', '#0f6e94', '#a8325e', '#2f7a3f', '#8a5a00', '#3f51b5'];
@@ -72,7 +72,7 @@ export function chatUrl(contactId: string): string | null {
 }
 
 // Strikes and a block outlive the roster row, so a contact switched off after being blocked is only described by the contacts feed.
-export function moderationState(contact: Contact, entry: RosterEntry | undefined): { strikeCount: number; block: { unblockAt: number } | null } {
+export function moderationState(contact: Contact, entry: RosterEntry | undefined): { strikeCount: number; block: BlockState | null } {
   return {
     strikeCount: entry?.strikeCount ?? contact.strikeCount ?? 0,
     block: entry ? entry.block : (contact.block ?? null),

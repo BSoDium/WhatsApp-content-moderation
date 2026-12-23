@@ -2051,6 +2051,17 @@ stay pinned and collapse, which took a third of the screen and a scroll-driven
 canvas and sets `touch-action: none`, so one per contact would cost a canvas each
 and stop the list from scrolling when a touch lands on a switch.
 
+**A row says its state on the left and holds its controls on the right.** Time or
+block, then strikes, share the second line at every width. Strikes used to sit between
+the buttons and the switch, so no button lined up with the one in the next row.
+
+- **Row buttons are words without icons** (`RowAction`), all of one width. The icons were
+  a lighter weight than their labels, and Block's repeated the sign that marks a blocked
+  contact. *Rejected: icons alone*, which were unclear.
+- **Hidden buttons lie over the end of the text** instead of keeping room for themselves,
+  which used to cut names short on every row. They carry the row's own colour
+  (`--row-fill`), so whatever sets the row's background must set that variable.
+
 **Message history is hidden on touch screens**, where nothing can hover to reveal
 it. It is one tap away on the contact's page.
 
@@ -2199,3 +2210,28 @@ all have to be turned off, and it can't centre itself on the contact pane.
 
 **A `FieldNote` sits under the control's description**, on the left where the text is
 read. A rejected value goes back to what the server holds, and the note says so.
+
+## Blocking by hand
+
+WhatsApp can only block for good, and only from inside a chat. The control app now
+blocks any individual contact for a few days, until a date, or with no end
+(`src/override/manual-block.ts`, `POST /api/roster/:contactId/block`).
+
+- **It ignores shadow mode and the escalation switch.** Both restrain what the app
+  decides by itself; here the operator decided.
+- **The end is exact, with no jitter.** The operator picked a time and is shown it. The
+  jitter exists to break up a repeating automatic cycle, and blocks started by hand
+  don't repeat on a schedule.
+- **No end date is `unblock_at = NULL`**, not a date far in the future, so nothing can
+  mistake it for a real time. The API refuses a request without `unblockAt`, because a
+  lost field must not turn into an endless block.
+- **Blocking someone already blocked moves the end** of that block without calling
+  WhatsApp. The record is checked against the WhatsApp blocklist first: after a missed
+  unblock from the phone, moving the end of a stale record would block nobody.
+- **A refused block is an HTTP error**, so the save pill keeps it on screen with a retry.
+- **Manual blocks count as recent blocks for growing durations.** Telling them apart
+  would need another column, and a contact blocked by hand has usually earned it.
+- **The presets block at one press.** They are the point of the feature, and Unblock
+  appears in the same place.
+- **The date field is the browser's own**, which phones show as their native picker.
+  *Rejected: shadcn's calendar*, which adds a date library and still has no time field.

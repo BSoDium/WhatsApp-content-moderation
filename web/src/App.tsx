@@ -73,6 +73,7 @@ function App() {
     error,
     setMonitored,
     runCommand,
+    blockContact,
     setEscalation,
     setContext,
     setCallNuisanceThreshold,
@@ -385,6 +386,7 @@ function App() {
                   onSelect={requestSelectContact}
                   onToggle={setMonitored}
                   onViewHistory={(contactId) => showPanel('activity', contactId)}
+                  onBlock={blockContact}
                   onUnblock={unblockContact}
                   initialLoadComplete={initialLoadComplete}
                   scrollerRef={listPaneRef}
@@ -437,6 +439,7 @@ function App() {
             onClose={() => requestSelectContact(null)}
             onToggleMonitor={setMonitored}
             onRunCommand={runCommand}
+            onBlock={blockContact}
             onSetEscalation={setEscalation}
             onSetContext={setContext}
             onSetCallNuisanceThreshold={setCallNuisanceThreshold}

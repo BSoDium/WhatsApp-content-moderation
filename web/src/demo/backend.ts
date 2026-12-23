@@ -1,4 +1,4 @@
-import type { AuditLogEntry, AuditLogPage, Contact, OverrideCommand, RosterEntry, ServerStatus, Setting, Stats } from '@/lib/types';
+import type { AuditLogEntry, AuditLogPage, BlockState, Contact, OverrideCommand, RosterEntry, ServerStatus, Setting, Stats } from '@/lib/types';
 import { DEMO_PEOPLE, SELF_ID, SELF_NAME, type DemoPerson } from './people';
 import { DEMO_POLICY_TEXT, DEMO_SETTINGS, validateSettingValue } from './settings';
 
@@ -15,8 +15,9 @@ export interface ContactState {
   strikeCount: number;
   lastStrikeAt: number | null;
   lastWarnAt: number | null;
-  block: { unblockAt: number } | null;
-  blockHistory: { startedAt: number; endsAt: number }[];
+  block: BlockState | null;
+  // `endsAt` is null while a block with no end date lasts.
+  blockHistory: { startedAt: number; endsAt: number | null }[];
   callUnanswered: number;
   lastUnansweredAt: number | null;
   callStrikes: number;
@@ -122,7 +123,7 @@ export class DemoBackend {
   expireBlocks(now: number): void {
     let changed = false;
     for (const state of this.contacts.values()) {
-      if (state.block && state.block.unblockAt <= now) {
+      if (state.block && state.block.unblockAt !== null && state.block.unblockAt <= now) {
         state.block = null;
         changed = true;
       }
@@ -189,7 +190,7 @@ export class DemoBackend {
     }
     return {
       monitoredCount: monitored.length,
-      activeBlocks: monitored.filter((state) => state.block).length,
+      activeBlocks: [...this.contacts.values()].filter((state) => state.block).length,
       totalLogged: this.audit.length,
       totalFlaggedDeleted: flaggedDeleted,
       totalWarningsSent: warningsSent,
@@ -297,6 +298,17 @@ export class DemoBackend {
     }
     this.emit('roster');
     return { ok: true, body: { message, ...this.rosterEntry(state) } };
+  }
+
+  blockByHand(contactId: string, unblockAt: number | null, now = Date.now()): CommandResult {
+    const state = this.contacts.get(contactId);
+    if (!state) return { ok: false, status: 400, error: "You can't block your own account" };
+    const currentBlock = state.block && state.blockHistory.at(-1);
+    if (currentBlock) currentBlock.endsAt = unblockAt;
+    else state.blockHistory.push({ startedAt: now, endsAt: unblockAt });
+    state.block = { unblockAt };
+    this.emit('roster');
+    return { ok: true, body: this.rosterEntry(state) };
   }
 
   setEscalation(contactId: string, enabled: boolean): CommandResult {
