@@ -46,7 +46,7 @@ export function PanelToolbar({ floating, openPanel, onSelect }: PanelToolbarProp
                 'relative inline-flex cursor-pointer items-center justify-center rounded-full whitespace-nowrap outline-none select-none focus-visible:ring-2 focus-visible:ring-ring',
                 'transition-[background-color,color,scale] duration-200 active:scale-95 motion-reduce:active:scale-100 [[data-glass-moving]_&]:transition-none',
                 floating ? 'h-13 w-18 flex-col gap-0.5 text-[11px] font-medium' : 'h-9 gap-2 px-4 text-sm font-semibold @max-[42rem]/header:px-3',
-                name === selected ? 'text-foreground' : 'text-foreground/70 hover:bg-foreground/6 hover:text-foreground',
+                name === selected ? 'text-foreground' : 'text-foreground/70 hover:bg-foreground/3 dark:hover:bg-foreground/6 hover:text-foreground',
               )}
               onPointerDown={(event) => {
                 if (name !== selected) keepLensDown(event.pointerId);
@@ -59,7 +59,7 @@ export function PanelToolbar({ floating, openPanel, onSelect }: PanelToolbarProp
                 <span
                   aria-hidden="true"
                   data-glass-highlight=""
-                  className="absolute inset-0 rounded-full bg-neutral-200 dark:bg-neutral-600 [[data-glass-moving]_&]:opacity-0"
+                  className="absolute inset-0 rounded-full bg-[#ededef] dark:bg-neutral-600 [[data-glass-moving]_&]:opacity-0"
                 />
               )}
               <Icon aria-hidden="true" className={cn('relative z-20 shrink-0', floating ? 'size-5.5' : 'size-4 @max-[42rem]/header:hidden')} />
