@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { useAutoAnimate } from '@formkit/auto-animate/react';
 import { Search } from 'lucide-react';
 import { Input } from '@/components/ui/input';
@@ -20,7 +20,6 @@ interface ContactListProps {
   onViewHistory: (contactId: string) => void;
   onUnblock: (contactId: string) => Promise<void>;
   initialLoadComplete: boolean;
-  stickyTop?: ReactNode;
   stickyRef?: RefObject<HTMLDivElement | null>;
   isDesktop: boolean;
 }
@@ -36,7 +35,7 @@ const SKELETON_ROW_COUNT = 8;
 const FADE_RANGE_PX = 32;
 const SEARCH_DEBOUNCE_MS = 150;
 
-export function ContactList({ contacts, roster, strikeLimits, selectedId, onSelect, onToggle, onViewHistory, onUnblock, initialLoadComplete, stickyTop, stickyRef, isDesktop }: ContactListProps) {
+export function ContactList({ contacts, roster, strikeLimits, selectedId, onSelect, onToggle, onViewHistory, onUnblock, initialLoadComplete, stickyRef, isDesktop }: ContactListProps) {
   const [query, setQuery] = useState('');
   const rootRef = useRef<HTMLDivElement>(null);
   const listScrollRef = useRef<HTMLUListElement | null>(null);
@@ -73,9 +72,8 @@ export function ContactList({ contacts, roster, strikeLimits, selectedId, onSele
   }, [initialLoadComplete, setAnimationsEnabled]);
 
   return (
-    <div ref={rootRef} className="flex flex-col lg:h-full">
+    <div ref={rootRef} className="flex flex-col lg:min-h-0 lg:flex-1">
       <div ref={stickyRef} className="relative z-20 flex-none bg-background pt-2 pb-4 max-lg:sticky max-lg:top-0 lg:pt-0 lg:pb-0">
-        {stickyTop && <div className="pb-4">{stickyTop}</div>}
         <div className="relative">
           <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
           <Input

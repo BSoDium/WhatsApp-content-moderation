@@ -1,0 +1,30 @@
+import { useCallback, useRef, type ReactNode } from 'react';
+import { clamp01, useScrollLinkedStyle } from '@/lib/useScrollLinkedStyle';
+
+interface PageProps {
+  label: string;
+  // Desktop pages scroll under the header; on phones the whole pane scrolls instead.
+  isDesktop: boolean;
+  children: ReactNode;
+}
+
+const FADE_RANGE_PX = 32;
+
+export function Page({ label, isDesktop, children }: PageProps) {
+  const rootRef = useRef<HTMLDivElement>(null);
+  const scrollerRef = useRef<HTMLDivElement>(null);
+  const applyFade = useCallback((scroller: HTMLElement) => {
+    rootRef.current?.style.setProperty('--fade', String(clamp01(scroller.scrollTop / FADE_RANGE_PX)));
+  }, []);
+  useScrollLinkedStyle(scrollerRef, isDesktop, applyFade);
+
+  return (
+    <div ref={rootRef} role="tabpanel" aria-label={label} className="relative px-4 lg:absolute lg:inset-0 lg:px-8">
+      <div aria-hidden="true" style={{ opacity: 'var(--fade, 0)' }} className="pointer-events-none absolute inset-x-0 top-0 z-10 hidden h-8 bg-linear-to-b from-background to-transparent lg:block" />
+      {/* The offset pair leaves room for focus rings, which the scroller would otherwise clip. */}
+      <div ref={scrollerRef} className="-mx-1 flex flex-col gap-6 px-1 pt-1 pb-28 lg:h-full lg:overflow-y-auto lg:pb-8">
+        {children}
+      </div>
+    </div>
+  );
+}

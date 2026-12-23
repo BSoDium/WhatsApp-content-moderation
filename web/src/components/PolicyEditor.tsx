@@ -1,34 +1,25 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { Check } from 'lucide-react';
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Textarea } from '@/components/ui/textarea';
 import { GlassActionButton } from '@/components/liquid-glass/glass-action-button';
 import { ErrorBanner } from './ErrorBanner';
+import { Page } from './Page';
 import { usePolicy } from '@/lib/useSettings';
 
 interface PolicyEditorProps {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  skipInitialAnimation?: boolean;
+  isDesktop: boolean;
+  // Null when there is no unsaved edit. Held by the app, so that a look at another tab doesn't throw the edit away.
+  draft: string | null;
+  onDraftChange: Dispatch<SetStateAction<string | null>>;
 }
 
 const SAVED_CONFIRMATION_MS = 2000;
 // Outlasts the button's own reset, so it never greys out while it still reads "Saved".
 const DISABLE_AFTER_SAVE_MS = SAVED_CONFIRMATION_MS + 400;
 
-export function PolicyEditor({ open, onOpenChange, skipInitialAnimation }: PolicyEditorProps) {
-  const { text, loading, error, refresh, save } = usePolicy({ open });
-  const [draft, setDraft] = useState(text);
-  // The last server text this draft synced from, to tell "no local edit" from "edit in progress".
-  const lastSyncedText = useRef(text);
-
-  // A live update only applies when there's no unsaved local edit.
-  useEffect(() => {
-    if (draft === lastSyncedText.current) setDraft(text);
-    lastSyncedText.current = text;
-  }, [text]);
-
-  const dirty = draft !== text;
+export function PolicyEditor({ isDesktop, draft, onDraftChange }: PolicyEditorProps) {
+  const { text, loading, error, refresh, save } = usePolicy();
+  const dirty = draft !== null;
 
   // Saving clears `dirty`; without this the button would grey out before it could show that it worked.
   const [confirming, setConfirming] = useState(false);
@@ -39,59 +30,43 @@ export function PolicyEditor({ open, onOpenChange, skipInitialAnimation }: Polic
   async function handleSave() {
     clearTimeout(confirmingTimeout.current);
     setConfirming(true);
-    if (!(await save(draft))) {
+    const sent = draft ?? text;
+    if (!(await save(sent))) {
       setConfirming(false);
       throw new Error('Policy was not saved');
     }
-    lastSyncedText.current = draft.trim();
-    setDraft(draft.trim());
+    onDraftChange((current) => (current === sent ? null : current));
     confirmingTimeout.current = setTimeout(() => setConfirming(false), DISABLE_AFTER_SAVE_MS);
   }
 
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent
-        size="wide"
-        className="gap-0"
-        aria-describedby="policy-editor-description"
-        resizable={{ id: 'policy-editor', defaultWidth: 640, min: 420, max: 1000, label: 'Resize policy editor' }}
-        skipInitialAnimation={skipInitialAnimation}
-      >
-        <SheetHeader className="border-b border-border">
-          <SheetTitle>Moderation policy</SheetTitle>
-          <SheetDescription id="policy-editor-description">
-            The rules every message is judged against, across every monitored contact. Add contact-specific nuance from that contact's own detail panel instead of here.
-          </SheetDescription>
-        </SheetHeader>
-
-        <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
-          {error && <ErrorBanner error={{ ...error, retry: refresh }} onDismiss={() => {}} />}
-          <Textarea
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            disabled={loading}
-            rows={16}
-            className="min-h-[50vh] flex-1 font-mono text-sm"
-            placeholder="Flag anything that..."
-          />
-          <div className="flex items-center justify-end gap-3">
-            {dirty && <p className="text-sm text-muted-foreground">Unsaved changes</p>}
-            <GlassActionButton
-              material="tinted"
-              className="bg-primary text-primary-foreground dark:bg-neutral-700 dark:text-white"
-              icon={<Check aria-hidden="true" />}
-              pendingLabel="Saving"
-              successLabel="Saved"
-              errorLabel="Not saved, retry"
-              resetAfter={SAVED_CONFIRMATION_MS}
-              disabled={!confirming && (!dirty || draft.trim().length === 0)}
-              onAction={handleSave}
-            >
-              Save
-            </GlassActionButton>
-          </div>
-        </div>
-      </SheetContent>
-    </Sheet>
+    <Page label="Moderation policy" isDesktop={isDesktop}>
+      {error && <ErrorBanner error={{ ...error, retry: refresh }} onDismiss={() => {}} />}
+      <Textarea
+        aria-label="Moderation policy"
+        value={draft ?? text}
+        onChange={(e) => onDraftChange(e.target.value === text ? null : e.target.value)}
+        disabled={loading}
+        rows={16}
+        className="min-h-[50vh] flex-1 resize-none rounded-2xl border-transparent bg-group p-4 font-mono text-sm leading-relaxed dark:bg-group"
+        placeholder="Flag anything that..."
+      />
+      <div className="flex items-center justify-end gap-3">
+        {dirty && <p className="text-sm text-muted-foreground">Unsaved changes</p>}
+        <GlassActionButton
+          material="tinted"
+          className="bg-primary text-primary-foreground dark:bg-neutral-700 dark:text-white"
+          icon={<Check aria-hidden="true" />}
+          pendingLabel="Saving"
+          successLabel="Saved"
+          errorLabel="Not saved, retry"
+          resetAfter={SAVED_CONFIRMATION_MS}
+          disabled={!confirming && (!dirty || draft.trim().length === 0)}
+          onAction={handleSave}
+        >
+          Save
+        </GlassActionButton>
+      </div>
+    </Page>
   );
 }

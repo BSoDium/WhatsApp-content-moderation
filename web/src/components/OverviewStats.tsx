@@ -1,6 +1,6 @@
 import { Button } from '@/components/ui/button';
 import { STAT_TILES, tileValue, type StatKey } from '@/lib/statTiles';
-import { OverviewStat } from './OverviewStat';
+import { StatTile } from './StatTile';
 import { useOverviewStats } from '@/lib/useStats';
 
 const OVERVIEW_KEYS: StatKey[] = ['monitoredCount', 'activeBlocks', 'totalFlaggedDeleted', 'totalClassifierErrors'];
@@ -23,9 +23,9 @@ export function OverviewStats() {
 
   return (
     <div className="@container">
-      <dl className="grid grid-cols-2 rounded-2xl bg-group @xl:grid-cols-4" aria-busy={!stats}>
+      <dl className="grid grid-cols-2 gap-2 @xl:grid-cols-4 @xl:gap-3" aria-busy={!stats}>
         {OVERVIEW_KEYS.map((key) => (
-          <OverviewStat key={key} def={STAT_TILES[key]} value={stats && tileValue(stats, key)} />
+          <StatTile key={key} def={STAT_TILES[key]} value={stats && tileValue(stats, key)} />
         ))}
       </dl>
       {error && <p className="mt-1.5 px-4 text-xs text-muted-foreground">Showing last known values. {error}</p>}

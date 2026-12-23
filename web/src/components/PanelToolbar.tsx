@@ -40,7 +40,7 @@ export function PanelToolbar({ floating, openPanel, onSelect }: PanelToolbarProp
             <Tabs.Trigger
               key={name}
               value={name}
-              // The panels are sheets and the list is the page, so there is no tabpanel to point at.
+              // The pages are rendered by the app, outside this Tabs.Root, so the ids Radix would point at don't exist.
               aria-controls={undefined}
               className={cn(
                 'relative inline-flex cursor-pointer items-center justify-center rounded-full whitespace-nowrap outline-none select-none focus-visible:ring-2 focus-visible:ring-ring',

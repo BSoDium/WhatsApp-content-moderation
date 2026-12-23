@@ -70,7 +70,11 @@ export const ContactRow = memo(function ContactRow({ contact, monitored, entry, 
           {block ? (
             <span className="flex min-w-0 items-center gap-1.5">
               <Ban className="size-3.5 shrink-0 text-warning" strokeWidth={2.5} aria-hidden="true" />
-              <span className="truncate">Blocked, {timeUntil(block.unblockAt)} left</span>
+              <span className="truncate">
+                {/* The icon says it where the row is too narrow for both. */}
+                <span className="@max-lg:sr-only">Blocked, </span>
+                {timeUntil(block.unblockAt)} left
+              </span>
             </span>
           ) : (
             <span className="truncate first-letter:uppercase">{compactRelativeTime(contact.lastMessageAt)}</span>

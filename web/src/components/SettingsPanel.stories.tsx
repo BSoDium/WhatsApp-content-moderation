@@ -34,8 +34,8 @@ const meta = {
   title: 'Components/SettingsPanel',
   component: SettingsPanel,
   args: {
-    open: true,
-    onOpenChange: fn(),
+    isDesktop: false,
+    onSaveStatusChange: fn(),
   },
 } satisfies Meta<typeof SettingsPanel>;
 

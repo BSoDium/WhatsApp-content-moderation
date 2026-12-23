@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { Check, Info, Loader2 } from 'lucide-react';
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Input } from '@/components/ui/input';
 import { Separator } from '@/components/ui/separator';
 import { ErrorBanner } from './ErrorBanner';
+import { Page } from './Page';
 import { GlassSwitch } from './GlassSwitch';
 import { SettingRow } from './SettingRow';
 import { ModelSelect } from './ModelSelect';
@@ -14,9 +13,9 @@ import { useSettingsList, type SaveStatus } from '@/lib/useSettings';
 import type { Setting } from '@/lib/types';
 
 interface SettingsPanelProps {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  skipInitialAnimation?: boolean;
+  isDesktop: boolean;
+  // The status is shown under the page title, which belongs to the app's header.
+  onSaveStatusChange: (status: SaveStatus) => void;
 }
 
 const SECTION_TITLES: Record<Setting['section'], string> = {
@@ -28,33 +27,6 @@ const SECTION_TITLES: Record<Setting['section'], string> = {
 };
 
 const SECTION_ORDER: Setting['section'][] = ['general', 'classifier', 'warning', 'strikes', 'calls'];
-
-function SaveStatusIndicator({ status }: { status: SaveStatus }) {
-  return (
-    <span className="flex h-5 items-center gap-1.5 text-sm text-muted-foreground">
-      {status === 'idle' && (
-        <>
-          <Info className="size-4" aria-hidden="true" />
-          Changes are saved automatically
-        </>
-      )}
-      <span className="flex items-center gap-1.5" aria-live="polite">
-        {status === 'saving' && (
-          <>
-            <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-            Saving
-          </>
-        )}
-        {status === 'saved' && (
-          <>
-            <Check className="size-4" aria-hidden="true" />
-            Saved
-          </>
-        )}
-      </span>
-    </span>
-  );
-}
 
 // Mirrors validateValue() in src/store/settings.ts; the server's check stays authoritative.
 function clientValidationError(setting: Setting, raw: string): string | undefined {
@@ -133,7 +105,7 @@ function SettingField({ setting, pending, installedModels, onSave, onValidationC
       step={setting.type === 'float' ? 'any' : undefined}
       min={setting.min}
       disabled={pending}
-      className="w-40"
+      className="w-40 bg-background"
       onChange={(e) => {
         setDraft(e.target.value);
         onValidationChange(setting.key, undefined);
@@ -149,58 +121,46 @@ function SettingField({ setting, pending, installedModels, onSave, onValidationC
   );
 }
 
-export function SettingsPanel({ open, onOpenChange, skipInitialAnimation }: SettingsPanelProps) {
-  const { settings, loading, error, pendingKeys, saveStatus, refresh, save } = useSettingsList({ open });
-  const installedModels = useInstalledModels({ open });
+export function SettingsPanel({ isDesktop, onSaveStatusChange }: SettingsPanelProps) {
+  const { settings, loading, error, pendingKeys, saveStatus, refresh, save } = useSettingsList();
+  const installedModels = useInstalledModels();
   const [validationErrors, setValidationErrors] = useState<Record<string, string | undefined>>({});
+
+  useEffect(() => {
+    onSaveStatusChange(saveStatus);
+    return () => onSaveStatusChange('idle');
+  }, [saveStatus, onSaveStatusChange]);
 
   function setValidationError(key: string, validationError: string | undefined) {
     setValidationErrors((prev) => (prev[key] === validationError ? prev : { ...prev, [key]: validationError }));
   }
 
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent
-        size="wide"
-        className="gap-0"
-        aria-describedby="settings-panel-description"
-        resizable={{ id: 'settings-panel', defaultWidth: 640, min: 420, max: 900, label: 'Resize settings panel' }}
-        skipInitialAnimation={skipInitialAnimation}
-      >
-        <SheetHeader className="border-b border-border">
-          <SheetTitle>Settings</SheetTitle>
-          <SheetDescription id="settings-panel-description" asChild>
-            <div>
-              <SaveStatusIndicator status={saveStatus} />
-            </div>
-          </SheetDescription>
-        </SheetHeader>
-
-        <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
-          {error && <ErrorBanner error={{ ...error, retry: refresh }} onDismiss={() => {}} />}
-          {!loading &&
-            SECTION_ORDER.map((section) => {
-              const sectionSettings = settings.filter((s) => s.section === section);
-              if (sectionSettings.length === 0) return null;
-              return (
-                <section key={section} className="rounded-xl border border-border bg-card px-4">
-                  <p className="pt-3.5 text-sm font-medium text-muted-foreground">{SECTION_TITLES[section]}</p>
-                  {sectionSettings.map((setting, i) => (
-                    <div key={setting.key}>
-                      {i > 0 && <Separator />}
-                      <SettingRow
-                        title={setting.label}
-                        description={setting.description}
-                        control={<SettingField setting={setting} pending={pendingKeys.has(setting.key)} installedModels={installedModels} onSave={save} onValidationChange={setValidationError} />}
-                        error={validationErrors[setting.key] ?? (isModelMissing(setting, installedModels) ? <MissingModelHint model={setting.value} /> : undefined)}
-                      />
-                    </div>
-                  ))}
-                </section>
-              );
-            })}
-        </div>
-      </SheetContent>
-    </Sheet>
+    <Page label="Settings" isDesktop={isDesktop}>
+      {error && <ErrorBanner error={{ ...error, retry: refresh }} onDismiss={() => {}} />}
+      {!loading &&
+        SECTION_ORDER.map((section) => {
+          const sectionSettings = settings.filter((s) => s.section === section);
+          if (sectionSettings.length === 0) return null;
+          return (
+            <section key={section}>
+              <h2 className="px-4 pb-2 font-semibold">{SECTION_TITLES[section]}</h2>
+              <div className="rounded-2xl bg-group px-4">
+                {sectionSettings.map((setting, i) => (
+                  <div key={setting.key}>
+                    {i > 0 && <Separator />}
+                    <SettingRow
+                      title={setting.label}
+                      description={setting.description}
+                      control={<SettingField setting={setting} pending={pendingKeys.has(setting.key)} installedModels={installedModels} onSave={save} onValidationChange={setValidationError} />}
+                      error={validationErrors[setting.key] ?? (isModelMissing(setting, installedModels) ? <MissingModelHint model={setting.value} /> : undefined)}
+                    />
+                  </div>
+                ))}
+              </div>
+            </section>
+          );
+        })}
+    </Page>
   );
 }

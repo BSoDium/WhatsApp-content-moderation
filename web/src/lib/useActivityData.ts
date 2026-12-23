@@ -18,12 +18,11 @@ function buildQuery(params: Record<string, string | number | undefined>): string
 }
 
 interface UseActivityDataOptions {
-  open: boolean;
   initialContactId: string | null;
 }
 
-// Fetches stats + the first page on open (remounted via a `key` in App.tsx); a filter change only reloads the page, since stats don't depend on filters.
-export function useActivityData({ open, initialContactId }: UseActivityDataOptions) {
+// Fetches stats + the first page on mount; a filter change only reloads the page, since stats don't depend on filters.
+export function useActivityData({ initialContactId }: UseActivityDataOptions) {
   const [stats, setStats] = useState<Stats | null>(null);
   const [contactId, setContactId] = useState(initialContactId ?? '');
   const [action, setAction] = useState('');
@@ -114,20 +113,18 @@ export function useActivityData({ open, initialContactId }: UseActivityDataOptio
   }, [fetchPage, nextBefore]);
 
   useEffect(() => {
-    if (!open) return;
     if (opened.current) loadPage();
     else refresh();
-  }, [open, loadPage, refresh]);
+  }, [loadPage, refresh]);
 
-  // Live audit-log entries while the panel is open.
+  // Live audit-log entries while the page is shown.
   useEffect(() => {
-    if (!open) return;
     const events = new EventSource('/api/events');
     events.onmessage = (event) => {
       if (event.data === 'audit-log') refresh();
     };
     return () => events.close();
-  }, [open, refresh]);
+  }, [refresh]);
 
   return {
     stats,

@@ -1,21 +1,21 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { STAT_TILES } from '@/lib/statTiles';
-import { OverviewStat } from './OverviewStat';
+import { StatTile } from './StatTile';
 
 const meta = {
-  title: 'Components/OverviewStat',
-  component: OverviewStat,
+  title: 'Components/StatTile',
+  component: StatTile,
   decorators: [
     (Story) => (
       <div className="@container w-48">
-        <dl className="rounded-2xl bg-group">
+        <dl>
           <Story />
         </dl>
       </div>
     ),
   ],
   args: { def: STAT_TILES.monitoredCount, value: 22 },
-} satisfies Meta<typeof OverviewStat>;
+} satisfies Meta<typeof StatTile>;
 
 export default meta;
 type Story = StoryObj<typeof meta>;

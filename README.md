@@ -13,8 +13,8 @@ A localised, background-hosted "digital curtain" for a personal WhatsApp account
 
 <table>
   <tr>
-    <td width="50%"><img alt="Activity panel with stats, most flagged categories and the searchable audit log" src="docs/screenshots/activity-dark.webp"><br><sub><b>Activity</b> — stats, flagged categories and the full audit log</sub></td>
-    <td width="50%"><img alt="Settings panel with every tunable, saved automatically" src="docs/screenshots/settings-light.webp"><br><sub><b>Settings</b> — every tunable, editable live</sub></td>
+    <td width="50%"><img alt="Activity page with stats, most flagged categories and the searchable audit log" src="docs/screenshots/activity-dark.webp"><br><sub><b>Activity</b> — stats, flagged categories and the full audit log</sub></td>
+    <td width="50%"><img alt="Settings page with every tunable, saved automatically" src="docs/screenshots/settings-light.webp"><br><sub><b>Settings</b> — every tunable, editable live</sub></td>
   </tr>
   <tr>
     <td width="50%"><img alt="Policy editor holding the plain-language moderation rules" src="docs/screenshots/policy-dark.webp"><br><sub><b>Policy</b> — the rules, in plain language</sub></td>
@@ -64,7 +64,7 @@ rm -r auth_info.backup
 
 Open `http://<this-machine's-address>:4756` (`http://localhost:4756` on the same machine) and add a contact to the monitored roster — every incoming message from a monitored contact is now buffered, classified, and acted on. Everyone else is ignored.
 
-Everything else — the moderation policy, the classifier model, warning behavior, strike/block timings, and shadow mode itself — starts at a safe default and is edited live from that page, no restart needed. **Shadow mode is on by default**: the app classifies and logs but takes no action. Review the Activity panel against real traffic before turning it off in Settings.
+Everything else — the moderation policy, the classifier model, warning behavior, strike/block timings, and shadow mode itself — starts at a safe default and is edited live from that page, no restart needed. **Shadow mode is on by default**: the app classifies and logs but takes no action. Review the Activity page against real traffic before turning it off in Settings.
 
 No second WhatsApp number to test with? Add `TEST_ALLOW_SELF: "1"` under `environment:` in `compose.yml` and add your own account to the roster instead.
 
@@ -72,9 +72,9 @@ To update later: `docker compose pull && docker compose up -d`.
 
 ## Web control app
 
-A small web app hosted by the same process (`src/web/`) — this is where contacts actually get moderated, and the only way to add one to the roster. A scrollable list shows every contact Baileys has learned about so far (a contact who's never messaged and isn't in your phone's synced address book will only show up as a bare number), searchable by name or number, each with a switch that directly turns moderation on/off. Clicking a contact (not the switch) opens a detail panel — message and call strikes, each shown against its threshold, block status, a pause switch, an escalation switch (turn off auto-blocking for a contact you can't afford to actually block — the rest of moderation still runs), an unblock button, a **Reset** button that zeroes message strikes, call strikes and the unanswered-call count (worth pressing after an unblock, or the very next flag re-blocks them instantly), a "Message history" link into the activity panel, an optional per-contact override of the nuisance call threshold and an optional **growing-block cap** (in hours; blank uses the global cap), and (once monitored) a **moderation context** field: free text folded into the classifier prompt for that contact only, alongside the global policy, written as concrete criteria — see [Writing rules the classifier can follow](#writing-rules-the-classifier-can-follow). The page follows the OS/browser's light/dark preference automatically, and a banner stays visible while shadow mode is on. The header's status popover shows the WhatsApp connection state, the app version, and who you're signed in as.
+A small web app hosted by the same process (`src/web/`) — this is where contacts actually get moderated, and the only way to add one to the roster. A scrollable list shows every contact Baileys has learned about so far (a contact who's never messaged and isn't in your phone's synced address book will only show up as a bare number), searchable by name or number, each with a switch that directly turns moderation on/off. Clicking a contact (not the switch) opens a detail panel — message and call strikes, each shown against its threshold, block status, a pause switch, an escalation switch (turn off auto-blocking for a contact you can't afford to actually block — the rest of moderation still runs), an unblock button, a **Reset** button that zeroes message strikes, call strikes and the unanswered-call count (worth pressing after an unblock, or the very next flag re-blocks them instantly), a "Message history" link into the activity page, an optional per-contact override of the nuisance call threshold and an optional **growing-block cap** (in hours; blank uses the global cap), and (once monitored) a **moderation context** field: free text folded into the classifier prompt for that contact only, alongside the global policy, written as concrete criteria — see [Writing rules the classifier can follow](#writing-rules-the-classifier-can-follow). The page follows the OS/browser's light/dark preference automatically, and a banner stays visible while shadow mode is on. The header's status popover shows the WhatsApp connection state, the app version, and who you're signed in as.
 
-- **Activity panel** — roster-wide stats (monitored count, active blocks, messages flagged/deleted, warnings sent, classifier errors, most-flagged categories) and a filterable, paginated explorer over every logged message, including anything already deleted, since the audit log is the only remaining record of it.
+- **Activity page** — roster-wide stats (monitored count, active blocks, messages flagged/deleted, warnings sent, classifier errors, most-flagged categories) and a filterable, paginated explorer over every logged message, including anything already deleted, since the audit log is the only remaining record of it.
 - **Policy** — the global moderation policy the classifier judges every message against. Starts as a placeholder that tells the classifier to flag nothing — write a real one here before trusting this with a real contact.
 - **Settings** — every classifier/warning/strike/buffer/nuisance-call tuning knob, including shadow mode itself, grouped by area, saved on blur/toggle. Applies immediately.
 
@@ -129,7 +129,7 @@ Open `https://whatsapp-moderation.<your-tailnet>.ts.net/` (the console's Service
 
 ### Classifier
 
-Uses a local [Ollama](https://ollama.com) model, bundled as a Compose service — no per-message API cost, runs entirely on the self-hosted machine. `llama3.2:3b` is the default (`docker compose exec ollama ollama pull llama3.2:3b`); change it, and the Ollama host, in the Settings panel. It was chosen over the cheaper `llama3.2:1b` after the smaller model proved unreliable under JSON-schema-constrained output — see [`docs/decisions.md`](docs/decisions.md) for the comparison.
+Uses a local [Ollama](https://ollama.com) model, bundled as a Compose service — no per-message API cost, runs entirely on the self-hosted machine. `llama3.2:3b` is the default (`docker compose exec ollama ollama pull llama3.2:3b`); change it, and the Ollama host, in the Settings page. It was chosen over the cheaper `llama3.2:1b` after the smaller model proved unreliable under JSON-schema-constrained output — see [`docs/decisions.md`](docs/decisions.md) for the comparison.
 
 Each verdict is structured JSON: who the message targets, whether it's mutual banter, and the flag itself. Mutual banter (the user teased first and the contact answered in kind) is let through, except for real threats, sexually explicit messages, pressure after a clear refusal, and any continuation of a message moderation already removed. The last few messages (**History limit**, 10 by default) are sent as context, including the user's own and earlier warnings.
 
@@ -142,7 +142,7 @@ A small model like `llama3.2:3b` matches concrete criteria and misses abstract o
 - Name the topics, words and requests to flag, including the words the contact would actually use (`mom, maman, mère`).
 - Describe what the message *does* ("asks me to call her", "asks for moral support") rather than what it is *related to* or *feels like*.
 - Keep each criterion separate, and say what to leave alone if a neighbouring topic keeps false-flagging.
-- Test in shadow mode: send or replay real messages and read the Activity panel's verdict and reason before turning real actions on.
+- Test in shadow mode: send or replay real messages and read the Activity page's verdict and reason before turning real actions on.
 
 Example, on `llama3.2:3b`, for a contact whose messages about the operator's mother should be flagged:
 
@@ -167,7 +167,7 @@ docker compose exec ollama ollama pull qwen2.5:7b
 
 then choose it as the **Warning model**; it applies from the next warning, with no restart. Blank means "same as the classifier", which avoids keeping a second model loaded. A separate model is loaded on demand and unloaded after Ollama's default 5 minutes idle; if you pick one and have the RAM for both, set `OLLAMA_KEEP_ALIVE` and `OLLAMA_MAX_LOADED_MODELS=2` on the `ollama` service to keep them resident.
 
-**Generate warnings** (experimental, off by default) has the warning model write each warning in the contact's language, saying how many messages were removed and why, instead of using the fixed per-language wording. Whenever generation fails, the fixed wording is sent, and the Activity panel's warning row says which one was used. Measured on a 4-core, CPU-only machine (`npm run warnings:eval`): `llama3.2:3b` answers in about 9 s but writes unusable French; `qwen2.5:7b` writes fluent English, French, Spanish, German, Portuguese, Russian and Japanese, with a median of 16 s per warning and a cold start of about 35 s. Neither is reliable in low-resource languages such as Swahili or Arabic. Run the eval against your own model and hardware before enabling it.
+**Generate warnings** (experimental, off by default) has the warning model write each warning in the contact's language, saying how many messages were removed and why, instead of using the fixed per-language wording. Whenever generation fails, the fixed wording is sent, and the Activity page's warning row says which one was used. Measured on a 4-core, CPU-only machine (`npm run warnings:eval`): `llama3.2:3b` answers in about 9 s but writes unusable French; `qwen2.5:7b` writes fluent English, French, Spanish, German, Portuguese, Russian and Japanese, with a median of 16 s per warning and a cold start of about 35 s. Neither is reliable in low-resource languages such as Swahili or Arabic. Run the eval against your own model and hardware before enabling it.
 
 ### Moderation pipeline and block/unblock scheduler
 
@@ -191,7 +191,7 @@ ollama pull llama3.2:3b
 CONTROL_PORT=4756 npm start
 ```
 
-Runtime knobs outside the Settings panel are environment variables: `CONTROL_PORT` (default 4756), `ALLOWED_TAILSCALE_LOGIN`, `TEST_ALLOW_SELF`, `DB_PATH`, `LOG_LEVEL`. The container version comes from `APP_VERSION`; a local run reports `dev`.
+Runtime knobs outside the Settings page are environment variables: `CONTROL_PORT` (default 4756), `ALLOWED_TAILSCALE_LOGIN`, `TEST_ALLOW_SELF`, `DB_PATH`, `LOG_LEVEL`. The container version comes from `APP_VERSION`; a local run reports `dev`.
 
 `npm run typecheck` and `npm run lint` check the backend; `npm test` runs the full suite (pure logic + real SQLite, no WhatsApp, no Ollama — includes the pipelines, the manual override routines and the control app's HTTP/auth logic against a real server on an ephemeral port).
 
