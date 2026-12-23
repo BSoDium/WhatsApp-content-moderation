@@ -2161,3 +2161,41 @@ keeps its own title bar.
 - **The free area is read in JavaScript, not from `env(titlebar-area-*)`**, because
   the insets depend on where the list pane is, which is also computed there.
 - The live demo links the manifest too, so a preview can be installed to try this.
+
+## Notices, save feedback and field notes
+
+Warnings were red paragraphs in an outlined box, and each screen reported saves its
+own way: a word under the Settings title (out of view once scrolled), a button label,
+text next to a field, or a banner that an open contact covers on phones.
+
+**A notice (`Notice`) is a grey card with a coloured badge**, like the KPI tiles. The
+text stays neutral, which also fixes its contrast: `--destructive` on `--group` is
+4.4:1 in light mode, under the 4.5:1 minimum.
+
+**Shadow mode is a caution, not an error.** It is the safe default. The notice leads
+to the switch and has no "Turn off" button, because turning it off starts deleting
+and blocking at once. Settings shows no notice: the switch is its first row and
+carries the warning itself.
+
+**One pill (`SaveToast`) reports every automatic save**, through `trackSave` in
+`web/src/lib/saveFeedback.ts`.
+
+- It holds one message, so quick edits can't pile up. "Saved" appears only after the
+  server has accepted everything in flight.
+- A failure has no timer. It stays, across pages too, until it is retried, replaced by
+  a newer save of the same thing, or dismissed. Pages get extra room at the bottom
+  meanwhile, or it would cover the policy's Save button on phones.
+- Retry sends the change again. The old banner's Retry only reloaded the settings,
+  which cleared the error and lost the edit.
+- Unblock and reset don't get a "Saved": an unblock that WhatsApp refuses still
+  answers with a success status, and only its message says otherwise.
+- It is opaque, not glass, because it floats over scrolling content.
+
+*Rejected: sonner, shadcn's toast.* Its stacking, timers and swipe to dismiss would
+all have to be turned off, and it can't centre itself on the contact pane.
+
+**Explicit Save buttons (policy, moderation context) answer by themselves** through
+`SaveButton`, with no pill.
+
+**A `FieldNote` sits under the control's description**, on the left where the text is
+read. A rejected value goes back to what the server holds, and the note says so.
