@@ -20,8 +20,12 @@ const PULL_BACK_SPRING = { type: 'spring', visualDuration: 0.3, bounce: 0.45 } a
 const PULL_LIMIT_PX = 5;
 const PANEL_START_SCALE = 0.8;
 const OPEN_RADIUS_PX = 26;
-// Extra corner radius halfway through, so the glass swells like a drop instead of stretching like a box.
-const SWELL_RADIUS_PX = 28;
+// While it grows the glass drifts up and outwards, then comes down into its place a moment behind its size. Pinned to its corner it would only stretch.
+const DRIFT_PX = { x: 22, y: 44 };
+const DRIFT_SPRING = { type: 'spring', visualDuration: 0.5, bounce: 0.4, delay: 0.1 } as const;
+const VIEWPORT_MARGIN_PX = 8;
+// The press throws the pill down before it comes up.
+const THROW_SPRING = { type: 'spring', stiffness: 420, damping: 24, velocity: 520 } as const;
 const FADED = { opacity: 0, filter: 'blur(8px)' };
 const SHARP = { opacity: 1, filter: 'blur(0px)' };
 
@@ -64,6 +68,9 @@ export function GlassMorph({ triggerLabel, pill, align, className, children }: G
   const heightProgress = useMotionValue(0);
   const pullX = useMotionValue(0);
   const pullY = useMotionValue(0);
+  const driftProgress = useMotionValue(0);
+  const thrown = useMotionValue(0);
+  const drift = useRef({ x: 0, y: 0 });
   const panelWidth = useMotionValue(0);
   const panelHeight = useMotionValue(0);
 
@@ -71,9 +78,10 @@ export function GlassMorph({ triggerLabel, pill, align, className, children }: G
   const height = useTransform(() => sizeAt(pillSize?.height ?? 0, panelHeight.get(), heightProgress.get()));
   const borderRadius = useTransform(() => {
     const travelled = Math.min(Math.max(heightProgress.get(), 0), 1);
-    const swell = SWELL_RADIUS_PX * 4 * travelled * (1 - travelled);
-    return Math.min(height.get() / 2, mix((pillSize?.height ?? 0) / 2, OPEN_RADIUS_PX, travelled) + swell);
+    return Math.min(height.get() / 2, mix((pillSize?.height ?? 0) / 2, OPEN_RADIUS_PX, travelled));
   });
+  const x = useTransform(() => pullX.get() + drift.current.x * (widthProgress.get() - driftProgress.get()));
+  const y = useTransform(() => pullY.get() + thrown.get() + drift.current.y * (heightProgress.get() - driftProgress.get()));
   const pillScale = useTransform(() => 1 + Math.min(0, widthProgress.get()));
   const panelScale = useTransform(() => mix(PANEL_START_SCALE, 1, widthProgress.get()));
   const measured = panelSize !== null;
@@ -96,6 +104,7 @@ export function GlassMorph({ triggerLabel, pill, align, className, children }: G
     const controls = [
       animate(widthProgress, target, reducedMotion ? { duration: 0 } : springs.width),
       animate(heightProgress, target, reducedMotion ? { duration: 0 } : springs.height),
+      animate(driftProgress, target, reducedMotion ? { duration: 0 } : open ? DRIFT_SPRING : springs.height),
     ];
     let current = true;
     void Promise.all(controls).then(() => {
@@ -105,11 +114,14 @@ export function GlassMorph({ triggerLabel, pill, align, className, children }: G
       current = false;
       for (const control of controls) control.stop();
     };
-  }, [open, measured, widthProgress, heightProgress, reducedMotion]);
+  }, [open, measured, widthProgress, heightProgress, driftProgress, reducedMotion]);
 
-  const redrawGlass = () => glassRef.current?.dispatchEvent(new Event('glass-measure'));
+  // After motion's frame, not during it: the engine would then take its turn first on every following frame, and the glass would trail its contents.
+  const redrawGlass = () => queueMicrotask(() => glassRef.current?.dispatchEvent(new Event('glass-measure')));
   useMotionValueEvent(width, 'change', redrawGlass);
   useMotionValueEvent(height, 'change', redrawGlass);
+  useMotionValueEvent(x, 'change', redrawGlass);
+  useMotionValueEvent(y, 'change', redrawGlass);
 
   function handlePan(_event: PointerEvent, { offset }: PanInfo): void {
     if (!resting || reducedMotion) return;
@@ -124,8 +136,23 @@ export function GlassMorph({ triggerLabel, pill, align, className, children }: G
     animate(pullY, 0, PULL_BACK_SPRING);
   }
 
+  function startDrift(): void {
+    const box = glassRef.current?.getBoundingClientRect();
+    if (!box || reducedMotion) return;
+    const room = align === 'start' ? box.left : window.innerWidth - box.right;
+    const sideways = Math.min(DRIFT_PX.x, Math.max(0, room - VIEWPORT_MARGIN_PX));
+    drift.current = {
+      x: align === 'start' ? -sideways : sideways,
+      y: -Math.min(DRIFT_PX.y, Math.max(0, box.top - VIEWPORT_MARGIN_PX)),
+    };
+    animate(thrown, 0, THROW_SPRING);
+  }
+
   function handleOpenChange(next: boolean): void {
-    if (next) setResting(false);
+    if (next) {
+      setResting(false);
+      if (resting) startDrift();
+    }
     setOpen(next);
   }
 
@@ -137,7 +164,7 @@ export function GlassMorph({ triggerLabel, pill, align, className, children }: G
       <motion.div
         data-glass-expanded={resting ? undefined : ''}
         className={cn('relative z-10 flex max-w-full min-w-0 transition-[scale] duration-200 ease-out select-none [&_img]:pointer-events-none', resting && 'motion-safe:hover:scale-103')}
-        style={{ x: pullX, y: pullY }}
+        style={{ x, y }}
         onPan={handlePan}
         onPanEnd={letGo}
       >
