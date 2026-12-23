@@ -325,11 +325,13 @@ function App() {
               </AnimatePresence>
             </motion.div>
             <div className="relative flex-none lg:min-h-0 lg:flex-1">
-              {/* Hidden rather than unmounted, so the search and the scroll position survive a look at another page. */}
+              {/* Hidden rather than unmounted, so the search and the scroll position survive a look at another page. Not with
+                  `visibility`: each row's own transitions delay it, and the list shows through the next page. */}
               <div
                 role="tabpanel"
                 aria-label="Contacts"
-                className={cn('px-4 lg:absolute lg:inset-0 lg:flex lg:flex-col lg:px-8', openPanel && 'max-lg:hidden lg:invisible')}
+                inert={openPanel !== null}
+                className={cn('px-4 lg:absolute lg:inset-0 lg:flex lg:flex-col lg:px-8', openPanel && 'max-lg:hidden lg:opacity-0')}
               >
                 <div ref={overviewRef} className="flex-none pb-4">
                   <OverviewStats />
