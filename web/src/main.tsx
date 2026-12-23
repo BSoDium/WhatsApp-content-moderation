@@ -1,6 +1,9 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
+import { ServerGate } from './components/ServerGate.tsx'
+import { TitleBarDragArea } from './components/TitleBarDragArea.tsx'
+import { registerServiceWorker } from './lib/registerServiceWorker.ts'
 import { initSystemTheme } from './lib/theme.ts'
 import App from './App.tsx'
 
@@ -8,9 +11,13 @@ const rootElement = document.getElementById('root');
 if (!rootElement) throw new Error('Root element was not found');
 
 initSystemTheme();
+registerServiceWorker();
 
 createRoot(rootElement).render(
   <StrictMode>
-    <App />
+    <TitleBarDragArea />
+    <ServerGate>
+      <App />
+    </ServerGate>
   </StrictMode>,
 )

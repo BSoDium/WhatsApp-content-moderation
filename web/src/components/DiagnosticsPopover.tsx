@@ -14,6 +14,7 @@ import type { ServerStatus, SignedInUser as SignedInUserData, WhatsAppStatus } f
 import { useMediaQuery } from '@/lib/useMediaQuery';
 import { useNow } from '@/lib/useNow';
 import { useServerStatus } from '@/lib/useServerStatus';
+import { cn } from '@/lib/utils';
 
 const CLOCK_TICK_MS = 1000;
 const DESKTOP_QUERY = '(min-width: 1024px)';
@@ -23,6 +24,8 @@ interface DiagnosticsPopoverProps {
   user: SignedInUserData | null;
   lastRefreshedAt: number | null;
   streamLive: boolean;
+  // In an installed app's title bar, where the pill has to line up with the window buttons.
+  compact?: boolean;
 }
 
 interface WhatsAppLabel {
@@ -141,8 +144,8 @@ export function DiagnosticsPopover(props: DiagnosticsPopoverProps) {
       align={isDesktop ? 'start' : 'end'}
       triggerLabel={props.user ? `${props.user.name} — session and diagnostics` : 'Direct connection, not access-restricted — session and diagnostics'}
       pill={
-        <span className="flex h-12 min-w-0 items-center px-1 lg:pr-5 lg:@max-[29rem]/header:pr-1">
-          {props.user ? <SignedInUser user={props.user} /> : <DirectConnection />}
+        <span className={cn('flex min-w-0 items-center', props.compact ? 'h-8 px-1 pr-3' : 'h-12 px-1 lg:pr-5 lg:@max-[29rem]/header:pr-1')}>
+          {props.user ? <SignedInUser user={props.user} compact={props.compact} /> : <DirectConnection compact={props.compact} />}
         </span>
       }
       className="flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-3 p-4 text-[15px]"

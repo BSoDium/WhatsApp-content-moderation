@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiFetch } from './api';
+import { subscribeControlEvents } from './controlEvents';
 import type { Stats } from './types';
 
 // Block/unblock paths emit 'roster' rather than a block-specific topic, so these two
@@ -46,13 +47,15 @@ export function useOverviewStats() {
     refresh();
   }, [refresh]);
 
-  useEffect(() => {
-    const events = new EventSource('/api/events');
-    events.onmessage = (event) => {
-      if (STATS_TOPICS.has(event.data)) refresh();
-    };
-    return () => events.close();
-  }, [refresh]);
+  useEffect(
+    () =>
+      subscribeControlEvents({
+        onTopic: (topic) => {
+          if (STATS_TOPICS.has(topic)) refresh();
+        },
+      }),
+    [refresh],
+  );
 
   return { stats, loading, error, refresh };
 }

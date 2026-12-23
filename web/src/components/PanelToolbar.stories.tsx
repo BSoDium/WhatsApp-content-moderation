@@ -6,7 +6,7 @@ import { PanelToolbar } from './PanelToolbar';
 const meta = {
   title: 'Components/PanelToolbar',
   component: PanelToolbar,
-  args: { onSelect: fn(), openPanel: null, floating: false },
+  args: { onSelect: fn(), openPanel: null, placement: 'header' },
   render: function SelectableToolbar(args) {
     const [openPanel, setOpenPanel] = useState(args.openPanel);
     return (
@@ -27,6 +27,10 @@ type Story = StoryObj<typeof meta>;
 
 export const Header: Story = {};
 
+export const InTitleBar: Story = {
+  args: { placement: 'title-bar' },
+};
+
 export const SelectsATab: Story = {
   play: async ({ args, canvasElement }) => {
     const policy = within(canvasElement).getByRole('tab', { name: 'Policy' });
@@ -37,7 +41,7 @@ export const SelectsATab: Story = {
 };
 
 export const Floating: Story = {
-  args: { floating: true },
+  args: { placement: 'floating' },
   decorators: [
     (Story) => (
       <div className="relative isolate w-96 p-4">

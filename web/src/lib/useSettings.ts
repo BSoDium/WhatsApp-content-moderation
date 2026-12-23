@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiFetch } from './api';
+import { subscribeControlEvents } from './controlEvents';
 import type { Setting } from './types';
 
 function errorMessage(error: unknown): string {
@@ -56,13 +57,15 @@ export function usePolicy() {
     refresh();
   }, [refresh]);
 
-  useEffect(() => {
-    const events = new EventSource('/api/events');
-    events.onmessage = (event) => {
-      if (event.data === 'policy') refresh();
-    };
-    return () => events.close();
-  }, [refresh]);
+  useEffect(
+    () =>
+      subscribeControlEvents({
+        onTopic: (topic) => {
+          if (topic === 'policy') refresh();
+        },
+      }),
+    [refresh],
+  );
 
   return { text, loading, saving, error, refresh, save };
 }
@@ -131,13 +134,15 @@ export function useSettingsList() {
     refresh();
   }, [refresh]);
 
-  useEffect(() => {
-    const events = new EventSource('/api/events');
-    events.onmessage = (event) => {
-      if (event.data === 'settings') refresh();
-    };
-    return () => events.close();
-  }, [refresh]);
+  useEffect(
+    () =>
+      subscribeControlEvents({
+        onTopic: (topic) => {
+          if (topic === 'settings') refresh();
+        },
+      }),
+    [refresh],
+  );
 
   const saveStatus: SaveStatus = pendingKeys.size > 0 ? 'saving' : savedVisible ? 'saved' : 'idle';
 

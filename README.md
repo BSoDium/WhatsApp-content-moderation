@@ -125,6 +125,8 @@ Back in the console, open the Service you defined — the host now shows up pend
 
 Open `https://whatsapp-moderation.<your-tailnet>.ts.net/` (the console's Services page shows the exact address) from a device signed in as the login the grant above allows. A visit from anyone else gets a 403 on every request. `src/web/control-server.ts` binds to `127.0.0.1` only in this mode, on purpose — it's reachable *only* through this proxy hop, now addressed by a stable service name instead of the host's own hostname, so the URL survives a host rename or a migration to different hardware. **This is deliberately single-factor**, accepted for a host where the operator is the only account with shell access to the machine — see [`docs/decisions.md`](docs/decisions.md#web-control-app-back-to-trusting-the-header-issue-29-twice-revisited) for what to do if that assumption doesn't hold for your setup (e.g. a shared or multi-user server).
 
+At that address the control app can also be installed: **Add to Dock** or **Add to Home Screen** in Safari, or the install button in Chrome's address bar. In Chrome and Edge, the arrow in the installed app's title bar moves the tabs up next to the window buttons. Once opened there, it explains what is wrong when it can't reach the server, for example because Tailscale is off, instead of showing the browser's error page. Only the app's own files are kept on the device, never contacts or messages.
+
 ## How it works
 
 ### Classifier

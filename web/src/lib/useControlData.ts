@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { apiFetch } from './api';
+import { subscribeControlEvents } from './controlEvents';
 import type { Contact, ControlError, OverrideCommand, RosterEntry } from './types';
 
 // Fallback for what the SSE stream misses, so it can be far slower than a real poll.
@@ -25,6 +26,7 @@ export function useControlData(initialSelectedId: string | null = null) {
     try {
       setContacts(await apiFetch<Contact[]>('/api/contacts'));
       setLastRefreshedAt(Date.now());
+      setError((current) => (current?.retry === refreshContacts ? null : current));
     } catch (error: unknown) {
       setError({ title: 'Could not load contacts', description: errorMessage(error), retry: refreshContacts });
     } finally {
@@ -36,6 +38,7 @@ export function useControlData(initialSelectedId: string | null = null) {
     try {
       setRoster(await apiFetch<RosterEntry[]>('/api/roster'));
       setLastRefreshedAt(Date.now());
+      setError((current) => (current?.retry === refreshRoster ? null : current));
     } catch (error: unknown) {
       setError({ title: "Couldn't reach the server", description: errorMessage(error), retry: refreshRoster });
     }
@@ -45,24 +48,24 @@ export function useControlData(initialSelectedId: string | null = null) {
     // Both refreshes catch their own errors, so an initial fetch failure still counts as settled.
     Promise.all([refreshContacts(), refreshRoster()]).then(() => setInitialLoadComplete(true));
 
-    const events = new EventSource('/api/events');
-    events.onopen = () => setStreamLive(true);
-    events.onerror = () => setStreamLive(false);
-    events.onmessage = (event) => {
-      if (event.data === 'contacts') refreshContacts();
-      else if (event.data === 'roster') {
-        // Strikes and blocks of contacts that aren't on the roster only exist in the contacts feed.
-        refreshRoster();
-        refreshContacts();
-      } else if (event.data === 'settings') refreshRoster();
-    };
+    const unsubscribe = subscribeControlEvents({
+      onLiveChange: setStreamLive,
+      onTopic: (topic) => {
+        if (topic === 'contacts') refreshContacts();
+        else if (topic === 'roster') {
+          // Strikes and blocks of contacts that aren't on the roster only exist in the contacts feed.
+          refreshRoster();
+          refreshContacts();
+        } else if (topic === 'settings') refreshRoster();
+      },
+    });
 
     const id = setInterval(() => {
       refreshContacts();
       refreshRoster();
     }, FALLBACK_POLL_MS);
     return () => {
-      events.close();
+      unsubscribe();
       clearInterval(id);
     };
   }, [refreshContacts, refreshRoster]);

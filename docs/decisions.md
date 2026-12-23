@@ -2103,3 +2103,52 @@ The top of a contact's page links to `https://wa.me/<number>`, not `whatsapp://`
 works on phones and computers, and without the app installed it leads to WhatsApp Web
 instead of doing nothing. WhatsApp only links to a chat by phone number, so a contact
 known by their `@lid` alone gets no link.
+
+## A screen for an unreachable server, and an installable app
+
+With Tailscale off, opening the control app gave the browser's own error page, and
+losing the connection later left a stale page with a red banner. `ServerGate` now
+covers the app with a screen that says what is probably wrong. A service worker
+(`web/src/service-worker/sw.ts`) stores the app's own files so that the screen can
+open at all without the server, and a manifest makes the app installable.
+
+- **The screen names the likely cause.** No network on the device, a gateway error
+  (the proxy answers, the app does not) and no answer at all are told apart. Only
+  an address ending in `.ts.net` points at Tailscale; the browser can't see
+  whether it is on, so the wording stays a question.
+- **Nothing from `/api` is stored.** Contacts, messages and photos stay off the
+  device, so there is no read-only offline mode.
+- **The page is network first, with a 3 second limit.** Storing it first would open
+  faster but run the previous release once after each update. The limit is there
+  because requests to a tailnet address hang when Tailscale is off.
+- **An app that had loaded stays mounted under the screen**, so an unsaved edit
+  survives. One dropped request is not enough to cover it: a second probe has to
+  fail too.
+- **`subscribeControlEvents` replaces the bare `EventSource`s.** A browser gives up
+  on a stream for good after an error status, which is what Tailscale Serve sends
+  while the container restarts, so the page silently fell back to polling. It now
+  reopens, and refetches what it missed.
+- **The worker is written by hand** rather than with `vite-plugin-pwa`: it is short,
+  and the only generated part is the file list (`web/serviceWorkerPlugin.ts`).
+- **Plain-HTTP LAN addresses get no service worker**, because browsers only allow
+  one over HTTPS. There the screen appears only when the connection drops while the
+  page is open.
+- `sw.js`, the manifest and the icons are served without the identity check, like
+  the bundle: they contain nothing personal.
+
+## The header in the title bar of the installed app
+
+The manifest asks for Window Controls Overlay, so Chrome and Edge on a computer can
+draw the page under the window buttons. Without it the installed app has an empty
+title bar above a header that already looks like one. Safari has no equivalent and
+keeps its own title bar.
+
+- **From 1024 px the profile pill and the tabs sit in the title bar**, in a slimmer
+  size, because the bar is shorter than the pills. `web/src/lib/titleBar.ts` moves an
+  end of the row in only when it would run under the window buttons, so the row stays
+  in line with the content wherever it can.
+- **Narrower windows and the contact pane start below the bar.** Their top corners
+  hold a page title and a back button, not a toolbar.
+- **The free area is read in JavaScript, not from `env(titlebar-area-*)`**, because
+  the insets depend on where the list pane is, which is also computed there.
+- The live demo links the manifest too, so a preview can be installed to try this.
