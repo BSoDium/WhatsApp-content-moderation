@@ -2071,3 +2071,35 @@ width hook went with it.
 - An unsaved policy edit therefore lives in `App.tsx`. Closing the sheet used to
   discard it, but nobody expects switching tabs to.
 - The `openPanel` query parameter keeps its name so existing links still work.
+
+## Two contact columns on wide screens
+
+The page was one 960 px column however wide the window was. Stretching it would only
+have moved each switch further from its name, so from 1400 px the two sections of the
+list, Moderated and Other contacts, sit side by side, and each scrolls on its own.
+The KPI tiles share the columns' gap, so two of them line up with each column. The
+search field covers both columns and sits under the tab bar, which leaves
+more height for rows. Below 1400 px nothing changed.
+
+- **Opening a contact keeps both columns.** The contact pane takes 36% of the window
+  (500 to 760 px) there instead of half, because a list that drops to one column
+  mid-slide reads as a different page. `web/src/lib/paneLayout.ts` picks 1400 px as
+  the narrowest window where that fits.
+- **Content stops at 1760 px**, where a row is as wide as it was in the old column.
+- **The other tabs share the width**, or the tab bar would jump on every switch.
+  Settings splits into two fixed columns, Activity puts its categories beside the
+  tiles, and the policy text keeps a readable line length inside a full-width field.
+
+**Scroll bars float over the contents (`OverlayScrollArea`).** With a mouse plugged
+in, macOS draws classic bars: a pale strip beside every scrolling area, white even in
+dark mode, that also pushed the rows out of line with the KPI tiles. The bars are now
+Radix's, thin and only there while the pointer is over the area. Phones keep their
+native ones. `html` also declares its `color-scheme`, so what the browser still draws
+itself (the policy field, menus) follows the theme.
+
+## Opening a contact's chat through wa.me
+
+The top of a contact's page links to `https://wa.me/<number>`, not `whatsapp://`. It
+works on phones and computers, and without the app installed it leads to WhatsApp Web
+instead of doing nothing. WhatsApp only links to a chat by phone number, so a contact
+known by their `@lid` alone gets no link.

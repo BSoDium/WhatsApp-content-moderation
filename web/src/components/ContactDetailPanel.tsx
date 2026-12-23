@@ -4,12 +4,13 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Separator } from '@/components/ui/separator';
 import { Textarea } from '@/components/ui/textarea';
-import { ContactAvatar } from './ContactAvatar';
+import { ContactChatLink } from './ContactChatLink';
 import { GlassActionPill } from './GlassActionPill';
 import { GlassSwitch } from './GlassSwitch';
+import { OverlayScrollArea } from './OverlayScrollArea';
 import { SelfModerationNotice } from './SelfModerationNotice';
 import { SettingRow } from './SettingRow';
-import { moderationState, relativeTime } from '@/lib/contact';
+import { moderationState } from '@/lib/contact';
 import { formatTimestamp } from '@/lib/activity';
 import { formatDuration } from '@/lib/duration';
 import type { StrikeLimits } from '@/lib/strikeLimits';
@@ -299,16 +300,12 @@ export const ContactDetailPanel = forwardRef<ContactDetailPanelHandle, ContactDe
   }
 
   return (
-    <div className="flex h-full w-full min-w-0 flex-col overflow-y-auto px-4 pt-4 pb-16 lg:min-w-[500px] lg:px-8 lg:pt-[27px]">
+    <OverlayScrollArea className="size-full min-w-0 lg:min-w-[500px]" contentClassName="flex flex-col px-4 pt-4 pb-16 lg:px-8 lg:pt-[27px]">
       <div className="mb-6 flex items-center gap-3">
         <Button variant="ghost" size="icon" onClick={onClose} aria-label="Back to contact list" className="-ml-2">
           <ArrowLeft />
         </Button>
-        <ContactAvatar contact={contact} size="lg" />
-        <div className="min-w-0">
-          <p className="text-lg font-semibold">{contact.name}</p>
-          <p className="text-sm text-muted-foreground">{relativeTime(contact.lastMessageAt)}</p>
-        </div>
+        <ContactChatLink contact={contact} />
       </div>
 
       {selfBlocked ? (
@@ -487,6 +484,6 @@ export const ContactDetailPanel = forwardRef<ContactDetailPanelHandle, ContactDe
       )}
 
       <p className="mt-4 min-h-[1.5em] text-sm text-muted-foreground">{message}</p>
-    </div>
+    </OverlayScrollArea>
   );
 });

@@ -2,18 +2,35 @@
 export const CONTENT_MAX_WIDTH_PX = 896;
 export const PANE_SIDE_PADDING_PX = 32;
 
-// Both must match the classes on the panes: the detail pane's `lg:w-[50%]`, and the list pane taking the other half when a contact is open. Tailwind's static scanning can't share the literal.
-export const LIST_PANE_WIDTH_OPEN_PCT = 50;
-export const DETAIL_PANE_WIDTH_PCT = 50;
+// From here up the page has room for two contact columns, both while browsing and next to an open contact, so opening one never reflows the list.
+export const WIDE_VIEWPORT_MIN_PX = 1400;
+export const WIDE_CONTENT_MAX_WIDTH_PX = 1760;
+
+const HALF = 0.5;
+const WIDE_DETAIL_SHARE = 0.36;
+const WIDE_DETAIL_MIN_PX = 500;
+const WIDE_DETAIL_MAX_PX = 760;
+
+export function isWideViewport(viewportWidth: number): boolean {
+  return viewportWidth >= WIDE_VIEWPORT_MIN_PX;
+}
 
 export function browsingListPane(viewportWidth: number) {
-  const width = Math.min(viewportWidth, CONTENT_MAX_WIDTH_PX + 2 * PANE_SIDE_PADDING_PX);
+  const contentMax = isWideViewport(viewportWidth) ? WIDE_CONTENT_MAX_WIDTH_PX : CONTENT_MAX_WIDTH_PX;
+  const width = Math.min(viewportWidth, contentMax + 2 * PANE_SIDE_PADDING_PX);
   return { width, marginLeft: (viewportWidth - width) / 2 };
+}
+
+export function detailPaneWidth(viewportWidth: number): number {
+  if (!isWideViewport(viewportWidth)) return viewportWidth * HALF;
+  const preferred = Math.min(Math.max(viewportWidth * WIDE_DETAIL_SHARE, WIDE_DETAIL_MIN_PX), WIDE_DETAIL_MAX_PX);
+  // On ultra-wide screens the list stops at its own cap and the contact takes what is left.
+  return Math.max(preferred, viewportWidth - browsingListPane(viewportWidth).width);
 }
 
 export function listPaneTarget(isDesktop: boolean, expanded: boolean, viewportWidth: number) {
   if (!isDesktop) return { width: '100%', marginLeft: 0 };
-  if (expanded) return { width: (viewportWidth * LIST_PANE_WIDTH_OPEN_PCT) / 100, marginLeft: 0 };
+  if (expanded) return { width: viewportWidth - detailPaneWidth(viewportWidth), marginLeft: 0 };
   return browsingListPane(viewportWidth);
 }
 
@@ -21,11 +38,11 @@ export function listPaneTarget(isDesktop: boolean, expanded: boolean, viewportWi
 // Both layouts must set the same keys: Framer Motion leaves a property at its last value when the next target omits it, so a missing `width` or `x` would carry one breakpoint's geometry into the other.
 export function detailPaneTarget(isDesktop: boolean, expanded: boolean, viewportWidth: number) {
   if (!isDesktop) return { width: '100%', x: 0, opacity: 1 };
-  const { width, marginLeft } = browsingListPane(viewportWidth);
-  const detailLeft = viewportWidth - (viewportWidth * DETAIL_PANE_WIDTH_PCT) / 100;
+  const list = browsingListPane(viewportWidth);
+  const width = detailPaneWidth(viewportWidth);
   return {
-    width: `${DETAIL_PANE_WIDTH_PCT}%`,
-    x: expanded ? 0 : marginLeft + width - detailLeft,
+    width,
+    x: expanded ? 0 : list.marginLeft + list.width - (viewportWidth - width),
     opacity: expanded ? 1 : 0,
   };
 }

@@ -27,6 +27,7 @@ interface ContactRowProps {
 }
 
 const ROW_LAYOUT = 'relative flex items-center gap-3 bg-group px-4 py-2.5';
+const SKELETON_ROW_COUNT = 8;
 // Inset to where the text starts: the row's padding, the avatar and the gap after it.
 const SEPARATOR = 'before:absolute before:top-0 before:right-0 before:left-17 before:h-px before:bg-border';
 const SELF_NAME_COLOR = 'text-emerald-600 dark:text-emerald-400';
@@ -96,8 +97,8 @@ export const ContactRow = memo(function ContactRow({ contact, monitored, entry, 
         className={cn(ROW_ACTION, 'opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:hidden')}
       >
         <History data-icon="inline-start" className="text-muted-foreground" />
-        {/* A blocked row has a second button, and a narrow one can't hold both labels next to the name. */}
-        <span className={cn(block && '@max-lg:hidden')}>History</span>
+        {/* A narrow row can't hold this label as well as a second button or the strikes next to the time. */}
+        <span className={cn((block || strikes) && '@max-lg:hidden')}>History</span>
       </Button>
       {strikes && <div className="hidden shrink-0 items-center gap-4 @lg:flex">{strikes}</div>}
       {block && <UnblockButton blockedUntil={block.unblockAt} contactName={contact.name} onUnblock={() => onUnblock(contact.id)} />}
@@ -111,7 +112,7 @@ export const ContactRow = memo(function ContactRow({ contact, monitored, entry, 
   );
 });
 
-export function ContactRowSkeleton({ first, last }: { first: boolean; last: boolean }) {
+function ContactRowSkeleton({ first, last }: { first: boolean; last: boolean }) {
   return (
     <li className={cn(ROW_LAYOUT, groupEdges(first, last))} aria-hidden="true">
       <Skeleton className="size-10 shrink-0 rounded-full bg-foreground/10" />
@@ -122,4 +123,8 @@ export function ContactRowSkeleton({ first, last }: { first: boolean; last: bool
       <Skeleton className="h-[22px] w-[50px] shrink-0 rounded-full bg-foreground/10" />
     </li>
   );
+}
+
+export function ContactRowSkeletons() {
+  return Array.from({ length: SKELETON_ROW_COUNT }, (_, i) => <ContactRowSkeleton key={i} first={i === 0} last={i === SKELETON_ROW_COUNT - 1} />);
 }
