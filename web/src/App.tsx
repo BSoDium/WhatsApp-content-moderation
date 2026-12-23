@@ -346,6 +346,7 @@ function App() {
                   onViewHistory={(contactId) => showPanel('activity', contactId)}
                   onUnblock={unblockContact}
                   initialLoadComplete={initialLoadComplete}
+                  scrollerRef={listPaneRef}
                   stickyRef={stickyRef}
                   isDesktop={isDesktop}
                 />

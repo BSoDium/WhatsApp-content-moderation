@@ -19,6 +19,8 @@ const meta = {
     initialLoadComplete: true,
     selectedId: null,
     isDesktop: true,
+    scrollerRef: { current: null },
+    stickyRef: { current: null },
     onSelect: fn(),
     onToggle: fn(async () => {}),
     onViewHistory: fn(),
