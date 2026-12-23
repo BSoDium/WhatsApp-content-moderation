@@ -5,6 +5,7 @@ import { Input } from '@/components/ui/input';
 import { Separator } from '@/components/ui/separator';
 import { Textarea } from '@/components/ui/textarea';
 import { ContactAvatar } from './ContactAvatar';
+import { GlassActionPill } from './GlassActionPill';
 import { GlassSwitch } from './GlassSwitch';
 import { SelfModerationNotice } from './SelfModerationNotice';
 import { SettingRow } from './SettingRow';
@@ -363,9 +364,9 @@ export const ContactDetailPanel = forwardRef<ContactDetailPanelHandle, ContactDe
               description={block ? `Until ${formatTimestamp(block.unblockAt)}` : entry?.escalationEnabled === false ? 'Escalation is off, so strikes never block this contact.' : 'Blocked when either strike counter reaches its limit.'}
               control={
                 block ? (
-                  <Button variant="outline" size="sm" disabled={pending.has('unblock')} onClick={() => withPending('unblock', () => runAndReport('unblock'))}>
+                  <GlassActionPill disabled={pending.has('unblock')} onClick={() => withPending('unblock', () => runAndReport('unblock'))}>
                     Unblock
-                  </Button>
+                  </GlassActionPill>
                 ) : (
                   <span className="text-muted-foreground">Not blocked</span>
                 )
@@ -476,9 +477,9 @@ export const ContactDetailPanel = forwardRef<ContactDetailPanelHandle, ContactDe
                   )}
                   {contextSaveState === 'idle' && contextDirty && 'Unsaved changes'}
                 </p>
-                <Button size="sm" onClick={saveContext} disabled={!contextDirty || contextSaveState === 'saving'} aria-busy={contextSaveState === 'saving'}>
-                  {contextSaveState === 'saving' ? 'Saving…' : contextSaveState === 'error' ? 'Retry save' : 'Save'}
-                </Button>
+                <GlassActionPill onClick={saveContext} disabled={!contextDirty || contextSaveState === 'saving'} aria-busy={contextSaveState === 'saving'}>
+                  {contextSaveState === 'saving' ? 'Saving…' : contextSaveState === 'error' ? 'Retry' : 'Save'}
+                </GlassActionPill>
               </div>
             </section>
           )}

@@ -34,7 +34,7 @@ export function PanelToolbar({ floating, openPanel, onSelect }: PanelToolbarProp
     <Tabs.Root value={selected} activationMode="manual">
       <Tabs.List asChild aria-label="Control panels">
         {/* The second canvas is the lens. It takes no optics, and the kit's shading makes it darker than the bar it slides over. */}
-        <GlassPill placement={floating ? 'floating' : 'resting'} className="isolate gap-0.5 p-1 [&>canvas~canvas]:transition-[filter] [&>canvas~canvas]:duration-200 data-glass-traveling:[&>canvas~canvas]:brightness-110 dark:data-glass-traveling:[&>canvas~canvas]:brightness-135">
+        <GlassPill placement={floating ? 'floating' : 'resting'} className="isolate gap-0.5 p-1 [&>canvas~canvas]:transition-[filter] [&>canvas~canvas]:duration-200 data-glass-traveling:[&>canvas~canvas]:brightness-110 dark:data-glass-traveling:[&>canvas~canvas]:brightness-110">
           <GlassLens value={selected} orientation="horizontal" />
           {TABS.map(({ name, label, icon: Icon }) => (
             <Tabs.Trigger
@@ -59,7 +59,7 @@ export function PanelToolbar({ floating, openPanel, onSelect }: PanelToolbarProp
                 <span
                   aria-hidden="true"
                   data-glass-highlight=""
-                  className="absolute inset-0 rounded-full bg-[#ededef] dark:bg-neutral-600 [[data-glass-moving]_&]:opacity-0"
+                  className="absolute inset-0 rounded-full bg-[#ededef] dark:bg-neutral-700 [[data-glass-moving]_&]:opacity-0"
                 />
               )}
               <Icon aria-hidden="true" className={cn('relative z-20 shrink-0', floating ? 'size-5.5' : 'size-4 @max-[42rem]/header:hidden')} />

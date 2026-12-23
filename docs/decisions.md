@@ -1971,12 +1971,19 @@ verbatim into `web/src/components/liquid-glass/` from upstream commit
 `eb79ea7`. Rows, cards, tables, inputs and sheets stay shadcn: the kit's own
 guidance is glass on controls and plain panels.
 
-The kit's default lighting darkens glass from the top and adds highlights below.
-Over this app's white pages the highlights clip and only the darkening is left,
-which reads as a grey, pressed-in pill. `GlassPill` turns that shading off
-through `GlassLayer`'s `optics` prop; the profile pill and the toolbar use it.
-It also keeps the glass from swelling: a bar that grows leaves its tabs behind,
-and the light the kit adds on a press hid the label in dark mode.
+The kit's default lighting is off everywhere (`web/src/lib/glassLook.ts`, passed
+through the `optics` prop). On a white page its highlights clip and leave a grey,
+pressed-in pill; on a dark one the rim light, inner shading and mirrored
+surroundings each draw their own band, so one edge reads as three. What is left
+is a tint, a frost and one hairline. Glass that carries text (the profile menu,
+the unsaved-changes dialog) is also nearly opaque and does not bend, because a
+bent, saturated page shows behind text as streaks and blobs of colour.
+
+`GlassPill` also keeps the glass from swelling: a bar that grows leaves its tabs
+behind, and the light the kit adds on a press hid the label in dark mode.
+Main actions (Save, Unblock) are `GlassActionPill`, a solid capsule that does
+swell. The kit's own action button splits a droplet off for its icon, which is
+more show than a settings form needs.
 
 The profile menu is `GlassMorph`, not the kit's popover. The popover hands over
 between the control's glass and the panel's, so the contents vanish, an empty

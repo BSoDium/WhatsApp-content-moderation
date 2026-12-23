@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
-import { Check } from 'lucide-react';
 import { Textarea } from '@/components/ui/textarea';
-import { GlassActionButton } from '@/components/liquid-glass/glass-action-button';
+import { GlassActionPill } from './GlassActionPill';
 import { ErrorBanner } from './ErrorBanner';
 import { Page } from './Page';
 import { usePolicy } from '@/lib/useSettings';
@@ -14,29 +13,26 @@ interface PolicyEditorProps {
 }
 
 const SAVED_CONFIRMATION_MS = 2000;
-// Outlasts the button's own reset, so it never greys out while it still reads "Saved".
-const DISABLE_AFTER_SAVE_MS = SAVED_CONFIRMATION_MS + 400;
+const SAVE_LABELS = { idle: 'Save', saving: 'Saving…', saved: 'Saved', error: 'Retry' };
 
 export function PolicyEditor({ isDesktop, draft, onDraftChange }: PolicyEditorProps) {
   const { text, loading, error, refresh, save } = usePolicy();
   const dirty = draft !== null;
 
-  // Saving clears `dirty`; without this the button would grey out before it could show that it worked.
-  const [confirming, setConfirming] = useState(false);
-  const confirmingTimeout = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  useEffect(() => () => clearTimeout(confirmingTimeout.current), []);
+  const [saveState, setSaveState] = useState<keyof typeof SAVE_LABELS>('idle');
+  const savedConfirmationTimeout = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(savedConfirmationTimeout.current), []);
 
-  // The button reads success or failure from this promise, so a refused save has to reject; ErrorBanner says why.
   async function handleSave() {
-    clearTimeout(confirmingTimeout.current);
-    setConfirming(true);
     const sent = draft ?? text;
+    setSaveState('saving');
     if (!(await save(sent))) {
-      setConfirming(false);
-      throw new Error('Policy was not saved');
+      setSaveState('error');
+      return;
     }
     onDraftChange((current) => (current === sent ? null : current));
-    confirmingTimeout.current = setTimeout(() => setConfirming(false), DISABLE_AFTER_SAVE_MS);
+    setSaveState('saved');
+    savedConfirmationTimeout.current = setTimeout(() => setSaveState('idle'), SAVED_CONFIRMATION_MS);
   }
 
   return (
@@ -53,19 +49,13 @@ export function PolicyEditor({ isDesktop, draft, onDraftChange }: PolicyEditorPr
       />
       <div className="flex items-center justify-end gap-3">
         {dirty && <p className="text-sm text-muted-foreground">Unsaved changes</p>}
-        <GlassActionButton
-          material="tinted"
-          className="bg-primary text-primary-foreground dark:bg-neutral-700 dark:text-white"
-          icon={<Check aria-hidden="true" />}
-          pendingLabel="Saving"
-          successLabel="Saved"
-          errorLabel="Not saved, retry"
-          resetAfter={SAVED_CONFIRMATION_MS}
-          disabled={!confirming && (!dirty || draft.trim().length === 0)}
-          onAction={handleSave}
+        <GlassActionPill
+          disabled={saveState !== 'idle' ? saveState !== 'error' : !dirty || draft.trim().length === 0}
+          aria-busy={saveState === 'saving'}
+          onClick={handleSave}
         >
-          Save
-        </GlassActionButton>
+          {SAVE_LABELS[saveState]}
+        </GlassActionPill>
       </div>
     </Page>
   );

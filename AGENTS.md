@@ -70,7 +70,7 @@ diff in this repo.
   a component that already exists. Don't restyle the generated files; compose
   them in feature components under `web/src/components/`.
 - Floating and tactile controls (the panel toolbar, on/off switches, the status
-  popover, the unsaved-changes dialog, the policy's Save) are
+  popover, the unsaved-changes dialog, main actions such as Save) are
   [Liquid Glass UI](https://github.com/bilalgursen/liquid-glass). Its files in
   `web/src/components/liquid-glass/` are verbatim copies: never edit, reformat
   or lint-fix them, customise through props and classes only, and keep
@@ -81,8 +81,9 @@ diff in this repo.
   look in plain CSS, because each glass switch owns a canvas and blocks
   scrolling from a touch that starts on it.
   Put clear glass on the page through `GlassPill` (`GlassMorph` when it opens
-  into a panel): the kit's default lighting
-  turns grey on a white page.
+  into a panel) and main actions on `GlassActionPill`. Looks live in
+  `web/src/lib/glassLook.ts`: one hairline and no kit lighting, which turns grey
+  on white and draws several edges on black.
 - `web/src/demo/` is the fake backend behind the Vercel live demo
   (`web/demo.html`). Nothing in `main.tsx` or the real components may import
   from it, so it never reaches `web/dist/`; keep `web/src/demo/settings.ts` in
