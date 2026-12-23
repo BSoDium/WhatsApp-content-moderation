@@ -5,7 +5,7 @@ import { useControlData } from '@/lib/useControlData';
 import { useStrikeLimits } from '@/lib/useStrikeLimits';
 import { useMediaQuery } from '@/lib/useMediaQuery';
 import { useViewportWidth } from '@/lib/useViewportWidth';
-import { detailPaneTarget, listPaneTarget } from '@/lib/paneLayout';
+import { detailPaneTarget, isWideViewport, listPaneTarget } from '@/lib/paneLayout';
 import { useAnimatePanes } from '@/lib/useAnimatePanes';
 import { useMeta } from '@/lib/useMeta';
 import { useShadowMode } from '@/lib/useShadowMode';
@@ -51,9 +51,9 @@ const PAGE_HEADINGS: Record<PanelName | 'contacts', { title: string; description
   activity: { title: 'Moderation activity', description: 'Every message this app has classified, warned about or deleted.' },
 };
 
-function headerPaddingTarget(isDesktop: boolean, expanded: boolean) {
+function headerPaddingTarget(isDesktop: boolean, compact: boolean) {
   if (!isDesktop) return { paddingTop: HEADER_PT_MOBILE };
-  return { paddingTop: expanded ? HEADER_PT_OPEN : HEADER_PT_BROWSING };
+  return { paddingTop: compact ? HEADER_PT_OPEN : HEADER_PT_BROWSING };
 }
 
 function App() {
@@ -166,6 +166,8 @@ function App() {
 
   const isDesktop = useMediaQuery(DESKTOP_QUERY);
   const viewportWidth = useViewportWidth();
+  const isWide = isDesktop && isWideViewport(viewportWidth);
+  const [searchSlot, setSearchSlot] = useState<HTMLElement | null>(null);
   const reduceMotion = useReducedMotion();
   // On desktop the detail pane is only reachable by keyboard/screen reader once its open transition completes.
   const [desktopDetailReady, setDesktopDetailReady] = useState(panelOpen);
@@ -291,18 +293,23 @@ function App() {
             <motion.div
               ref={headerRef}
               initial={false}
-              animate={headerPaddingTarget(isDesktop, panelOpen)}
+              animate={headerPaddingTarget(isDesktop, panelOpen || isWide)}
               transition={paneTransition}
               className="@container/header relative flex-none has-data-glass-expanded:z-30 px-4 pb-4 lg:px-8"
             >
-              <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3">
+              <div className="relative grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3">
                 {(!metaSettled || (meta && (meta.user || !meta.authRequired))) && (
                   <div className="col-start-2 row-span-2 row-start-1 flex min-w-0 self-start lg:col-start-1 lg:row-span-1 lg:mb-4 lg:self-center">
                     {meta ? <DiagnosticsPopover user={meta.user} lastRefreshedAt={lastRefreshedAt} streamLive={streamLive} /> : <SignedInUserSkeleton />}
                   </div>
                 )}
                 <h1 className="col-start-1 row-start-1 mb-1 min-w-0 self-start text-xl leading-tight font-semibold sm:text-2xl lg:row-start-2 lg:col-span-2">{heading.title}</h1>
-                <p className="col-start-1 row-start-2 self-start text-sm leading-relaxed text-muted-foreground sm:text-base lg:col-span-2 lg:row-start-3">
+                <p
+                  className={cn(
+                    'col-start-1 row-start-2 self-start text-sm leading-relaxed text-muted-foreground sm:text-base lg:col-span-2 lg:row-start-3',
+                    isWide && openPanel === null && 'max-w-[35.5rem]',
+                  )}
+                >
                   {openPanel === 'settings' ? <SaveStatusIndicator status={settingsSaveStatus} /> : heading.description}
                 </p>
                 {isDesktop && (
@@ -310,6 +317,8 @@ function App() {
                     <PanelToolbar floating={false} openPanel={openPanel} onSelect={(panel) => (panel ? showPanel(panel) : closePanel())} />
                   </div>
                 )}
+                {/* Takes what the description leaves, up to the width of the tab bar above it. */}
+                {isWide && <div ref={setSearchSlot} hidden={openPanel !== null} className="absolute right-0 bottom-0 w-[clamp(15rem,100cqw-36rem,28rem)]" />}
               </div>
               <AnimatePresence initial={false}>
                 {shadowMode && (
@@ -348,6 +357,8 @@ function App() {
                   initialLoadComplete={initialLoadComplete}
                   stickyRef={stickyRef}
                   isDesktop={isDesktop}
+                  columns={isWide}
+                  searchSlot={searchSlot}
                 />
               </div>
               {openPanel === 'settings' && <SettingsPanel isDesktop={isDesktop} onSaveStatusChange={setSettingsSaveStatus} />}
@@ -379,7 +390,7 @@ function App() {
             'fixed top-0 right-0 bottom-0 left-0 h-screen bg-background transition-transform duration-[250ms] ease-in-out',
             panelOpen ? 'translate-x-0' : 'translate-x-full',
             // `lg:translate-x-0` cancels the mobile CSS translate; alongside the `x` motion value the two compose and double the slide.
-            'lg:absolute lg:left-auto lg:bottom-auto lg:w-[50%] lg:translate-x-0 lg:overflow-hidden lg:border-l lg:border-transparent lg:transition-colors lg:duration-200 lg:ease-in-out',
+            'lg:absolute lg:left-auto lg:bottom-auto lg:translate-x-0 lg:overflow-hidden lg:border-l lg:border-transparent lg:transition-colors lg:duration-200 lg:ease-in-out',
             detailInteractive && 'lg:border-border',
           )}
         >

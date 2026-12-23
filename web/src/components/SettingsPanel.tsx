@@ -26,7 +26,11 @@ const SECTION_TITLES: Record<Setting['section'], string> = {
   calls: 'Nuisance calls',
 };
 
-const SECTION_ORDER: Setting['section'][] = ['general', 'classifier', 'warning', 'strikes', 'calls'];
+// Stacked, or side by side on a wide page. Fixed rather than balanced by CSS columns, so an error message can't push a section across while it is being edited.
+const SECTION_COLUMNS: Setting['section'][][] = [
+  ['general', 'classifier', 'warning'],
+  ['strikes', 'calls'],
+];
 
 // Mirrors validateValue() in src/store/settings.ts; the server's check stays authoritative.
 function clientValidationError(setting: Setting, raw: string): string | undefined {
@@ -135,32 +139,41 @@ export function SettingsPanel({ isDesktop, onSaveStatusChange }: SettingsPanelPr
     setValidationErrors((prev) => (prev[key] === validationError ? prev : { ...prev, [key]: validationError }));
   }
 
+  function renderSection(section: Setting['section']) {
+    const sectionSettings = settings.filter((s) => s.section === section);
+    if (sectionSettings.length === 0) return null;
+    return (
+      <section key={section}>
+        <h2 className="px-4 pb-2 font-semibold">{SECTION_TITLES[section]}</h2>
+        <div className="rounded-2xl bg-group px-4">
+          {sectionSettings.map((setting, i) => (
+            <div key={setting.key}>
+              {i > 0 && <Separator />}
+              <SettingRow
+                title={setting.label}
+                description={setting.description}
+                control={<SettingField setting={setting} pending={pendingKeys.has(setting.key)} installedModels={installedModels} onSave={save} onValidationChange={setValidationError} />}
+                error={validationErrors[setting.key] ?? (isModelMissing(setting, installedModels) ? <MissingModelHint model={setting.value} /> : undefined)}
+              />
+            </div>
+          ))}
+        </div>
+      </section>
+    );
+  }
+
   return (
     <Page label="Settings" isDesktop={isDesktop}>
       {error && <ErrorBanner error={{ ...error, retry: refresh }} onDismiss={() => {}} />}
-      {!loading &&
-        SECTION_ORDER.map((section) => {
-          const sectionSettings = settings.filter((s) => s.section === section);
-          if (sectionSettings.length === 0) return null;
-          return (
-            <section key={section}>
-              <h2 className="px-4 pb-2 font-semibold">{SECTION_TITLES[section]}</h2>
-              <div className="rounded-2xl bg-group px-4">
-                {sectionSettings.map((setting, i) => (
-                  <div key={setting.key}>
-                    {i > 0 && <Separator />}
-                    <SettingRow
-                      title={setting.label}
-                      description={setting.description}
-                      control={<SettingField setting={setting} pending={pendingKeys.has(setting.key)} installedModels={installedModels} onSave={save} onValidationChange={setValidationError} />}
-                      error={validationErrors[setting.key] ?? (isModelMissing(setting, installedModels) ? <MissingModelHint model={setting.value} /> : undefined)}
-                    />
-                  </div>
-                ))}
-              </div>
-            </section>
-          );
-        })}
+      {!loading && (
+        <div className="grid flex-none items-start gap-6 @min-[75rem]:grid-cols-2 @min-[75rem]:gap-3">
+          {SECTION_COLUMNS.map((sections) => (
+            <div key={sections[0]} className="flex min-w-0 flex-col gap-6">
+              {sections.map(renderSection)}
+            </div>
+          ))}
+        </div>
+      )}
     </Page>
   );
 }

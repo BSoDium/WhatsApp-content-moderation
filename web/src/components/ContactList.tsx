@@ -1,12 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
-import { useAutoAnimate } from '@formkit/auto-animate/react';
-import { Search } from 'lucide-react';
-import { Input } from '@/components/ui/input';
+import { useCallback, useMemo, useRef, useState, type RefObject } from 'react';
+import { createPortal } from 'react-dom';
 import { matchesQuery } from '@/lib/contact';
 import { clamp01, useScrollLinkedStyle } from '@/lib/useScrollLinkedStyle';
-import { fadeAndSlide } from '@/lib/listReorderAnimation';
+import { useContactListAnimation } from '@/lib/useContactListAnimation';
 import { useDebouncedValue } from '@/lib/useDebouncedValue';
-import { ContactRow, ContactRowSkeleton } from './ContactRow';
+import { ContactColumn } from './ContactColumn';
+import { ContactRow, ContactRowSkeletons } from './ContactRow';
+import { ContactSearch } from './ContactSearch';
 import type { StrikeLimits } from '@/lib/strikeLimits';
 import type { Contact, RosterEntry } from '@/lib/types';
 
@@ -22,6 +22,9 @@ interface ContactListProps {
   initialLoadComplete: boolean;
   stickyRef?: RefObject<HTMLDivElement | null>;
   isDesktop: boolean;
+  // Moderated and other contacts side by side, each scrolling on its own, with the search field moved out to `searchSlot`.
+  columns?: boolean;
+  searchSlot?: HTMLElement | null;
 }
 
 function sortedFiltered(contacts: Contact[], query: string): Contact[] {
@@ -31,11 +34,10 @@ function sortedFiltered(contacts: Contact[], query: string): Contact[] {
     .sort((a, b) => (b.lastMessageAt ?? 0) - (a.lastMessageAt ?? 0) || a.name.localeCompare(b.name));
 }
 
-const SKELETON_ROW_COUNT = 8;
 const FADE_RANGE_PX = 32;
 const SEARCH_DEBOUNCE_MS = 150;
 
-export function ContactList({ contacts, roster, strikeLimits, selectedId, onSelect, onToggle, onViewHistory, onUnblock, initialLoadComplete, stickyRef, isDesktop }: ContactListProps) {
+export function ContactList({ contacts, roster, strikeLimits, selectedId, onSelect, onToggle, onViewHistory, onUnblock, initialLoadComplete, stickyRef, isDesktop, columns = false, searchSlot = null }: ContactListProps) {
   const [query, setQuery] = useState('');
   const rootRef = useRef<HTMLDivElement>(null);
   const listScrollRef = useRef<HTMLUListElement | null>(null);
@@ -46,7 +48,7 @@ export function ContactList({ contacts, roster, strikeLimits, selectedId, onSele
   // Contacts land before the roster does; rows drawn on that partial data would sit under the skeleton and then reshuffle.
   const moderated = useMemo(() => (initialLoadComplete ? filtered.filter((contact) => monitoredIds.has(contact.id)) : []), [filtered, monitoredIds, initialLoadComplete]);
   const others = useMemo(() => (initialLoadComplete ? filtered.filter((contact) => !monitoredIds.has(contact.id)) : []), [filtered, monitoredIds, initialLoadComplete]);
-  const [listRef, setAnimationsEnabled] = useAutoAnimate(fadeAndSlide);
+  const listRef = useContactListAnimation(initialLoadComplete);
   const setListRef = useCallback(
     (element: HTMLUListElement | null) => {
       listScrollRef.current = element;
@@ -59,32 +61,50 @@ export function ContactList({ contacts, roster, strikeLimits, selectedId, onSele
   const applyFade = useCallback((scroller: HTMLElement) => {
     rootRef.current?.style.setProperty('--fade', String(clamp01(scroller.scrollTop / FADE_RANGE_PX)));
   }, []);
-  useScrollLinkedStyle(listScrollRef, isDesktop, applyFade);
+  useScrollLinkedStyle(listScrollRef, isDesktop && !columns, applyFade);
 
-  // Animations stay off until the first fetch settles, or auto-animate would play add/reorder for the whole list on every load.
-  useEffect(() => {
-    if (!initialLoadComplete) {
-      setAnimationsEnabled(false);
-      return;
-    }
-    const frame = requestAnimationFrame(() => setAnimationsEnabled(true));
-    return () => cancelAnimationFrame(frame);
-  }, [initialLoadComplete, setAnimationsEnabled]);
+  const search = <ContactSearch query={query} onQueryChange={setQuery} />;
+
+  function renderRows(section: Contact[], monitored: boolean) {
+    return section.map((contact, index) => (
+      <ContactRow
+        key={contact.id}
+        contact={contact}
+        monitored={monitored}
+        selected={contact.id === selectedId}
+        first={index === 0}
+        last={index === section.length - 1}
+        onSelect={onSelect}
+        entry={rosterById.get(contact.id)}
+        strikeLimits={strikeLimits}
+        onToggle={onToggle}
+        onViewHistory={onViewHistory}
+        onUnblock={onUnblock}
+      />
+    ));
+  }
+
+  if (columns) {
+    const searching = debouncedQuery.trim() !== '';
+    return (
+      <>
+        {searchSlot && createPortal(search, searchSlot)}
+        <div className="grid min-h-0 flex-1 grid-cols-2 gap-3 pt-2">
+          <ContactColumn title="Moderated" count={moderated.length} loading={!initialLoadComplete} emptyText={searching ? 'No matches here.' : 'Nobody yet. Flip a switch to moderate a contact.'}>
+            {renderRows(moderated, true)}
+          </ContactColumn>
+          <ContactColumn title="Other contacts" count={others.length} loading={!initialLoadComplete} emptyText={searching ? 'No matches here.' : 'No other contacts.'}>
+            {renderRows(others, false)}
+          </ContactColumn>
+        </div>
+      </>
+    );
+  }
 
   return (
     <div ref={rootRef} className="flex flex-col lg:min-h-0 lg:flex-1">
       <div ref={stickyRef} className="relative z-20 flex-none bg-background pt-2 pb-4 max-lg:sticky max-lg:top-0 lg:pt-0 lg:pb-0">
-        <div className="relative">
-          <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-          <Input
-            type="search"
-            placeholder="Search by name or number"
-            aria-label="Search by name or number"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            className="h-10 rounded-full border-transparent bg-group pr-4 pl-10 dark:bg-group [&::-webkit-search-cancel-button]:opacity-60 [&::-webkit-search-cancel-button]:grayscale"
-          />
-        </div>
+        {search}
         <div
           aria-hidden="true"
           style={{ opacity: 'var(--fade, 0)' }}
@@ -98,44 +118,14 @@ export function ContactList({ contacts, roster, strikeLimits, selectedId, onSele
           aria-label="Contacts"
           aria-busy={!initialLoadComplete}
         >
-          {!initialLoadComplete && Array.from({ length: SKELETON_ROW_COUNT }, (_, i) => <ContactRowSkeleton key={`skeleton-${i}`} first={i === 0} last={i === SKELETON_ROW_COUNT - 1} />)}
+          {!initialLoadComplete && <ContactRowSkeletons />}
           {initialLoadComplete && filtered.length === 0 && (
             <li className="py-6 text-center text-muted-foreground">{contacts.length === 0 ? 'No contacts to show.' : 'No contacts match your search.'}</li>
           )}
           {moderated.length > 0 && <SectionHeading key="heading-moderated" title="Moderated" count={moderated.length} />}
-          {moderated.map((contact, index) => (
-            <ContactRow
-              key={contact.id}
-              contact={contact}
-              monitored={true}
-              selected={contact.id === selectedId}
-              first={index === 0}
-              last={index === moderated.length - 1}
-              onSelect={onSelect}
-              entry={rosterById.get(contact.id)}
-              strikeLimits={strikeLimits}
-              onToggle={onToggle}
-              onViewHistory={onViewHistory}
-              onUnblock={onUnblock}
-            />
-          ))}
+          {renderRows(moderated, true)}
           {others.length > 0 && <SectionHeading key="heading-others" title="Other contacts" count={others.length} />}
-          {others.map((contact, index) => (
-            <ContactRow
-              key={contact.id}
-              contact={contact}
-              monitored={false}
-              selected={contact.id === selectedId}
-              first={index === 0}
-              last={index === others.length - 1}
-              onSelect={onSelect}
-              entry={rosterById.get(contact.id)}
-              strikeLimits={strikeLimits}
-              onToggle={onToggle}
-              onViewHistory={onViewHistory}
-              onUnblock={onUnblock}
-            />
-          ))}
+          {renderRows(others, false)}
         </ul>
       </div>
     </div>

@@ -11,8 +11,8 @@ export function StatsCards({ stats }: { stats: Stats | null }) {
   const maxCount = topCategories[0]?.count ?? 0;
 
   return (
-    <div className="space-y-6">
-      <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3" aria-busy={!stats}>
+    <div className="grid flex-none gap-6 @min-[75rem]:grid-cols-2 @min-[75rem]:gap-3">
+      <dl className="grid grid-cols-2 content-start gap-2 sm:grid-cols-3 sm:gap-3" aria-busy={!stats}>
         {CARD_KEYS.map((key) => (
           <StatTile key={key} def={STAT_TILES[key]} value={stats && tileValue(stats, key)} />
         ))}
