@@ -24,6 +24,7 @@ import { planPopState } from '@/lib/popStatePlan';
 import { historyIndex, popUrlStateIfPrevious, readUrlState, sameUrlState, toUrlState, writeUrlState, type PanelName, type UrlState } from '@/lib/urlState';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { ContactList } from '@/components/ContactList';
+import { BottomEdgeFade } from '@/components/BottomEdgeFade';
 import { ContactDetailPanel, type ContactDetailPanelHandle } from '@/components/ContactDetailPanel';
 import { OverviewStats } from '@/components/OverviewStats';
 import { ActivityPanel } from '@/components/ActivityPanel';
@@ -472,7 +473,8 @@ function App() {
           </motion.section>
         </div>
 
-        {/* Before the detail pane in the DOM, so an open contact covers it. */}
+        {/* Both before the detail pane in the DOM, so an open contact covers them. */}
+        <BottomEdgeFade className="fixed" />
         {!isDesktop && (
           <div inert={panelOpen} className="pointer-events-none fixed inset-x-0 bottom-(--floating-bottom) flex justify-center *:pointer-events-auto">
             <PanelToolbar placement="floating" openPanel={openPanel} onSelect={(panel) => (panel ? showPanel(panel) : closePanel())} />
@@ -515,6 +517,7 @@ function App() {
             onSetBlockBackoffMax={setBlockBackoffMax}
             onViewHistory={viewHistory}
           />
+          <BottomEdgeFade className="absolute" />
         </motion.section>
 
         <motion.div
