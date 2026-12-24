@@ -6,9 +6,11 @@ import { TailscaleLogo } from '@/components/TailscaleLogo';
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
 import type { UnreachableReason } from '@/lib/serverReachability';
 import { tailscaleAppUrl } from '@/lib/tailscaleApp';
+import { cn } from '@/lib/utils';
 
 // A refused connection fails within a frame, and a label that flashes reads as a glitch.
 const MIN_CHECKING_MS = 700;
+const BUTTON_HEIGHT = 'h-11 sm:h-9';
 
 interface ServerUnreachableProps {
   reason: UnreachableReason;
@@ -58,16 +60,17 @@ export function ServerUnreachable({ reason, onTailnet, onRetry, userAgent = navi
       </EmptyHeader>
       <EmptyContent className="gap-4">
         {tailscaleUrl ? (
-          <>
-            <GlassActionPill className="h-11 min-w-44" onClick={() => window.location.assign(tailscaleUrl)}>
-              Open Tailscale
-            </GlassActionPill>
-            <PillButton className="h-11 min-w-44" disabled={checking} onClick={handleRetry}>
+          // The order of an Apple alert: the suggested action comes last.
+          <div className="grid w-full max-w-80 grid-cols-2 gap-3 sm:max-w-72">
+            <PillButton className={cn(BUTTON_HEIGHT, 'text-sm')} disabled={checking} onClick={handleRetry}>
               {retryLabel}
             </PillButton>
-          </>
+            <GlassActionPill className={cn(BUTTON_HEIGHT, 'px-3')} onClick={() => window.location.assign(tailscaleUrl)}>
+              Open Tailscale
+            </GlassActionPill>
+          </div>
         ) : (
-          <GlassActionPill className="h-11 min-w-36" disabled={checking} onClick={handleRetry}>
+          <GlassActionPill className={cn(BUTTON_HEIGHT, 'min-w-36')} disabled={checking} onClick={handleRetry}>
             {retryLabel}
           </GlassActionPill>
         )}
