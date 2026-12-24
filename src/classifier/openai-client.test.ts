@@ -245,7 +245,7 @@ test('spells the schema out when FreeLLMAPI reports that the model ignored it', 
 test('a verdict drafted while reasoning is never the answer', async () => {
   responder = (_seen, res) => reply(res, 200, { choices: [{ message: { content: '<think>First guess: {"flagged":true} no.</think>Not a violation.' } }] });
   const undecided = await client().chat({ model: 'drafts', messages: [], format: SCHEMA });
-  assert.equal(undecided.message.content, 'Not a violation.');
+  assert.throws(() => JSON.parse(undecided.message.content));
 
   responder = (_seen, res) => reply(res, 200, { choices: [{ message: { content: '<think> </think> Hello' } }] });
   const text = await client().chat({ model: 'drafts', messages: [] });
@@ -256,4 +256,8 @@ test('a server that quotes the key back does not get it into the error', async (
   responder = (_seen, res) => reply(res, 401, { error: 'Invalid token Bearer sk-test' });
 
   await assert.rejects(client().chat({ model: 'm', messages: [] }), (err: Error) => !err.message.includes('sk-test') && err.message.includes('[key]'));
+  await assert.rejects(client({ apiKey: ' sk-test ' }).chat({ model: 'm', messages: [] }), (err: Error) => !err.message.includes('sk-test'));
+
+  responder = (_seen, res) => res.writeHead(401).end(`sk\\/a+b ${encodeURIComponent('sk/a+b')}`);
+  await assert.rejects(client({ apiKey: 'sk/a+b' }).chat({ model: 'm', messages: [] }), (err: Error) => !/a\+b|a%2Bb/.test(err.message));
 });

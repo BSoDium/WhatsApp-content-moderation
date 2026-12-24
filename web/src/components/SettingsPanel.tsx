@@ -211,6 +211,8 @@ function SettingField({ setting, pending, modelLists, invalid, noteId, onSave, o
         className="absolute top-1/2 right-1 -translate-y-1/2"
         aria-label={`Remove the saved ${setting.label}`}
         disabled={pending}
+        // Or a half-typed key would lose focus, be saved, and swallow the click.
+        onMouseDown={(e) => e.preventDefault()}
         onClick={() => commit('')}
       >
         <X />

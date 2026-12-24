@@ -187,6 +187,7 @@ export async function classifyMessage(
       options: { temperature: 0 },
     });
 
+    if (response.done_reason === 'length') throw new Error('classifier response was cut off');
     const parsed: unknown = JSON.parse(response.message.content);
     if (typeof parsed !== 'object' || parsed === null) {
       throw new Error(`malformed classifier response: ${response.message.content}`);
@@ -199,7 +200,7 @@ export async function classifyMessage(
     return {
       ok: true,
       flagged: result.flagged,
-      category: typeof result.category === 'string' ? result.category : result.flagged ? UNNAMED_CATEGORY : 'none',
+      category: typeof result.category === 'string' && result.category.trim() !== '' ? result.category : result.flagged ? UNNAMED_CATEGORY : 'none',
       reason: typeof result.reason === 'string' ? result.reason : '',
     };
   } catch (err) {

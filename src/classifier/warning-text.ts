@@ -1,5 +1,6 @@
 import { classifierModel, configuredProvider, createLlmClient } from './llm-client.ts';
 import type { LlmClient } from './llm-client.ts';
+import { withoutReasoning } from './json-reply.ts';
 import { getNumberSetting, getRawSetting } from '../store/settings.ts';
 
 // WARNING_MODEL names an Ollama model; empty (its manifest default) means "same as the classifier", so `||` not `??`.
@@ -38,7 +39,10 @@ function looksLikeRefusal(text: string): boolean {
   return REFUSAL_PATTERN.test(text);
 }
 
-type WarningFailure = 'empty' | 'refused' | 'too_long';
+// What a model's reasoning or chat template leaves behind when it isn't in a form withoutReasoning knows.
+const LEFTOVER_MARKUP = /<\/?[a-z_]+>|<\||\[\/?THINK\]|◁/i;
+
+type WarningFailure = 'markup' | 'empty' | 'refused' | 'too_long';
 
 // `cutOff` is Ollama's done_reason 'length': the reply stopped at WARNING_MAX_TOKENS, not at the end of a sentence.
 export type GeneratedText = string | { text: string; cutOff: boolean };
@@ -58,6 +62,7 @@ function checkWarning(generated: GeneratedText, maxLength: number): CheckedWarni
   const text = sanitizeWarning(raw);
   if (cutOff) return { ok: false, error: `warning message cut off at the token limit: ${text}`, failure: 'too_long' };
   if (!text) return { ok: false, error: 'empty warning message generated', failure: 'empty' };
+  if (LEFTOVER_MARKUP.test(text)) return { ok: false, error: `model markup in the warning: ${text}`, failure: 'markup' };
   if (looksLikeRefusal(text)) return { ok: false, error: `model refused to write the warning: ${text}`, failure: 'refused' };
   if (text.length > maxLength) {
     return { ok: false, error: `warning message too long (${text.length} > ${maxLength}): ${text}`, failure: 'too_long' };
@@ -102,5 +107,5 @@ export async function generateChecked(
 }
 
 export function generatedText(response: { message: { content: string }; done_reason?: string }): GeneratedText {
-  return { text: response.message.content, cutOff: response.done_reason === 'length' };
+  return { text: withoutReasoning(response.message.content), cutOff: response.done_reason === 'length' };
 }

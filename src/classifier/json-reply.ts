@@ -27,49 +27,39 @@ function hasKeys(reply: Record<string, unknown>, keys: readonly string[], proper
   });
 }
 
-// The index after the brace closing the one at `start`, or -1 when it never closes.
-function objectEnd(text: string, start: number): number {
-  let depth = 0;
-  let inString = false;
-  for (let i = start; i < text.length; i++) {
-    const char = text[i];
-    if (inString) {
-      if (char === '\\') i++;
-      else if (char === '"') inString = false;
-    } else if (char === '"') inString = true;
-    else if (char === '{') depth++;
-    else if (char === '}' && --depth === 0) return i + 1;
-  }
-  return -1;
-}
+const REASONING_START = /<(?:think|thinking|thought|reasoning)>|\[THINK\]|◁think▷/i;
+const REASONING_END = /<\/(?:think|thinking|thought|reasoning)>|\[\/THINK\]|◁\/think▷/gi;
+const FENCED_OBJECT = /^([^{}`]*)```(?:json)?\s*(\{[\s\S]*\})\s*```$/i;
 
 /** Removes the reasoning some models write before their answer, including a block cut off before it closed. */
 export function withoutReasoning(content: string): string {
-  return content
-    .replace(/<think(?:ing)?>[\s\S]*?<\/think(?:ing)?>/gi, '')
-    .replace(/^[\s\S]*<\/think(?:ing)?>/i, '')
-    .replace(/<think(?:ing)?>[\s\S]*$/i, '')
-    .trim();
+  const end = [...content.matchAll(REASONING_END)].at(-1);
+  const answer = end ? content.slice(end.index + end[0].length) : content;
+  const unfinished = answer.search(REASONING_START);
+  return (unfinished === -1 ? answer : answer.slice(0, unfinished)).trim();
+}
+
+function fencedObject(text: string, allowLeadIn: boolean): string {
+  const [, leadIn, object] = FENCED_OBJECT.exec(text) ?? [];
+  return object !== undefined && (allowLeadIn || leadIn === '') ? object : '';
 }
 
 /**
- * Finds the JSON object in a model's reply, dropping the code fence or prose
- * around it. Returns null when no object carries the required keys with the
- * right types, or when several do and disagree: a guess between two verdicts
- * could delete a harmless message.
+ * Returns the JSON object a model replied with, or null when the reply isn't
+ * exactly one object carrying the required keys with the right types. Only a
+ * code fence, one line of introduction to it and leading reasoning are
+ * tolerated around it. An object found anywhere else may be a draft verdict,
+ * or text the contact wrote and the model quoted.
  */
 export function extractJsonReply(content: string, { format = {}, requiredKeys }: ReplyShape): string | null {
   const keys = requiredKeys ?? format.required ?? [];
-  const found: { text: string; answer: string }[] = [];
+  const whole = content.trim();
+  const answer = withoutReasoning(content);
 
-  for (let start = content.indexOf('{'); start !== -1; ) {
-    const end = objectEnd(content, start);
-    const text = end === -1 ? '' : content.slice(start, end);
+  // The untouched reply comes first: a tag inside its strings is a quote, not reasoning.
+  for (const text of [whole, fencedObject(whole, false), answer, fencedObject(answer, true)]) {
     const reply = parseObject(text);
-    if (reply && hasKeys(reply, keys, format.properties)) found.push({ text, answer: JSON.stringify(keys.map((key) => reply[key])) });
-    start = content.indexOf('{', reply ? end : start + 1);
+    if (reply) return hasKeys(reply, keys, format.properties) ? text : null;
   }
-
-  if (found.some(({ answer }) => answer !== found[0].answer)) return null;
-  return found.at(0)?.text ?? null;
+  return null;
 }

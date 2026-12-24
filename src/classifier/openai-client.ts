@@ -54,6 +54,12 @@ function responseFormat({ format }: ChatRequest, downgrades: ReadonlySet<Downgra
   return { type: 'json_schema', json_schema: { name: 'response', strict: false, schema: format } };
 }
 
+// A server can quote the key as sent, JSON-escaped or URL-encoded.
+function spellings(key: string): string[] {
+  const escaped = JSON.stringify(key).slice(1, -1);
+  return [key, escaped, escaped.replaceAll('/', '\\/'), encodeURIComponent(key)];
+}
+
 function requestBody(request: ChatRequest, downgrades: ReadonlySet<Downgrade>) {
   const { model, messages, format, options } = request;
   const jsonMode = format !== undefined && downgrades.has('json_mode');
@@ -85,12 +91,14 @@ function nextDowngrade(errorBody: string, request: ChatRequest, applied: Readonl
  * non-2xx status or a reply with no text, like the Ollama client, so callers'
  * fail-open handling is identical for both.
  */
-export function createOpenAiClient({ baseUrl, apiKey, timeoutMs }: OpenAiClientConfig): LlmClient {
+export function createOpenAiClient({ baseUrl, apiKey: rawKey, timeoutMs }: OpenAiClientConfig): LlmClient {
+  const apiKey = rawKey.trim();
+  const keySpellings = apiKey ? spellings(apiKey) : [];
   const root = withoutTrailingSlashes(baseUrl.trim());
 
   // Error text reaches the logs and the Settings page, and some servers quote the key they refuse.
   function redacted(text: string): string {
-    return apiKey ? text.replaceAll(apiKey, REDACTED_KEY) : text;
+    return keySpellings.reduce((cleaned, spelling) => cleaned.replaceAll(spelling, REDACTED_KEY), text);
   }
 
   async function call(path: string, init: RequestInit, signal: AbortSignal): Promise<Response> {
@@ -126,7 +134,7 @@ export function createOpenAiClient({ baseUrl, apiKey, timeoutMs }: OpenAiClientC
     const choice = ((await res.json()) as CompletionResponse).choices?.[0];
     const content = choice?.message?.content;
     if (typeof content !== 'string') throw new Error('LLM provider returned no message content');
-    const result: ChatResponse = { message: { content: withoutReasoning(content) } };
+    const result: ChatResponse = { message: { content } };
     if (choice?.finish_reason === 'length') result.done_reason = 'length';
     return result;
   }
@@ -140,7 +148,8 @@ export function createOpenAiClient({ baseUrl, apiKey, timeoutMs }: OpenAiClientC
       const downgrades = new Set(knownDowngrades.get(cacheKey));
 
       const reply = await complete(request, downgrades, cacheKey, signal);
-      if (request.format === undefined || reply.done_reason === 'length') return reply;
+      if (request.format === undefined) return { ...reply, message: { content: withoutReasoning(reply.message.content) } };
+      if (reply.done_reason === 'length') return reply;
       const json = extractJsonReply(reply.message.content, request);
       if (json !== null) return { ...reply, message: { content: json } };
       if (downgrades.has('json_mode')) return reply;

@@ -109,7 +109,11 @@ export function withFallback(primary: LlmClient, createFallback: () => LlmClient
 
 export function ollamaLlmClient(ollama: Ollama): LlmClient {
   return {
-    chat: ({ model, messages, format, options }) => ollama.chat({ model, messages, format, options }),
+    chat: async ({ model, messages, format, options, requiredKeys }) => {
+      const reply = await ollama.chat({ model, messages, format, options });
+      const json = format && extractJsonReply(reply.message.content, { format, requiredKeys });
+      return json ? { ...reply, message: { content: json } } : reply;
+    },
     listModels: async () => (await ollama.list()).models.map(({ name, size }) => ({ name, sizeBytes: size })),
   };
 }
