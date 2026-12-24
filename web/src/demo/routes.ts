@@ -1,4 +1,4 @@
-import type { OverrideCommand } from '@/lib/types';
+import type { FeedbackKind, OverrideCommand } from '@/lib/types';
 import type { CommandResult, DemoBackend } from './backend';
 import { DEMO_USER } from './tailnet';
 
@@ -8,7 +8,8 @@ export interface DemoResponse {
 }
 
 const OVERRIDE_COMMANDS: ReadonlySet<string> = new Set<OverrideCommand>(['pause', 'resume', 'unblock', 'reset-strikes']);
-const MAX_CORRECTION_NOTE_LENGTH = 500;
+const MAX_FEEDBACK_NOTE_LENGTH = 500;
+const FEEDBACK_KINDS: ReadonlySet<unknown> = new Set<FeedbackKind>(['false_positive', 'false_negative', 'confirmed_flag', 'confirmed_pass']);
 
 function fromResult(result: CommandResult, status = 200): DemoResponse {
   return result.ok ? { status, body: result.body } : { status: result.status, body: { error: result.error } };
@@ -99,12 +100,15 @@ export function handleDemoRequest(backend: DemoBackend, method: string, url: URL
     };
   }
 
-  if (method === 'POST' && segments.length === 3 && segments[0] === 'audit-log' && segments[2] === 'correction') {
-    if (body.kind !== 'false_positive' && body.kind !== 'false_negative') return badRequest("kind must be 'false_positive' or 'false_negative'");
-    if (body.note !== undefined && (typeof body.note !== 'string' || body.note.length > MAX_CORRECTION_NOTE_LENGTH)) {
-      return badRequest(`note must be a string of at most ${MAX_CORRECTION_NOTE_LENGTH} characters`);
+  if (segments.length === 3 && segments[0] === 'audit-log' && segments[2] === 'feedback') {
+    const entryId = Number(segments[1]);
+    if (method === 'DELETE') return fromResult(backend.removeFeedback(entryId));
+    if (method === 'POST') {
+      const { kind, note } = body;
+      if (!FEEDBACK_KINDS.has(kind)) return badRequest(`kind must be one of ${[...FEEDBACK_KINDS].join(', ')}`);
+      if (note !== undefined && (typeof note !== 'string' || note.length > MAX_FEEDBACK_NOTE_LENGTH)) return badRequest(`note must be a string of at most ${MAX_FEEDBACK_NOTE_LENGTH} characters`);
+      return fromResult(backend.giveFeedback(entryId, kind as FeedbackKind, note));
     }
-    return fromResult(backend.markCorrection(Number(segments[1]), body.kind, typeof body.note === 'string' ? body.note : undefined), 201);
   }
 
   if (method === 'POST' && segments.length === 1 && segments[0] === 'policy') {

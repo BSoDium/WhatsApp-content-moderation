@@ -1,5 +1,5 @@
 // Sample data for Storybook stories only; nothing under src/ imports this at runtime.
-import type { AuditLogEntry, Contact, RosterEntry, ServerStatus, SignedInUser, Setting, Stats } from './types';
+import type { AuditLogEntry, Contact, Feedback, RosterEntry, ServerStatus, SignedInUser, Setting, Stats } from './types';
 
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
@@ -97,6 +97,13 @@ export const FIXTURE_STATS_EMPTY: Stats = {
   totalWarningsSent: 0,
   totalClassifierErrors: 0,
   byCategory: [],
+};
+
+export const FIXTURE_FEEDBACK_UNDONE: Feedback = {
+  kind: 'false_positive',
+  note: 'We were joking',
+  createdAt: Date.now() - MINUTE_MS,
+  undo: { strikeReverted: true, messageRestored: 'done', warningWithdrawn: 'done', contactUnblocked: 'done', keepingStrike: 0 },
 };
 
 export const FIXTURE_AUDIT_LOG: AuditLogEntry[] = [

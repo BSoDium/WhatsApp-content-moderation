@@ -1,4 +1,4 @@
-import type { AuditAction, AuditLogEntry, CorrectionKind } from './types';
+import type { AuditAction } from './types';
 
 type BadgeVariant = 'default' | 'secondary' | 'destructive' | 'outline';
 
@@ -16,6 +16,7 @@ export const ACTION_META: Record<AuditAction, ActionMeta> = {
   delete_failed: { label: 'Delete failed', badgeVariant: 'destructive' },
   warn_failed: { label: 'Warning failed', badgeVariant: 'destructive', description: 'Deleted, but the warning could not be sent, so no strike was recorded' },
   warning_sent: { label: 'Warning sent', badgeVariant: 'secondary' },
+  warning_withdrawn: { label: 'Warning undone', badgeVariant: 'outline', description: 'Every message it was about was restored' },
   outgoing: { label: 'Sent by you', badgeVariant: 'outline', description: 'Your own message, kept only as classifier context' },
   none: { label: 'Passed', badgeVariant: 'outline' },
   classifier_error: { label: 'Classifier error', badgeVariant: 'destructive' },
@@ -30,6 +31,9 @@ export const ACTION_META: Record<AuditAction, ActionMeta> = {
   call_shadow: { label: 'Shadow mode (call)', badgeVariant: 'secondary' },
 };
 
+// Shown in place of the action once feedback has undone it.
+export const RESTORED_META: ActionMeta = { label: 'Restored', badgeVariant: 'outline', description: 'Removed by mistake, then restored by you' };
+
 // Every value the filter's Select offers — the order they're listed in.
 export const ACTION_FILTER_OPTIONS: AuditAction[] = [
   'delete+warn',
@@ -37,6 +41,7 @@ export const ACTION_FILTER_OPTIONS: AuditAction[] = [
   'delete_failed',
   'warn_failed',
   'warning_sent',
+  'warning_withdrawn',
   'outgoing',
   'none',
   'classifier_error',
@@ -85,19 +90,3 @@ export function formatCategory(category: string): string {
   const spaced = category.replace(/_/g, ' ');
   return spaced.charAt(0).toUpperCase() + spaced.slice(1);
 }
-
-// Mirrors markCorrection's eligibility in src/store/corrections.ts, so the UI only offers what the server will accept.
-const FLAGGED_ACTIONS: ReadonlySet<AuditAction> = new Set(['delete+warn', 'delete', 'warn_failed', 'shadow']);
-const UNFLAGGED_ACTIONS: ReadonlySet<AuditAction> = new Set(['none', 'shadow']);
-
-export function correctableKind(entry: AuditLogEntry): CorrectionKind | null {
-  if (entry.correction || entry.direction !== 'them' || !entry.classificationOk) return null;
-  if (entry.flagged === true && FLAGGED_ACTIONS.has(entry.action)) return 'false_positive';
-  if (entry.flagged === false && UNFLAGGED_ACTIONS.has(entry.action)) return 'false_negative';
-  return null;
-}
-
-export const CORRECTION_LABEL: Record<CorrectionKind, string> = {
-  false_positive: 'False positive',
-  false_negative: 'False negative',
-};

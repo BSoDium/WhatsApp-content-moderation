@@ -147,32 +147,64 @@ describe('strike engine', () => {
   });
 });
 
-describe('marking corrections', () => {
-  function backendWithOneStrike() {
+describe('feedback', () => {
+  function backendWithStrikes(count: number) {
     const backend = new DemoBackend(NOW);
     backend.setSetting('SHADOW_MODE', '0');
+    backend.setSetting('STRIKE_COOLDOWN_MS', '0');
     const person = firstMonitored('spammer');
-    ingestFlagged(backend, person.id, FLAGGED_INCOMING.spammer[0], NOW, createRandom(1));
+    for (let i = 0; i < count; i++) ingestFlagged(backend, person.id, FLAGGED_INCOMING.spammer[0], NOW + i * 60_000, createRandom(1));
+    const actions = () => backend.auditPage(new URLSearchParams()).entries.map((entry) => entry.action);
     const flagged = backend.auditPage(new URLSearchParams()).entries.find((entry) => entry.action === 'delete+warn');
-    if (!flagged) throw new Error('no strike-opening entry was logged');
-    return { backend, person, flagged };
+    const state = backend.contact(person.id);
+    if (!flagged || !state) throw new Error('no strike-opening entry was logged');
+    return { backend, state, flagged, actions };
   }
 
-  it('gives the strike back for a false positive and refuses a second mark', () => {
-    const { backend, person, flagged } = backendWithOneStrike();
-    expect(backend.contact(person.id)?.strikeCount).toBe(1);
+  it('gives the strike and the warning back for a wrong removal, once', () => {
+    const { backend, state, flagged, actions } = backendWithStrikes(1);
 
-    const result = backend.markCorrection(flagged.id, 'false_positive', 'banter', NOW);
-    expect(result).toMatchObject({ ok: true, body: { kind: 'false_positive', note: 'banter', strikeReverted: true } });
-    expect(backend.contact(person.id)?.strikeCount).toBe(0);
+    const result = backend.giveFeedback(flagged.id, 'false_positive', 'banter', NOW);
 
-    expect(backend.markCorrection(flagged.id, 'false_positive', undefined, NOW)).toMatchObject({ ok: false, status: 409 });
-    expect(backend.contact(person.id)?.strikeCount).toBe(0);
+    expect(result).toMatchObject({ ok: true, body: { feedback: { kind: 'false_positive', note: 'banter', undo: { strikeReverted: true, messageRestored: 'done', warningWithdrawn: 'done', contactUnblocked: null } } } });
+    expect(state.strikeCount).toBe(0);
+    expect(actions()).toEqual(['warning_withdrawn', 'delete+warn']);
+    expect(backend.giveFeedback(flagged.id, 'false_positive', undefined, NOW)).toMatchObject({ ok: false, status: 409 });
+    expect(backend.removeFeedback(flagged.id)).toMatchObject({ ok: false, status: 409 });
   });
 
-  it('refuses a kind that does not match the classifier verdict', () => {
-    const { backend, flagged } = backendWithOneStrike();
+  it('lifts the block the message set off, and keeps the other strikes', () => {
+    const threshold = new DemoBackend(NOW).settingNumber('STRIKE_THRESHOLD');
+    const { backend, state, flagged } = backendWithStrikes(threshold);
+    expect(state.block).not.toBeNull();
 
-    expect(backend.markCorrection(flagged.id, 'false_negative', undefined, NOW)).toMatchObject({ ok: false, status: 422 });
+    expect(backend.giveFeedback(flagged.id, 'false_positive', undefined, NOW)).toMatchObject({ body: { feedback: { undo: { contactUnblocked: 'done' } } } });
+
+    expect(state.block).toBeNull();
+    expect(state.strikeCount).toBe(threshold - 1);
+  });
+
+  it('leaves a block changed by hand in place', () => {
+    const { backend, state, flagged } = backendWithStrikes(new DemoBackend(NOW).settingNumber('STRIKE_THRESHOLD'));
+    backend.blockByHand(flagged.contactId, null, NOW);
+
+    backend.giveFeedback(flagged.id, 'false_positive', undefined, NOW);
+
+    expect(state.block).toEqual({ unblockAt: null });
+  });
+
+  it('records agreement without undoing anything, and takes it back', () => {
+    const { backend, state, flagged } = backendWithStrikes(1);
+
+    expect(backend.giveFeedback(flagged.id, 'confirmed_flag', undefined, NOW)).toMatchObject({ body: { feedback: { undo: null } } });
+    expect(state.strikeCount).toBe(1);
+    expect(backend.removeFeedback(flagged.id)).toMatchObject({ ok: true });
+    expect(flagged.feedback).toBeNull();
+  });
+
+  it('refuses a kind that does not match the verdict', () => {
+    const { backend, flagged } = backendWithStrikes(1);
+
+    expect(backend.giveFeedback(flagged.id, 'false_negative', undefined, NOW)).toMatchObject({ ok: false, status: 422 });
   });
 });
