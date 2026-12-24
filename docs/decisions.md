@@ -2224,10 +2224,13 @@ the status bar it ignores the page's `theme-color` tags.
 
 ## Size of the glyph in the app icons
 
-The glyph fills 71% of `icon-*.png` and `apple-touch-icon.png`, as in WhatsApp's own
-icon. The maskable icon stops at 62%, with the glyph moved 2% up and right: Chrome
-uses that one file for both the Mac Dock and Android, where a round launcher would
-cut off the tip of the bubble's tail if it were larger or centred.
+The glyph fills 71% of the icons, as in WhatsApp's own, except on Android, where it
+stays at 50% and centred so that the bubble and its tail sit well inside a round icon.
+
+Chrome uses the maskable icon for both the Mac Dock and Android, and a manifest can't
+tell them apart. `applyMacManifest` therefore points the page at
+`manifest-mac.webmanifest` on a Mac. The two files must stay identical apart from that
+icon, which a test checks. Android keeps the address its installed apps already use.
 
 ## Notices, save feedback and field notes
 

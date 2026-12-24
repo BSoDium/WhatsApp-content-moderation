@@ -6,6 +6,7 @@ import { DemoBanner } from './demo/DemoBanner.tsx'
 import { createSeededBackend } from './demo/history.ts'
 import { installDemoApi } from './demo/installDemoApi.ts'
 import { startSimulator } from './demo/simulator.ts'
+import { applyMacManifest } from './lib/platformManifest.ts'
 import { initSystemTheme } from './lib/theme.ts'
 import App from './App.tsx'
 
@@ -16,6 +17,7 @@ const backend = createSeededBackend(Date.now());
 installDemoApi(backend);
 startSimulator(backend);
 initSystemTheme();
+applyMacManifest();
 
 createRoot(rootElement).render(
   <StrictMode>
