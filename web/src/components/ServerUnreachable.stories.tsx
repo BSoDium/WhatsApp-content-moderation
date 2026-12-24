@@ -18,7 +18,9 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-export const TailscaleOff: Story = {};
+export const TailscaleOff: Story = { args: { userAgent: 'Mozilla/5.0 (Linux; Android 10; K)' } };
+
+export const TailscaleOffWithoutAppLink: Story = { args: { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' } };
 
 export const LocalNetwork: Story = { args: { onTailnet: false } };
 
