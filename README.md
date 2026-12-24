@@ -72,7 +72,9 @@ To update later: `docker compose pull && docker compose up -d`.
 
 ### Disconnection alerts
 
-While WhatsApp is disconnected nothing is moderated, and messages received in that time are not checked afterwards. The control app shows a banner when that happens. To be notified on your phone too, install [ntfy](https://ntfy.sh), subscribe to a topic with a name nobody could guess, and enter its URL (such as `https://ntfy.sh/<topic>`, or one on your own ntfy server) under **Settings → Disconnection alerts**. Saving it sends a test notification. You are told after five minutes without a connection, at once if the device is logged out or messages stop arriving, and again when it is back, with how long it lasted. An alert can't be sent while the machine itself is off or offline; you get the recovery notice once it returns.
+While WhatsApp is disconnected nothing is moderated, and messages received in that time are not checked afterwards. The control app shows a banner when that happens. To be notified on a phone or computer, open the app there and turn on **Settings → Alerts on this device**; you get a test notification. This needs the app's `https://` address (see [Restricting access with Tailscale](#restricting-access-with-tailscale)), but the device doesn't have to be on your tailnet to receive alerts. On an iPhone or iPad, add the app to the Home Screen first and open it from there. The machine running the app must be able to reach the browser maker's push service (Google, Apple, Mozilla or Microsoft).
+
+As well as that, or instead, you can use [ntfy](https://ntfy.sh): install it(https://ntfy.sh), subscribe to a topic with a name nobody could guess, and enter its URL (such as `https://ntfy.sh/<topic>`, or one on your own ntfy server) under **Settings → Disconnection alerts**. Saving it sends a test notification. You are told after five minutes without a connection, at once if the device is logged out or messages stop arriving, and again when it is back, with how long it lasted. An alert can't be sent while the machine itself is off or offline; you get the recovery notice once it returns.
 
 ## Web control app
 

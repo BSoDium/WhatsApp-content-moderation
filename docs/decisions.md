@@ -1943,11 +1943,11 @@ the meantime went unmoderated for good: WhatsApp replays missed messages as
 only showed it to someone who opened it.
 
 `src/alerts/outage-monitor.ts` checks every 30 seconds and reports an outage
-through a banner in the control app and, if a URL is set, an ntfy
-notification. WhatsApp itself can't carry the message, since it is the thing
-that is down. ntfy is one HTTP POST with no dependency or account, and can be
-self-hosted. Web push would avoid a second app but needs the installable app
-and a push subscription store first.
+through a banner in the control app, a push notification on every device that
+asked for one, and, if a URL is set, an ntfy notification. WhatsApp itself can't
+carry the message, since it is the thing that is down. Web push needs no second
+app (see [Web push alerts](#web-push-alerts)); ntfy is one HTTP POST with no
+dependency or account, can be self-hosted, and works where a browser can't.
 
 - **Brief drops stay quiet.** A disconnection is reported after five minutes;
   a logout or stalled delivery at once, because neither fixes itself. A
@@ -2390,6 +2390,41 @@ blocks any individual contact for a few days, until a date, or with no end
   appears in the same place.
 - **The date field is the browser's own**, which phones show as their native picker.
   *Rejected: shadcn's calendar*, which adds a date library and still has no time field.
+
+## Web push alerts
+
+Outage alerts first went to ntfy only, which means a second app and a secret topic
+name. The app is installable and has a service worker, so it can now notify by itself
+(`src/alerts/web-push.ts`, `web/src/lib/pushAlerts.ts`). ntfy stays, as a second,
+independent route.
+
+- **It is a switch per device, not a setting.** A subscription belongs to one browser,
+  so the row reads its state from the browser and isn't in the settings list.
+- **`web-push` signs and encrypts, `fetch` sends.** The encryption is not something to
+  write by hand. Sending through `fetch` gives one deadline for the whole request.
+- **The key pair is created on first use and never replaced.** Every subscription is
+  bound to it. A failed read must not look like "no key yet", so the insert does
+  nothing if a row exists, and unreadable keys are an error rather than a reason to
+  make new ones.
+- **Turning it on sends a test, and only a delivered test counts.** Otherwise a server
+  that can't reach the push service would be found out during an outage.
+- **The app sends its subscription again on every start.** That repairs a server whose
+  database was reset, and a subscription the browser dropped. The choice is kept in
+  the browser's storage apart from the subscription, so one that was turned off stays
+  off.
+- **Destinations that were missed are retried alone** (`src/alerts/notifier.ts`), with
+  growing gaps for a day, until a newer notice replaces the old one. The outage monitor
+  only retries when nobody was reached: repeating the whole notice would ring the
+  devices that already have it.
+- **Notices share one topic and tag.** A phone that was off gets the latest state only,
+  and "connected again" replaces the outage. They wait up to a week for a phone.
+- **An endpoint is a secret.** Whoever has it can address the device, so logs and
+  errors name the push service's host only.
+- **Any https endpoint is accepted.** A list of known push services would shut out less
+  common browsers, and whoever can open the app can already set the ntfy URL.
+
+*Rejected: putting this in the outage banner.* It is a one-time choice and belongs in
+the settings; the banner is for the outage itself.
 
 ## Stronger models through an API, with the local one behind it
 

@@ -79,6 +79,15 @@ export const FIXTURE_SETTINGS: Setting[] = [
     default: '24',
     min: 0.5,
   },
+  {
+    key: 'ALERT_NTFY_URL',
+    section: 'general',
+    label: 'Disconnection alerts (ntfy URL)',
+    description: 'Optional ntfy topic, for a notification on your phone when WhatsApp stops being moderated and when it is back. It holds no message or contact details, but pick a topic name nobody could guess. Saving sends a test.',
+    type: 'string',
+    value: '',
+    default: '',
+  },
 ];
 
 export const FIXTURE_STATS: Stats = {

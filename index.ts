@@ -7,7 +7,7 @@ import { createDnsFailureWatchdog } from './src/whatsapp/dns-failure-watchdog.ts
 import { createDeliveryWatchdog } from './src/whatsapp/delivery-watchdog.ts';
 import { createOutageMonitor } from './src/alerts/outage-monitor.ts';
 import { readHealthRecord, writeHealthRecord } from './src/alerts/health-record.ts';
-import { sendAlert } from './src/alerts/ntfy.ts';
+import { createNotifier } from './src/alerts/notifier.ts';
 import { sendTestNoticeOnUrlChange } from './src/alerts/test-notice.ts';
 import { emitControlEvent } from './src/store/events.ts';
 import { createMessageBuffer } from './src/buffer/message-buffer.ts';
@@ -179,7 +179,7 @@ async function start() {
     getConnectionState,
     getStalledSince: deliveryWatchdog.stalledSince,
     record: { read: readHealthRecord, write: writeHealthRecord },
-    notify: sendAlert,
+    notify: createNotifier().notify,
     onChange: () => emitControlEvent('whatsapp'),
   });
   outageCheck = setInterval(() => void outageMonitor.check(), OUTAGE_CHECK_INTERVAL_MS);

@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { FIXTURE_AUDIT_LOG, FIXTURE_CONTACTS, FIXTURE_ROSTER, FIXTURE_SETTINGS, FIXTURE_STATS, FIXTURE_STATUS, FIXTURE_USER } from '@/lib/fixtures';
 import type { RosterEntry } from '@/lib/types';
 import { withMockApi, type MockRoute } from '../.storybook/withMockApi';
+import { PUSH_ROUTES, withMockPush } from '../.storybook/withMockPush';
 import App from './App';
 
 const DEFAULT_BLOCK_BACKOFF_MAX_MS = 7 * 24 * 60 * 60 * 1000;
@@ -112,6 +113,7 @@ function controlDataRoutes(initialRoster: RosterEntry[]): MockRoute[] {
         return { text: policyText };
       },
     },
+    ...PUSH_ROUTES,
     { match: /^\/api\/audit-log/, body: { entries: FIXTURE_AUDIT_LOG, nextBefore: null } },
   ];
 }
@@ -125,7 +127,7 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const Default: Story = {
-  decorators: [withMockApi(controlDataRoutes(FIXTURE_ROSTER))],
+  decorators: [withMockApi(controlDataRoutes(FIXTURE_ROSTER)), withMockPush()],
 };
 
 export const NoContactsModerated: Story = {

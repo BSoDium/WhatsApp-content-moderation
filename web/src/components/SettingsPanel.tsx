@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -8,16 +8,20 @@ import { FieldNote } from './FieldNote';
 import { Page } from './Page';
 import { GlassSwitch } from './GlassSwitch';
 import { SettingRow } from './SettingRow';
+import { PushAlertsRow } from './PushAlertsRow';
 import { ModelSelect } from './ModelSelect';
 import { ModelPicker } from './ModelPicker';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { MissingModelHint } from './MissingModelHint';
 import { API_SETTINGS, MODEL_SETTINGS, isModelMissing, type LlmProvider } from '@/lib/modelSettings';
 import { useInstalledModels, type ModelList } from '@/lib/useInstalledModels';
+import { usePushAlerts } from '@/lib/usePushAlerts';
 import { useSaveFailure } from '@/lib/useSaveFeedback';
 import { settingSaveKey, useSettingsList } from '@/lib/useSettings';
 import { SHADOW_MODE_KEY } from '@/lib/useShadowMode';
 import type { Setting } from '@/lib/types';
+
+const NTFY_URL_KEY = 'ALERT_NTFY_URL';
 
 interface SettingsPanelProps {
   isDesktop: boolean;
@@ -269,6 +273,7 @@ export function SettingsPanel({ isDesktop }: SettingsPanelProps) {
     ollama: useInstalledModels('ollama', valueOf('OLLAMA_HOST') || null),
     api: useInstalledModels('api', usesApi ? [valueOf('LLM_BASE_URL'), valueOf('LLM_API_KEY'), secretSaves].join('\n') : null),
   };
+  const pushAlerts = usePushAlerts();
 
   function renderSection(section: Setting['section']) {
     const sectionSettings = settings.filter((s) => s.section === section && (provider === 'openai' || !API_SETTINGS.includes(s.key)));
@@ -278,10 +283,16 @@ export function SettingsPanel({ isDesktop }: SettingsPanelProps) {
         <h2 className="px-4 pb-2 font-semibold">{SECTION_TITLES[section]}</h2>
         <div className="rounded-2xl bg-group px-4">
           {sectionSettings.map((setting, i) => (
-            <div key={setting.key}>
+            <Fragment key={setting.key}>
               {i > 0 && <Separator />}
+              {setting.key === NTFY_URL_KEY && pushAlerts.status !== 'hidden' && (
+                <>
+                  <PushAlertsRow {...pushAlerts} status={pushAlerts.status} />
+                  <Separator />
+                </>
+              )}
               <SettingItem setting={setting} pending={pendingKeys.has(setting.key)} modelLists={modelLists} onSave={save} />
-            </div>
+            </Fragment>
           ))}
         </div>
       </section>
