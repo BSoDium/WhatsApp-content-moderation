@@ -1,9 +1,19 @@
-import { classifierModel } from './llm-client.ts';
+import { classifierModel, configuredProvider, createLlmClient } from './llm-client.ts';
+import type { LlmClient } from './llm-client.ts';
 import { getNumberSetting, getRawSetting } from '../store/settings.ts';
 
-// Empty WARNING_MODEL (its manifest default) means "inherit the classifier model", so `||` not `??`.
+// WARNING_MODEL names an Ollama model; empty (its manifest default) means "same as the classifier", so `||` not `??`.
+function localWarningModel(): string {
+  return getRawSetting('WARNING_MODEL') || getRawSetting('OLLAMA_MODEL');
+}
+
+// An API writes warnings with its one model: a name picked for Ollama means nothing to it.
 export function warningModel(): string {
-  return getRawSetting('WARNING_MODEL') || classifierModel();
+  return configuredProvider() === 'openai' ? classifierModel() : localWarningModel();
+}
+
+export function createWarningClient(): LlmClient {
+  return createLlmClient(getNumberSetting('WARNING_TIMEOUT_MS'), localWarningModel());
 }
 
 // num_predict and repeat_penalty bound a degenerate loop: at CPU decode speeds an unbounded one runs until the request timeout.

@@ -25,7 +25,3 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const Default: Story = {};
-
-export const InheritsClassifier: Story = {
-  args: { value: '', label: 'Warning model', placeholder: 'Same as classifier' },
-};

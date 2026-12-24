@@ -3,18 +3,22 @@ import { createOllamaClient } from './ollama-client.ts';
 import { createOpenAiClient } from './openai-client.ts';
 import { extractJsonReply } from './json-reply.ts';
 import { createLogger } from '../cli/logger.ts';
-import { getBoolSetting, getRawSetting } from '../store/settings.ts';
+import { getBoolSetting, getNumberSetting, getRawSetting } from '../store/settings.ts';
 
 export interface ChatRequest {
   model: string;
   messages: { role: 'system' | 'user' | 'assistant'; content: string }[];
   // A JSON schema constraining the reply, as Ollama's `format` takes it.
   format?: object;
+  // The fields of `format` the caller can't do without; a reply lacking the others is still usable.
+  requiredKeys?: readonly string[];
   options?: { temperature?: number; num_predict?: number; repeat_penalty?: number };
 }
 
 export interface ChatResponse {
   message: { content: string };
+  // The model that answered, when the backend says.
+  model?: string;
   // 'length' when the reply stopped at the token limit rather than by itself.
   done_reason?: string;
 }
@@ -56,13 +60,14 @@ export function createProviderClient(provider: LlmProvider, timeoutMs: number): 
  * Builds the client for the configured LLM_PROVIDER. Settings are read on
  * every call, so an edit in the control app applies to the next
  * classification without a restart. With LLM_FALLBACK on, a failed API call
- * is answered by the local Ollama model, with a timeout of its own.
+ * is answered by `fallbackModel` on the local Ollama. `timeoutMs` bounds
+ * Ollama; the API has the shorter LLM_TIMEOUT_MS.
  */
-export function createLlmClient(timeoutMs: number): LlmClient {
-  const provider = configuredProvider();
-  const client = createProviderClient(provider, timeoutMs);
-  if (provider === 'ollama' || !getBoolSetting('LLM_FALLBACK')) return client;
-  return withFallback(client, createProviderClient('ollama', timeoutMs), getRawSetting('OLLAMA_MODEL'));
+export function createLlmClient(timeoutMs: number, fallbackModel = getRawSetting('OLLAMA_MODEL')): LlmClient {
+  if (configuredProvider() === 'ollama') return createProviderClient('ollama', timeoutMs);
+  const api = createProviderClient('openai', getNumberSetting('LLM_TIMEOUT_MS'));
+  if (!getBoolSetting('LLM_FALLBACK')) return api;
+  return withFallback(api, () => createProviderClient('ollama', timeoutMs), fallbackModel);
 }
 
 function errorMessage(err: unknown): string {
@@ -73,12 +78,17 @@ async function usableReply(client: LlmClient, request: ChatRequest): Promise<Cha
   const reply = await client.chat(request);
   const { content } = reply.message;
   if (content.trim() === '') throw new Error('empty reply');
-  if (request.format && extractJsonReply(content, request.format) === null) throw new Error('reply does not match the requested JSON');
+  if (request.format && reply.done_reason === 'length') throw new Error('reply was cut off');
+  if (request.format && extractJsonReply(content, request) === null) throw new Error('reply does not match the requested JSON');
   return reply;
 }
 
-/** Answers with `fallback` and `fallbackModel` whenever `primary` throws or replies with something unusable. */
-export function withFallback(primary: LlmClient, fallback: LlmClient, fallbackModel: string): LlmClient {
+/**
+ * Answers with `fallbackModel` whenever `primary` throws or replies with
+ * something unusable. The fallback client is only built then, so a bad Ollama
+ * host can't stop a working API.
+ */
+export function withFallback(primary: LlmClient, createFallback: () => LlmClient, fallbackModel: string): LlmClient {
   return {
     async chat(request) {
       try {
@@ -87,7 +97,7 @@ export function withFallback(primary: LlmClient, fallback: LlmClient, fallbackMo
         const error = errorMessage(err);
         logger.warn({ model: request.model, fallbackModel, error }, 'LLM API failed; asking the local model');
         try {
-          return await fallback.chat({ ...request, model: fallbackModel });
+          return { ...(await createFallback().chat({ ...request, model: fallbackModel })), model: fallbackModel };
         } catch (fallbackErr) {
           throw new Error(`${error}; local fallback: ${errorMessage(fallbackErr)}`, { cause: fallbackErr });
         }
@@ -99,7 +109,7 @@ export function withFallback(primary: LlmClient, fallback: LlmClient, fallbackMo
 
 export function ollamaLlmClient(ollama: Ollama): LlmClient {
   return {
-    chat: (request) => ollama.chat(request),
+    chat: ({ model, messages, format, options }) => ollama.chat({ model, messages, format, options }),
     listModels: async () => (await ollama.list()).models.map(({ name, size }) => ({ name, sizeBytes: size })),
   };
 }

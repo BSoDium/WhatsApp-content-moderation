@@ -1,8 +1,7 @@
 // Replays a contact's real audit log through the classifier — see README "Development" (npm run classifier:replay).
 
 import { readFileSync } from 'node:fs';
-import { createEvalClient } from './eval-client.ts';
-import { classifierModel } from './llm-client.ts';
+import { createEvalTarget } from './eval-client.ts';
 import { classifyMessage } from './classifier.ts';
 import { toConversationHistory } from '../pipeline/history.ts';
 import type { AuditLogRecord } from '../types.ts';
@@ -15,7 +14,6 @@ const LOG_FILE = process.env.REPLAY_LOG;
 const CONTACT_ID = process.env.REPLAY_CONTACT;
 const POLICY_FILE = process.env.REPLAY_POLICY_FILE;
 const CONTEXT_FILE = process.env.REPLAY_CONTEXT_FILE;
-const MODEL = process.env.OLLAMA_MODEL ?? classifierModel();
 const FROM_ID = Number(process.env.REPLAY_FROM_ID ?? 0);
 const HISTORY_LIMIT = Number(process.env.REPLAY_HISTORY_LIMIT ?? 10);
 const REMOVED_CONTEXT_WINDOW_MS = Number(process.env.REPLAY_REMOVED_WINDOW_MS ?? DEFAULT_REMOVED_CONTEXT_WINDOW_MS);
@@ -30,7 +28,7 @@ if (!LOG_FILE || !CONTACT_ID) {
 const rows = (JSON.parse(readFileSync(LOG_FILE, 'utf8')) as AuditLogRecord[]).filter((row) => row.contact_id === CONTACT_ID);
 const policy = POLICY_FILE ? readFileSync(POLICY_FILE, 'utf8').trim() : undefined;
 const contactContext = CONTEXT_FILE ? readFileSync(CONTEXT_FILE, 'utf8').trim() : undefined;
-const client = createEvalClient(TIMEOUT_MS);
+const { client, model: MODEL } = createEvalTarget(TIMEOUT_MS);
 
 const incoming = rows.filter((row) => row.direction === 'them' && row.id >= FROM_ID && !row.message.startsWith(CALL_MARKER) && row.action !== 'classifier_error');
 const label = (flagged: boolean | null) => (flagged === null ? 'err ' : flagged ? 'FLAG' : 'pass');

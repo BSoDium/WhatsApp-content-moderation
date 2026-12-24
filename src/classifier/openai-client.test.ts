@@ -99,7 +99,7 @@ test('retries in plain JSON mode, with the schema in the prompt, when the server
   assert.equal(seen.length, 2);
   assert.deepEqual(seen[1].body.response_format, { type: 'json_object' });
   const messages = seen[1].body.messages as { role: string; content: string }[];
-  assert.match(messages.at(-1)?.content ?? '', /JSON schema/);
+  assert.match(messages[0].content, /JSON schema/);
 });
 
 test('remembers a refused json_schema, so the next call for that model goes straight to JSON mode', async () => {
@@ -206,11 +206,54 @@ test('a request that exceeds the timeout fails', async () => {
 });
 
 test('listModels returns the ids from /models without sizes', async () => {
-  responder = (_seen, res) => reply(res, 200, { data: [{ id: 'gpt-x' }, { id: 'llama' }, { nope: 1 }] });
+  responder = (_seen, res) => reply(res, 200, { data: [{ id: 'gpt-x' }, { id: 'llama', available: true }, { id: 'no-key', available: false }, { nope: 1 }] });
 
   const models = await client().listModels();
 
   assert.equal(seen[0].method, 'GET');
   assert.equal(seen[0].url, '/v1/models');
   assert.deepEqual(models, [{ name: 'gpt-x', sizeBytes: null }, { name: 'llama', sizeBytes: null }]);
+});
+
+test('falls back to no response_format at all, with any refusing status', async () => {
+  responder = (entry, res) => {
+    if ('response_format' in entry.body) return reply(res, 422, { error: 'JSON mode is not enabled for this model' });
+    reply(res, 200, { choices: [{ message: { content: '{"flagged":true}' } }] });
+  };
+
+  const messages = [{ role: 'system' as const, content: 'Moderate.' }, { role: 'user' as const, content: 'hi' }];
+  const result = await client().chat({ model: 'no-json', messages, format: SCHEMA });
+
+  assert.equal(result.message.content, '{"flagged":true}');
+  const sent = seen.at(-1)?.body.messages as { role: string; content: string }[];
+  assert.deepEqual(sent.map(({ role }) => role), ['system', 'user']);
+  assert.match(sent[0].content, /^Moderate\.[\s\S]*JSON schema/);
+});
+
+test('spells the schema out when FreeLLMAPI reports that the model ignored it', async () => {
+  responder = (entry, res) => {
+    const { type } = entry.body.response_format as { type: string };
+    if (type === 'json_schema') return reply(res, 502, { error: { code: 'format_ignored' } });
+    reply(res, 200, { choices: [{ message: { content: '{"flagged":true}' } }] });
+  };
+
+  const result = await client().chat({ model: 'format-ignored', messages: [], format: SCHEMA });
+
+  assert.equal(result.message.content, '{"flagged":true}');
+});
+
+test('a verdict drafted while reasoning is never the answer', async () => {
+  responder = (_seen, res) => reply(res, 200, { choices: [{ message: { content: '<think>First guess: {"flagged":true} no.</think>Not a violation.' } }] });
+  const undecided = await client().chat({ model: 'drafts', messages: [], format: SCHEMA });
+  assert.equal(undecided.message.content, 'Not a violation.');
+
+  responder = (_seen, res) => reply(res, 200, { choices: [{ message: { content: '<think> </think> Hello' } }] });
+  const text = await client().chat({ model: 'drafts', messages: [] });
+  assert.equal(text.message.content, 'Hello');
+});
+
+test('a server that quotes the key back does not get it into the error', async () => {
+  responder = (_seen, res) => reply(res, 401, { error: 'Invalid token Bearer sk-test' });
+
+  await assert.rejects(client().chat({ model: 'm', messages: [] }), (err: Error) => !err.message.includes('sk-test') && err.message.includes('[key]'));
 });

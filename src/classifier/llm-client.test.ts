@@ -61,7 +61,7 @@ function failing(message: string) {
 
 test('a good API reply never reaches the local model', async () => {
   const local = fakeClient(() => '{"flagged":false}');
-  const reply = await withFallback(fakeClient(() => '{"flagged":true}').client, local.client, 'small').chat(FLAG_REQUEST);
+  const reply = await withFallback(fakeClient(() => '{"flagged":true}').client, () => local.client, 'small').chat(FLAG_REQUEST);
 
   assert.equal(reply.message.content, '{"flagged":true}');
   assert.deepEqual(local.models, []);
@@ -69,7 +69,7 @@ test('a good API reply never reaches the local model', async () => {
 
 test('the local model answers, under its own name, when the API fails', async () => {
   const local = fakeClient(() => '{"flagged":true}');
-  const reply = await withFallback(failing('429').client, local.client, 'small').chat(FLAG_REQUEST);
+  const reply = await withFallback(failing('429').client, () => local.client, 'small').chat(FLAG_REQUEST);
 
   assert.equal(reply.message.content, '{"flagged":true}');
   assert.deepEqual(local.models, ['small']);
@@ -78,13 +78,13 @@ test('the local model answers, under its own name, when the API fails', async ()
 test('the local model answers when the API reply is unusable', async () => {
   for (const bad of ['', 'I cannot help with that.', '{"flagged":"yes"}']) {
     const local = fakeClient(() => '{"flagged":true}');
-    await withFallback(fakeClient(() => bad).client, local.client, 'small').chat(FLAG_REQUEST);
+    await withFallback(fakeClient(() => bad).client, () => local.client, 'small').chat(FLAG_REQUEST);
     assert.deepEqual(local.models, ['small'], `for the reply ${JSON.stringify(bad)}`);
   }
 });
 
 test('reports both failures when the local model fails too', async () => {
-  await assert.rejects(withFallback(failing('429').client, failing('ECONNREFUSED').client, 'small').chat(FLAG_REQUEST), /429; local fallback: ECONNREFUSED/);
+  await assert.rejects(withFallback(failing('429').client, () => failing('ECONNREFUSED').client, 'small').chat(FLAG_REQUEST), /429; local fallback: ECONNREFUSED/);
 });
 
 test('each provider keeps its own model', () => {
@@ -93,4 +93,21 @@ test('each provider keeps its own model', () => {
   assert.equal(classifierModel(), 'auto:smart');
   setSetting('LLM_PROVIDER', 'ollama');
   assert.equal(classifierModel(), 'llama3.2:3b');
+});
+
+test('an unusable Ollama host does not stop a working API', async () => {
+  const brokenLocal = () => {
+    throw new Error('Invalid URL');
+  };
+  const reply = await withFallback(fakeClient(() => '{"flagged":true}').client, brokenLocal, 'small').chat(FLAG_REQUEST);
+
+  assert.equal(reply.message.content, '{"flagged":true}');
+});
+
+test('a JSON reply cut off at the token limit goes to the local model', async () => {
+  const local = fakeClient(() => '{"flagged":false}');
+  const cutOff = { chat: async () => ({ message: { content: 'First guess {"flagged":true} but' }, done_reason: 'length' }), listModels: async () => [] };
+  const reply = await withFallback(cutOff, () => local.client, 'small').chat(FLAG_REQUEST);
+
+  assert.deepEqual(reply, { message: { content: '{"flagged":false}' }, model: 'small' });
 });

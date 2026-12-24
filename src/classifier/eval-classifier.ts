@@ -2,23 +2,24 @@
 
 import { readFileSync } from 'node:fs';
 import { classifyMessage } from './classifier.ts';
-import { createEvalClient } from './eval-client.ts';
+import { createEvalTarget } from './eval-client.ts';
 import { correctCount, formatScore } from './eval-score.ts';
 import type { ModelScore } from './eval-score.ts';
-import { classifierModel } from './llm-client.ts';
 import { getNumberSetting } from '../store/settings.ts';
+import { HARD_EVAL_CASES } from './eval-cases-hard.ts';
 import { CONTACT_CONTEXT_EVAL_CASES, EVAL_CASES, HELD_OUT_EVAL_CASES } from './eval-cases.ts';
 
-const MODELS = (process.env.EVAL_MODELS ?? process.env.OLLAMA_MODEL ?? classifierModel()).split(',').map((model) => model.trim());
 const POLICY_FILE = process.env.EVAL_POLICY_FILE;
 const CONTEXT_FILE = process.env.EVAL_CONTEXT_FILE;
 
 const policy = POLICY_FILE ? readFileSync(POLICY_FILE, 'utf8') : undefined;
 const contactContext = CONTEXT_FILE ? readFileSync(CONTEXT_FILE, 'utf8').trim() : undefined;
 const RUN_HELD_OUT = process.env.EVAL_HELD_OUT === '1';
+const RUN_HARD = process.env.EVAL_HARD === '1';
 const devCases = contactContext ? [...EVAL_CASES, ...CONTACT_CONTEXT_EVAL_CASES] : EVAL_CASES;
-const cases = RUN_HELD_OUT ? [...devCases, ...HELD_OUT_EVAL_CASES] : devCases;
-const client = createEvalClient(getNumberSetting('CLASSIFIER_TIMEOUT_MS'));
+const cases = [...devCases, ...(RUN_HELD_OUT ? HELD_OUT_EVAL_CASES : []), ...(RUN_HARD ? HARD_EVAL_CASES : [])];
+const { client, model: defaultModel } = createEvalTarget(getNumberSetting('CLASSIFIER_TIMEOUT_MS'));
+const MODELS = (process.env.EVAL_MODELS ?? defaultModel).split(',').map((model) => model.trim());
 const scores: ModelScore[] = [];
 
 for (const model of MODELS) {

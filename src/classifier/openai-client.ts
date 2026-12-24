@@ -1,8 +1,15 @@
-import { extractJsonReply } from './json-reply.ts';
+import { extractJsonReply, withoutReasoning } from './json-reply.ts';
 import type { ChatRequest, ChatResponse, InstalledModel, LlmClient } from './llm-client.ts';
 
 const ERROR_BODY_PREVIEW_CHARS = 200;
 const HTTP_BAD_REQUEST = 400;
+const HTTP_NOT_FOUND = 404;
+const HTTP_UNPROCESSABLE = 422;
+// The statuses servers use to refuse a parameter.
+const REFUSAL_STATUSES = new Set([HTTP_BAD_REQUEST, HTTP_NOT_FOUND, HTTP_UNPROCESSABLE]);
+// FreeLLMAPI answers 502 with this code when a model ignored the requested format.
+const FORMAT_IGNORED = /format_ignored/;
+const REDACTED_KEY = '[key]';
 
 interface OpenAiClientConfig {
   baseUrl: string;
@@ -18,14 +25,15 @@ function withoutTrailingSlashes(url: string): string {
   return url.replace(/\/+$/, '');
 }
 
-type Downgrade = 'json_mode' | 'no_temperature' | 'max_completion_tokens';
+type Downgrade = 'json_mode' | 'no_response_format' | 'no_temperature' | 'max_completion_tokens';
 
 // Which request features a server/model pair has refused, so later calls skip the doomed first attempt instead of paying for it every time.
 const knownDowngrades = new Map<string, Set<Downgrade>>();
 
-// Matched against a 400's body: each names a parameter some servers or models reject (json_schema on many open servers, temperature and max_tokens on OpenAI reasoning models).
+// Tried in order against a refusal's body: each names a parameter some servers or models reject (json_schema on many open servers, temperature and max_tokens on OpenAI reasoning models).
 const DOWNGRADE_TRIGGERS: readonly [Downgrade, RegExp][] = [
-  ['json_mode', /response_format|json_schema/i],
+  ['json_mode', /response_format|json_schema|json mode|format_ignored/i],
+  ['no_response_format', /response_format|json_object|json mode/i],
   ['no_temperature', /temperature/i],
   ['max_completion_tokens', /max_tokens/i],
 ];
@@ -33,7 +41,17 @@ const DOWNGRADE_TRIGGERS: readonly [Downgrade, RegExp][] = [
 // Not every OpenAI-compatible server accepts a JSON schema; plain JSON mode plus the schema spelled out in the prompt is the widely supported fallback.
 function withSchemaInPrompt(request: ChatRequest): ChatRequest['messages'] {
   const schemaNote = `Reply with a single JSON object matching this JSON schema, and nothing else:\n${JSON.stringify(request.format)}`;
-  return [...request.messages, { role: 'system', content: schemaNote }];
+  // Added to the existing system message, since some chat templates reject a second one.
+  const systemIndex = request.messages.findIndex(({ role }) => role === 'system');
+  if (systemIndex === -1) return [{ role: 'system', content: schemaNote }, ...request.messages];
+  return request.messages.map((message, i) => (i === systemIndex ? { ...message, content: `${message.content}\n\n${schemaNote}` } : message));
+}
+
+function responseFormat({ format }: ChatRequest, downgrades: ReadonlySet<Downgrade>) {
+  if (format === undefined || downgrades.has('no_response_format')) return undefined;
+  if (downgrades.has('json_mode')) return { type: 'json_object' };
+  // strict is off because OpenAI's strict mode rejects any schema lacking additionalProperties:false, which would make every call a 400 plus a retry.
+  return { type: 'json_schema', json_schema: { name: 'response', strict: false, schema: format } };
 }
 
 function requestBody(request: ChatRequest, downgrades: ReadonlySet<Downgrade>) {
@@ -46,15 +64,14 @@ function requestBody(request: ChatRequest, downgrades: ReadonlySet<Downgrade>) {
     stream: false,
     temperature: downgrades.has('no_temperature') ? undefined : options?.temperature,
     [tokenLimitKey]: options?.num_predict,
-    // strict is off because OpenAI's strict mode rejects any schema lacking additionalProperties:false, which would make every call a 400 plus a retry.
-    response_format: format === undefined ? undefined : jsonMode ? { type: 'json_object' } : { type: 'json_schema', json_schema: { name: 'response', strict: false, schema: format } },
+    response_format: responseFormat(request, downgrades),
   };
 }
 
 function nextDowngrade(errorBody: string, request: ChatRequest, applied: ReadonlySet<Downgrade>): Downgrade | null {
   for (const [downgrade, trigger] of DOWNGRADE_TRIGGERS) {
     if (applied.has(downgrade) || !trigger.test(errorBody)) continue;
-    if (downgrade === 'json_mode' && request.format === undefined) continue;
+    if ((downgrade === 'json_mode' || downgrade === 'no_response_format') && request.format === undefined) continue;
     if (downgrade === 'no_temperature' && request.options?.temperature === undefined) continue;
     if (downgrade === 'max_completion_tokens' && request.options?.num_predict === undefined) continue;
     return downgrade;
@@ -71,15 +88,24 @@ function nextDowngrade(errorBody: string, request: ChatRequest, applied: Readonl
 export function createOpenAiClient({ baseUrl, apiKey, timeoutMs }: OpenAiClientConfig): LlmClient {
   const root = withoutTrailingSlashes(baseUrl.trim());
 
+  // Error text reaches the logs and the Settings page, and some servers quote the key they refuse.
+  function redacted(text: string): string {
+    return apiKey ? text.replaceAll(apiKey, REDACTED_KEY) : text;
+  }
+
   async function call(path: string, init: RequestInit, signal: AbortSignal): Promise<Response> {
     if (!root) throw new Error('API base URL is not set');
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
     if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
-    return fetch(`${root}${path}`, { ...init, headers, signal });
+    try {
+      return await fetch(`${root}${path}`, { ...init, headers, signal });
+    } catch (err) {
+      throw new Error(redacted(err instanceof Error ? err.message : String(err)), { cause: err });
+    }
   }
 
   function failure(status: number, body: string): Error {
-    const preview = body.slice(0, ERROR_BODY_PREVIEW_CHARS);
+    const preview = redacted(body).slice(0, ERROR_BODY_PREVIEW_CHARS);
     return new Error(`LLM provider returned ${status}${preview ? `: ${preview}` : ''}`);
   }
 
@@ -90,7 +116,7 @@ export function createOpenAiClient({ baseUrl, apiKey, timeoutMs }: OpenAiClientC
     let res = await send();
     while (!res.ok) {
       const body = await res.text().catch(() => '');
-      const downgrade = res.status === HTTP_BAD_REQUEST ? nextDowngrade(body, request, downgrades) : null;
+      const downgrade = REFUSAL_STATUSES.has(res.status) || FORMAT_IGNORED.test(body) ? nextDowngrade(body, request, downgrades) : null;
       if (!downgrade) throw failure(res.status, body);
       downgrades.add(downgrade);
       knownDowngrades.set(cacheKey, new Set(downgrades));
@@ -100,7 +126,7 @@ export function createOpenAiClient({ baseUrl, apiKey, timeoutMs }: OpenAiClientC
     const choice = ((await res.json()) as CompletionResponse).choices?.[0];
     const content = choice?.message?.content;
     if (typeof content !== 'string') throw new Error('LLM provider returned no message content');
-    const result: ChatResponse = { message: { content } };
+    const result: ChatResponse = { message: { content: withoutReasoning(content) } };
     if (choice?.finish_reason === 'length') result.done_reason = 'length';
     return result;
   }
@@ -114,15 +140,15 @@ export function createOpenAiClient({ baseUrl, apiKey, timeoutMs }: OpenAiClientC
       const downgrades = new Set(knownDowngrades.get(cacheKey));
 
       const reply = await complete(request, downgrades, cacheKey, signal);
-      if (request.format === undefined) return reply;
-      const json = extractJsonReply(reply.message.content, request.format);
+      if (request.format === undefined || reply.done_reason === 'length') return reply;
+      const json = extractJsonReply(reply.message.content, request);
       if (json !== null) return { ...reply, message: { content: json } };
-      if (downgrades.has('json_mode') || reply.done_reason === 'length') return reply;
+      if (downgrades.has('json_mode')) return reply;
 
       // Some servers accept json_schema and silently ignore it, so the model never saw the schema; spell it out in the prompt once before giving up.
       downgrades.add('json_mode');
       const retried = await complete(request, downgrades, cacheKey, signal);
-      const retriedJson = extractJsonReply(retried.message.content, request.format);
+      const retriedJson = retried.done_reason === 'length' ? null : extractJsonReply(retried.message.content, request);
       if (retriedJson === null) return retried;
       knownDowngrades.set(cacheKey, new Set(downgrades));
       return { ...retried, message: { content: retriedJson } };
@@ -131,8 +157,9 @@ export function createOpenAiClient({ baseUrl, apiKey, timeoutMs }: OpenAiClientC
     async listModels() {
       const res = await call('/models', { method: 'GET' }, AbortSignal.timeout(timeoutMs));
       if (!res.ok) throw failure(res.status, await res.text().catch(() => ''));
-      const { data } = (await res.json()) as { data?: { id?: unknown }[] };
-      const models: InstalledModel[] = (data ?? []).flatMap(({ id }) => (typeof id === 'string' ? [{ name: id, sizeBytes: null }] : []));
+      const { data } = (await res.json()) as { data?: { id?: unknown; available?: unknown }[] };
+      // FreeLLMAPI lists its whole catalogue and marks what has no key as unavailable.
+      const models: InstalledModel[] = (data ?? []).flatMap(({ id, available }) => (typeof id === 'string' && available !== false ? [{ name: id, sizeBytes: null }] : []));
       return models;
     },
   };

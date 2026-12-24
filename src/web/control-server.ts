@@ -513,7 +513,7 @@ async function handleApi(
       sendJson(res, 400, { error: result.error });
       return true;
     }
-    sendJson(res, 200, { key: segments[1], value: body.value });
+    sendJson(res, 200, { key: segments[1], value: listSettings().find(({ key }) => key === segments[1])?.value });
     return true;
   }
 

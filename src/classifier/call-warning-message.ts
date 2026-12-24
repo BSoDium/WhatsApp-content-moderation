@@ -1,11 +1,10 @@
 import type { LlmClient } from './llm-client.ts';
-import { createLlmClient } from './llm-client.ts';
 import { detectLanguage } from './language.ts';
 import { getNumberSetting } from '../store/settings.ts';
 import { describeConsequence, NO_STRIKE_WORDING_RULE } from './warning-consequence.ts';
 import type { BlockOutlook } from './warning-consequence.ts';
 import { templateWarning } from './warning-templates.ts';
-import { generateChecked, generatedText, warningModel } from './warning-text.ts';
+import { createWarningClient, generateChecked, generatedText, warningModel } from './warning-text.ts';
 
 interface CallWarningInput {
   recentMessages: string[];
@@ -72,9 +71,9 @@ export async function generateCallWarningMessage(
   { client }: CallWarningDependencies = {},
 ): Promise<CallWarningResult> {
   const { model = warningModel() } = input;
-  const ollama = client ?? createLlmClient(getNumberSetting('WARNING_TIMEOUT_MS'));
 
   try {
+    const ollama = client ?? createWarningClient();
     const detected = await detectLanguage(input.recentMessages.join('\n'), ollama, model);
     if (!detected.ok) throw new Error(`language detection failed: ${detected.error}`);
 

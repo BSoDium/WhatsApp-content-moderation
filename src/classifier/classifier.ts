@@ -51,6 +51,9 @@ function responseSchema(userHasSpoken: boolean) {
   return { type: 'object', properties, required: Object.keys(properties) };
 }
 
+// A flagged verdict stands without a category: dropping it would let the message through over a missing label.
+const UNNAMED_CATEGORY = 'other';
+
 function userHasSpoken(history: ConversationMessage[]): boolean {
   return history.some((m) => m.from === 'me' && !m.automated);
 }
@@ -166,11 +169,10 @@ export async function classifyMessage(
   { message, history = [], model = classifierModel(), contactContext }: ClassifierInput,
   { client, policy }: ClassifierDependencies = {},
 ): Promise<Classification> {
-  const ollama = client ?? createLlmClient(getNumberSetting('CLASSIFIER_TIMEOUT_MS'));
-
   const userSpoke = userHasSpoken(history);
 
   try {
+    const ollama = client ?? createLlmClient(getNumberSetting('CLASSIFIER_TIMEOUT_MS'));
     const response = await ollama.chat({
       model,
       messages: [
@@ -181,6 +183,7 @@ export async function classifyMessage(
         },
       ],
       format: responseSchema(userSpoke),
+      requiredKeys: ['flagged'],
       options: { temperature: 0 },
     });
 
@@ -189,14 +192,14 @@ export async function classifyMessage(
       throw new Error(`malformed classifier response: ${response.message.content}`);
     }
     const result = parsed as Record<string, unknown>;
-    if (typeof result.flagged !== 'boolean' || typeof result.category !== 'string') {
+    if (typeof result.flagged !== 'boolean') {
       throw new Error(`malformed classifier response: ${response.message.content}`);
     }
 
     return {
       ok: true,
       flagged: result.flagged,
-      category: result.category,
+      category: typeof result.category === 'string' ? result.category : result.flagged ? UNNAMED_CATEGORY : 'none',
       reason: typeof result.reason === 'string' ? result.reason : '',
     };
   } catch (err) {

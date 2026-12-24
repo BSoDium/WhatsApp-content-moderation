@@ -10,7 +10,7 @@ import { ModelSelect } from './ModelSelect';
 import { ModelInput } from './ModelInput';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { MissingModelHint } from './MissingModelHint';
-import { API_SETTINGS, MODEL_SETTINGS, isModelMissing, modelSource, type LlmProvider } from '@/lib/modelSettings';
+import { API_SETTINGS, MODEL_SETTINGS, isModelMissing, type LlmProvider } from '@/lib/modelSettings';
 import { useInstalledModels, type ModelList } from '@/lib/useInstalledModels';
 import { useSaveFailure } from '@/lib/useSaveFeedback';
 import { settingSaveKey, useSettingsList } from '@/lib/useSettings';
@@ -61,7 +61,6 @@ function editableValue(setting: Setting, value: string): string {
 interface SettingItemProps {
   setting: Setting;
   pending: boolean;
-  provider: LlmProvider;
   modelLists: Record<'ollama' | 'api', ModelList>;
   onSave: (setting: Setting, value: string) => Promise<boolean>;
 }
@@ -72,7 +71,7 @@ interface SettingFieldProps extends SettingItemProps {
   onValidationChange: (error: string | undefined) => void;
 }
 
-function SettingField({ setting, pending, provider, modelLists, invalid, noteId, onSave, onValidationChange }: SettingFieldProps) {
+function SettingField({ setting, pending, modelLists, invalid, noteId, onSave, onValidationChange }: SettingFieldProps) {
   const [draft, setDraft] = useState(editableValue(setting, setting.value));
   const lastSyncedValue = useRef(editableValue(setting, setting.value));
 
@@ -130,16 +129,12 @@ function SettingField({ setting, pending, provider, modelLists, invalid, noteId,
     );
   }
 
-  const modelSetting = MODEL_SETTINGS[setting.key];
-  const source = modelSource(setting.key, provider);
-  const { models } = modelLists[source];
-  if (modelSetting && source === 'api') {
+  if (setting.key === 'LLM_MODEL') {
     return (
       <ModelInput
         value={draft}
-        models={models ?? []}
+        models={modelLists.api.models ?? []}
         label={setting.label}
-        placeholder={modelSetting.inheritsClassifier ? 'Same as classifier' : undefined}
         disabled={pending}
         onChange={setDraft}
         onCommit={() => draft !== setting.value && commit(draft)}
@@ -147,11 +142,12 @@ function SettingField({ setting, pending, provider, modelLists, invalid, noteId,
     );
   }
 
-  if (modelSetting && models) {
+  const modelSetting = MODEL_SETTINGS[setting.key];
+  if (modelSetting && modelLists.ollama.models) {
     return (
       <ModelSelect
         value={draft}
-        models={models}
+        models={modelLists.ollama.models}
         inheritsClassifier={modelSetting.inheritsClassifier}
         disabled={pending}
         onChange={(next) => {
@@ -190,7 +186,7 @@ function SettingField({ setting, pending, provider, modelLists, invalid, noteId,
   );
 }
 
-function SettingItem({ setting, pending, provider, modelLists, onSave }: SettingItemProps) {
+function SettingItem({ setting, pending, modelLists, onSave }: SettingItemProps) {
   const [validationError, setValidationError] = useState<string | undefined>(undefined);
   const saveFailure = useSaveFailure(settingSaveKey(setting.key));
   const noteId = `${setting.key}-note`;
@@ -199,12 +195,11 @@ function SettingItem({ setting, pending, provider, modelLists, onSave }: Setting
     if (validationError) return <FieldNote tone="error" id={noteId}>{validationError}</FieldNote>;
     // The reason is in the save pill, which also offers the retry.
     if (saveFailure) return <FieldNote tone="error" id={noteId}>Not saved, so the previous value is back.</FieldNote>;
-    const source = modelSource(setting.key, provider);
     if (setting.key === 'LLM_MODEL' && setting.value === '') return <FieldNote tone="caution" id={noteId}>Pick a model, or the API can't be used.</FieldNote>;
     if (setting.key === 'LLM_BASE_URL' && modelLists.api.error) {
       return <FieldNote tone="caution" id={noteId}>{`Couldn't list this API's models: ${modelLists.api.error}`}</FieldNote>;
     }
-    if (source === 'ollama' && isModelMissing(setting, modelLists.ollama.models)) {
+    if (isModelMissing(setting, modelLists.ollama.models)) {
       return (
         <FieldNote tone="caution" id={noteId}>
           <MissingModelHint model={setting.value} />
@@ -223,7 +218,6 @@ function SettingItem({ setting, pending, provider, modelLists, onSave }: Setting
         <SettingField
           setting={setting}
           pending={pending}
-          provider={provider}
           modelLists={modelLists}
           invalid={validationError !== undefined}
           noteId={noteId}
@@ -264,7 +258,7 @@ export function SettingsPanel({ isDesktop }: SettingsPanelProps) {
           {sectionSettings.map((setting, i) => (
             <div key={setting.key}>
               {i > 0 && <Separator />}
-              <SettingItem setting={setting} pending={pendingKeys.has(setting.key)} provider={provider} modelLists={modelLists} onSave={saveSetting} />
+              <SettingItem setting={setting} pending={pendingKeys.has(setting.key)} modelLists={modelLists} onSave={saveSetting} />
             </div>
           ))}
         </div>
