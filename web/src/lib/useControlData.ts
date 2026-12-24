@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiFetch } from './api';
 import { subscribeControlEvents } from './controlEvents';
 import { blockCapSaveKey, callThresholdSaveKey } from './contactSaveKeys';
+import { reuseUnchanged } from './reuseUnchanged';
 import { trackSave, type SaveResult } from './saveFeedback';
 import type { Contact, ControlError, OverrideCommand, RosterEntry } from './types';
 
@@ -43,7 +44,8 @@ export function useControlData(initialSelectedId: string | null = null) {
   // Named function expressions, not bare arrows, so a retry closure can call the in-progress function by name.
   const refreshContacts = useCallback(async function refreshContacts() {
     try {
-      setContacts(await apiFetch<Contact[]>('/api/contacts'));
+      const next = await apiFetch<Contact[]>('/api/contacts');
+      setContacts((current) => reuseUnchanged(current, next));
       setLastRefreshedAt(Date.now());
       setError((current) => (current?.retry === refreshContacts ? null : current));
     } catch (error: unknown) {
@@ -55,7 +57,8 @@ export function useControlData(initialSelectedId: string | null = null) {
 
   const refreshRoster = useCallback(async function refreshRoster() {
     try {
-      setRoster(await apiFetch<RosterEntry[]>('/api/roster'));
+      const next = await apiFetch<RosterEntry[]>('/api/roster');
+      setRoster((current) => reuseUnchanged(current, next));
       setLastRefreshedAt(Date.now());
       setError((current) => (current?.retry === refreshRoster ? null : current));
     } catch (error: unknown) {

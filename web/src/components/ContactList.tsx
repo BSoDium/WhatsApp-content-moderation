@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState, type RefObject } from 'react';
+import { memo, useCallback, useMemo, useRef, useState, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { matchesQuery } from '@/lib/contact';
 import { clamp01, useScrollLinkedStyle } from '@/lib/useScrollLinkedStyle';
@@ -41,7 +41,8 @@ function sortedFiltered(contacts: Contact[], query: string): Contact[] {
 const FADE_RANGE_PX = 32;
 const SEARCH_DEBOUNCE_MS = 150;
 
-export function ContactList({ contacts, roster, strikeLimits, selectedId, onSelect, onToggle, onViewHistory, onBlock, onUnblock, initialLoadComplete, scrollerRef, stickyRef, isDesktop, columns = false, searchSlot = null }: ContactListProps) {
+// Memoized because a page switch re-renders App several times while the panes move, and this list can be hundreds of rows long.
+export const ContactList = memo(function ContactList({ contacts, roster, strikeLimits, selectedId, onSelect, onToggle, onViewHistory, onBlock, onUnblock, initialLoadComplete, scrollerRef, stickyRef, isDesktop, columns = false, searchSlot = null }: ContactListProps) {
   const [query, setQuery] = useState('');
   const rootRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
@@ -133,7 +134,7 @@ export function ContactList({ contacts, roster, strikeLimits, selectedId, onSele
       </div>
     </div>
   );
-}
+});
 
 function SectionHeading({ id, title, count }: { id: string; title: string; count: number }) {
   return (
