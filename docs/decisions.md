@@ -2292,6 +2292,9 @@ the status bar it ignores the page's `theme-color` tags.
   `chrome://flags/#web-app-short-edges-cutout-mode` is set to "Enabled (Standalone also
   enabled)", and the insets are then 0, so nothing moves. The colours above are still
   needed until that is the default.
+- **Where the bar stays solid, contents fade out just above it** (`BottomEdgeFade`)
+  instead of ending in a hard cut. A bottom inset means that the page reaches behind the
+  bar, so the fade is sized from it and disappears there with no browser detection.
 - **Only the bottom edge shows contents behind it.** The page starts below the status
   bar, or the sticky search field would run into the clock. Anything placed at a screen
   edge uses the `--safe-*` and `--floating-bottom` variables in `index.css`.
