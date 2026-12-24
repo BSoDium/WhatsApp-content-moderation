@@ -271,7 +271,7 @@ test('GET /api/meta surfaces the Tailscale display identity for the signed-in us
       headers: authHeaders({
         'Tailscale-User-Name': 'Alice Architect',
         'Tailscale-User-Profile-Pic': 'https://example.com/alice.png',
-        'X-Forwarded-Host': 'whatsapp-moderation.tail1234.ts.net',
+        'X-Forwarded-Host': 'whatsapp-curtain.tail1234.ts.net',
       }),
     });
     assert.deepEqual(await res.json(), {

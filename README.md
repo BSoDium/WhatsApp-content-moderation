@@ -33,8 +33,8 @@ Every name, message and number in these is invented: they come from the [live de
 Requirements: [Docker Compose](https://docs.docker.com/compose/install/) and a phone with WhatsApp, to scan a QR code the first time you link the account. Nothing else — no repo clone, no config files to write first.
 
 ```sh
-mkdir whatsapp-moderation && cd whatsapp-moderation
-curl -O https://raw.githubusercontent.com/BSoDium/WhatsApp-content-moderation/main/compose.yml
+mkdir whatsapp-curtain && cd whatsapp-curtain
+curl -O https://raw.githubusercontent.com/BSoDium/WhatsApp-curtain/main/compose.yml
 ```
 
 By default the control app this starts is reachable by anyone on your local network, with a warning banner on the page saying so. **This is the point to decide** whether that's fine for now, or whether to lock it down to one Tailscale identity first — see [Restricting access with Tailscale](#restricting-access-with-tailscale) below, which edits this same `compose.yml` before you start the container. Continue below either way.
@@ -106,7 +106,7 @@ Add a grant in your tailnet's ACL policy so your login can reach the service (me
   "grants": [
     {
       "src": ["autogroup:member"],
-      "dst": ["svc:whatsapp-moderation"],
+      "dst": ["svc:whatsapp-curtain"],
       "ip": ["443"]
     }
   ]
@@ -115,19 +115,19 @@ Add a grant in your tailnet's ACL policy so your login can reach the service (me
 
 **Define the Service in the [Tailscale admin console](https://console.tailscale.com/admin/services) before advertising it from the host** — a `tailscale serve --service=...` advertisement with no matching Service already defined has nowhere to attach to, and never shows up anywhere to approve (see [`docs/decisions.md`](docs/decisions.md#restricting-access-with-a-tailscale-service-replacing-the-hosts-own-hostname) for what that looked like, and for the other gotcha below). Click **Define Service** and fill in:
 
-- **Service name**: `whatsapp-moderation` (must match the `svc:whatsapp-moderation` used everywhere else here)
-- **Ports**: `443` — this is the port *tailnet clients* connect to `svc:whatsapp-moderation` on, not the app's own port. Getting this wrong (e.g. entering `4756`, the backend port) is what actually causes the "needs configuration" warning on the host once approved, not the approval itself.
+- **Service name**: `whatsapp-curtain` (must match the `svc:whatsapp-curtain` used everywhere else here)
+- **Ports**: `443` — this is the port *tailnet clients* connect to `svc:whatsapp-curtain` on, not the app's own port. Getting this wrong (e.g. entering `4756`, the backend port) is what actually causes the "needs configuration" warning on the host once approved, not the approval itself.
 - **Service tags**: leave blank — it's for grouping Services in ACL grants by tag, unrelated to which host is allowed to serve this one (that's the approval step below)
 
 Then continue the quick start (`docker compose up -d`, pulling the model, scanning the QR code) and, once the app is running, advertise it as that Service:
 
 ```sh
-sudo tailscale serve --service=svc:whatsapp-moderation --bg 4756
+sudo tailscale serve --service=svc:whatsapp-curtain --bg 4756
 ```
 
-Back in the console, open the Service you defined — the host now shows up pending approval. Approve it there (not the Access Controls page). If a host was ever advertised *before* the Service existed and looks stuck, clear and re-advertise with a short delay so the daemon re-checks its approval status: `sudo tailscale serve clear svc:whatsapp-moderation`, wait a couple of seconds, then the `serve --service=...` command above again.
+Back in the console, open the Service you defined — the host now shows up pending approval. Approve it there (not the Access Controls page). If a host was ever advertised *before* the Service existed and looks stuck, clear and re-advertise with a short delay so the daemon re-checks its approval status: `sudo tailscale serve clear svc:whatsapp-curtain`, wait a couple of seconds, then the `serve --service=...` command above again.
 
-Open `https://whatsapp-moderation.<your-tailnet>.ts.net/` (the console's Services page shows the exact address) from a device signed in as the login the grant above allows. A visit from anyone else gets a 403 on every request. `src/web/control-server.ts` binds to `127.0.0.1` only in this mode, on purpose — it's reachable *only* through this proxy hop, now addressed by a stable service name instead of the host's own hostname, so the URL survives a host rename or a migration to different hardware. **This is deliberately single-factor**, accepted for a host where the operator is the only account with shell access to the machine — see [`docs/decisions.md`](docs/decisions.md#web-control-app-back-to-trusting-the-header-issue-29-twice-revisited) for what to do if that assumption doesn't hold for your setup (e.g. a shared or multi-user server).
+Open `https://whatsapp-curtain.<your-tailnet>.ts.net/` (the console's Services page shows the exact address) from a device signed in as the login the grant above allows. A visit from anyone else gets a 403 on every request. `src/web/control-server.ts` binds to `127.0.0.1` only in this mode, on purpose — it's reachable *only* through this proxy hop, now addressed by a stable service name instead of the host's own hostname, so the URL survives a host rename or a migration to different hardware. **This is deliberately single-factor**, accepted for a host where the operator is the only account with shell access to the machine — see [`docs/decisions.md`](docs/decisions.md#web-control-app-back-to-trusting-the-header-issue-29-twice-revisited) for what to do if that assumption doesn't hold for your setup (e.g. a shared or multi-user server).
 
 At that address the control app can also be installed: **Add to Dock** or **Add to Home Screen** in Safari, or the install button in Chrome's address bar. In Chrome and Edge, the arrow in the installed app's title bar moves the tabs up next to the window buttons. Once opened there, it explains what is wrong when it can't reach the server, for example because Tailscale is off, instead of showing the browser's error page. Only the app's own files are kept on the device, never contacts or messages.
 
@@ -236,13 +236,13 @@ A Vite + React + TypeScript app in [`web/`](web/), styled with [shadcn/ui](https
 ### Building the container from source
 
 ```sh
-git clone https://github.com/BSoDium/WhatsApp-content-moderation.git
-cd WhatsApp-content-moderation
+git clone https://github.com/BSoDium/WhatsApp-curtain.git
+cd WhatsApp-curtain
 cp compose.override.yml.example compose.override.yml
 docker compose up -d --build
 ```
 
-Compose auto-merges `compose.override.yml` whenever present — it builds a distinct `whatsapp-content-moderation:dev` tag from local source instead of pulling the published image, so it's never confused with a real release. Delete the override file to go back to the published image. `./scripts/update.sh --build` rebuilds and restarts the same way after a `git pull`; `./scripts/pair.sh` tails the app's log for the pairing QR code the same way the quick-start's `docker compose logs -f` command does, but returns control automatically once connected.
+Compose auto-merges `compose.override.yml` whenever present — it builds a distinct `whatsapp-curtain:dev` tag from local source instead of pulling the published image, so it's never confused with a real release. Delete the override file to go back to the published image. `./scripts/update.sh --build` rebuilds and restarts the same way after a `git pull`; `./scripts/pair.sh` tails the app's log for the pairing QR code the same way the quick-start's `docker compose logs -f` command does, but returns control automatically once connected.
 
 ## Reference hardware
 

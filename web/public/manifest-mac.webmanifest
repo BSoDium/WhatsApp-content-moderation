@@ -2,7 +2,7 @@
   "id": "/",
   "name": "Curtain",
   "short_name": "Curtain",
-  "description": "Control panel for WhatsApp content moderation.",
+  "description": "Moderates the WhatsApp messages you receive.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

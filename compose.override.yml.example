@@ -6,10 +6,10 @@
 #   cp compose.override.yml.example compose.override.yml
 #   docker compose up -d --build
 #
-# A distinct image tag (whatsapp-content-moderation:dev, not the ghcr.io
+# A distinct image tag (whatsapp-curtain:dev, not the ghcr.io
 # name) keeps your local build from ever being confused with, or silently
 # overwriting, a pulled release image.
 services:
   app:
     build: .
-    image: whatsapp-content-moderation:dev
+    image: whatsapp-curtain:dev

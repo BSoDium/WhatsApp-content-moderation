@@ -1,5 +1,5 @@
 {
-  "name": "whatsapp-content-moderation",
+  "name": "whatsapp-curtain",
   "version": "0.1.0",
   "description": "A localised, background-hosted \"digital curtain\" for a personal WhatsApp account.",
   "type": "module",
@@ -32,15 +32,15 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/BSoDium/WhatsApp-content-moderation.git"
+    "url": "git+https://github.com/BSoDium/WhatsApp-curtain.git"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "bugs": {
-    "url": "https://github.com/BSoDium/WhatsApp-content-moderation/issues"
+    "url": "https://github.com/BSoDium/WhatsApp-curtain/issues"
   },
-  "homepage": "https://github.com/BSoDium/WhatsApp-content-moderation#readme",
+  "homepage": "https://github.com/BSoDium/WhatsApp-curtain#readme",
   "dependencies": {
     "@hapi/boom": "^10.0.1",
     "@whiskeysockets/baileys": "7.0.0-rc14",
