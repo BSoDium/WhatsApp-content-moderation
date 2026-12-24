@@ -2223,6 +2223,13 @@ open at all without the server, and a manifest makes the app installable.
   (the proxy answers, the app does not) and no answer at all are told apart. Only
   an address ending in `.ts.net` points at Tailscale; the browser can't see
   whether it is on, so the wording stays a question.
+- **`navigator.onLine` alone doesn't decide that the device is offline.** With
+  Tailscale off it was seen reporting no network, so the screen said "You're offline"
+  instead of asking about Tailscale. When it says so on a `.ts.net` address, the page
+  now sends a request to `controlplane.tailscale.com`, and any answer, an error
+  included, means that the internet works. So does a timeout, because a device
+  without a network fails at once. The request carries no cookies or referrer, and is
+  made in no other case.
 - **Nothing from `/api` is stored.** Contacts, messages and photos stay off the
   device, so there is no read-only offline mode.
 - **The page is network first, with a 3 second limit.** Storing it first would open
@@ -2278,9 +2285,16 @@ the status bar it ignores the page's `theme-color` tags.
   in the W3C draft and in WebKit; Chrome has not implemented it yet
   ([crbug.com/383165202](https://crbug.com/383165202)), so there the launch screen
   stays white. Once Chrome does, add the light `theme_color` back.
-- **`viewport-fit=cover` is not an alternative yet.** Drawing the page under the bar
-  would match exactly, but Chrome keeps that off for `standalone` apps
-  ([crbug.com/407420295](https://crbug.com/407420295)).
+- **The page is drawn behind the bar where the browser allows it** (`viewport-fit=cover`),
+  so contacts scroll past under the gesture handle. An ordinary Chrome tab does it
+  already. Chrome keeps it off for `standalone` apps
+  ([crbug.com/407420295](https://crbug.com/407420295)) unless
+  `chrome://flags/#web-app-short-edges-cutout-mode` is set to "Enabled (Standalone also
+  enabled)", and the insets are then 0, so nothing moves. The colours above are still
+  needed until that is the default.
+- **Only the bottom edge shows contents behind it.** The page starts below the status
+  bar, or the sticky search field would run into the clock. Anything placed at a screen
+  edge uses the `--safe-*` and `--floating-bottom` variables in `index.css`.
 - An app that is already installed changes only when Chrome next refreshes it, up to
   about a day later; reinstalling it is immediate.
 

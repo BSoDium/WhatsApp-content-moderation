@@ -363,7 +363,7 @@ function App() {
             animate={listPane}
             transition={paneTransition}
             style={titleBar && !isDesktop ? { marginTop: titleBar.height, height: `calc(100vh - ${titleBar.height}px)` } : undefined}
-            className="isolate flex h-screen w-full flex-col overflow-x-hidden overflow-y-auto [overflow-anchor:none] lg:min-w-[500px] lg:overflow-visible"
+            className="isolate mt-(--safe-top) flex h-[calc(100vh-var(--safe-top))] w-full flex-col overflow-x-hidden overflow-y-auto pr-(--safe-right) pl-(--safe-left) [overflow-anchor:none] lg:min-w-[500px] lg:overflow-visible"
           >
             {!isDesktop && <PhoneTitleBar ref={titleBarRef} title={heading.title} />}
             <motion.div
@@ -474,7 +474,7 @@ function App() {
 
         {/* Before the detail pane in the DOM, so an open contact covers it. */}
         {!isDesktop && (
-          <div inert={panelOpen} className="pointer-events-none fixed inset-x-0 bottom-[max(1rem,env(safe-area-inset-bottom))] flex justify-center *:pointer-events-auto">
+          <div inert={panelOpen} className="pointer-events-none fixed inset-x-0 bottom-(--floating-bottom) flex justify-center *:pointer-events-auto">
             <PanelToolbar placement="floating" openPanel={openPanel} onSelect={(panel) => (panel ? showPanel(panel) : closePanel())} />
           </div>
         )}
@@ -492,7 +492,7 @@ function App() {
           aria-hidden={!detailInteractive}
           inert={!detailInteractive}
           className={cn(
-            'fixed top-0 right-0 bottom-0 left-0 h-screen bg-background transition-transform duration-[250ms] ease-in-out',
+            'fixed top-0 right-0 bottom-0 left-0 h-screen bg-background pt-(--safe-top) pr-(--safe-right) pl-(--safe-left) transition-transform duration-[250ms] ease-in-out',
             panelOpen ? 'translate-x-0' : 'translate-x-full',
             // `lg:translate-x-0` cancels the mobile CSS translate; alongside the `x` motion value the two compose and double the slide.
             'lg:absolute lg:left-auto lg:bottom-auto lg:translate-x-0 lg:overflow-hidden lg:border-l lg:border-transparent lg:transition-colors lg:duration-200 lg:ease-in-out',
@@ -524,7 +524,7 @@ function App() {
           className={cn(
             'pointer-events-none fixed right-0 z-20 flex justify-center px-4 transition-[bottom] duration-[250ms] ease-in-out lg:bottom-6',
             // On phones it rides above the tab bar, which an open contact covers.
-            panelOpen ? 'bottom-[max(1rem,env(safe-area-inset-bottom))]' : 'bottom-[calc(max(1rem,env(safe-area-inset-bottom))+4.5rem)]',
+            panelOpen ? 'bottom-(--floating-bottom)' : 'bottom-[calc(var(--floating-bottom)+4.5rem)]',
           )}
         >
           <SaveToast state={saveFeedbackState} onDismiss={saveFeedback.dismissFailures} />
