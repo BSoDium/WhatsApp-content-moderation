@@ -203,6 +203,14 @@ test('the files that make the app installable are served with no auth headers at
   });
 });
 
+test('the manifest has no fixed theme_color, which Chrome on Android would paint on the navigation bar in dark mode too', async () => {
+  await withServer({}, async (base) => {
+    const manifest = await (await fetch(`${base}/manifest.webmanifest`)).json();
+    assert.equal('theme_color' in manifest, false);
+    assert.equal(manifest.color_scheme_dark.theme_color, '#0a0a0a');
+  });
+});
+
 test('rejects a request with no Tailscale-User-Login header', async () => {
   await withServer({}, async (base) => {
     const res = await fetch(`${base}/api/roster`);
