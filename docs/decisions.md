@@ -2409,7 +2409,7 @@ The local target is a small CPU-only machine, where `llama3.2:3b` is about the l
   removed first, since its draft verdicts look like answers, and two verdicts that disagree
   count as none.
 - **`WARNING_MODEL` is always an Ollama model.** An API writes warnings with its one model.
-- **The model is free text with suggestions.** `/models` can list hundreds, and leaves out
+- **The model picker takes names it doesn't list.** `/models` can list hundreds, and leaves out
   names that work, such as FreeLLMAPI's `auto:smart`.
 - **Moving the base URL to another server clears the API key**, or the next request would
   hand the key to that server.

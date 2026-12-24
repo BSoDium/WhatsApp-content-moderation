@@ -139,7 +139,7 @@ Uses a local [Ollama](https://ollama.com) model, bundled as a Compose service â€
 
 For a stronger model than the machine can run, set the **LLM provider** to an OpenAI-compatible API (FreeLLMAPI, OpenRouter, vLLM, OpenAI...) and fill in its base URL, key and model. With FreeLLMAPI, `auto:smart` favours the most capable models available; when it runs on the same machine, its address is `http://127.0.0.1:3001/v1`, with no need to go through Tailscale. Turn off, on its Keys page, any provider you don't want reading these chats, and leave its response cache and compression off. Every classified message and its recent conversation then leave the machine for that service, so it is opt-in. When the API fails, is rate limited or answers something unusable, the message is judged by the local Ollama model instead (**Local fallback**), so an outage does not leave the chat unmoderated.
 
-To pick a model on evidence, run the labelled test messages against several, using the provider, key and policy already saved in the app:
+To pick a model on evidence, run the labelled test messages against several, using the provider, key and policy already saved in the app (write your policy first: until then, the model is told to flag nothing):
 
 ```sh
 docker compose exec -u node -e EVAL_HARD=1 -e EVAL_MODELS=auto:smart,auto:fast app npm run classifier:eval

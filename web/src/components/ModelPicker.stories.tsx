@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { ModelInput } from './ModelInput';
+import { ModelPicker } from './ModelPicker';
 
 const meta = {
-  title: 'Components/ModelInput',
-  component: ModelInput,
+  title: 'Components/ModelPicker',
+  component: ModelPicker,
   args: {
     value: 'auto:smart',
     label: 'API model',
@@ -13,15 +13,18 @@ const meta = {
       { name: 'openai/gpt-oss-120b', sizeBytes: null },
     ],
     onChange: () => {},
-    onCommit: () => {},
   },
   render: function Render(args) {
     const [value, setValue] = useState(args.value);
-    return <ModelInput {...args} value={value} onChange={setValue} />;
+    return <ModelPicker {...args} value={value} onChange={setValue} />;
   },
-} satisfies Meta<typeof ModelInput>;
+} satisfies Meta<typeof ModelPicker>;
 
 export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const Default: Story = {};
+
+export const Empty: Story = {
+  args: { value: '', models: [] },
+};

@@ -68,6 +68,8 @@ export function useSettingsList() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pendingKeys, setPendingKeys] = useState(() => new Set<string>());
+  // A secret is only ever listed as a mask, so replacing one leaves the settings unchanged; this tells that it happened.
+  const [secretSaves, setSecretSaves] = useState(0);
   const hasLoaded = useRef(false);
 
   const refresh = useCallback(async function refresh() {
@@ -97,6 +99,7 @@ export function useSettingsList() {
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({ value }),
             });
+            if (setting.secret) setSecretSaves((count) => count + 1);
             await refresh();
           } finally {
             setPendingKeys((prev) => {
@@ -126,5 +129,5 @@ export function useSettingsList() {
     [refresh],
   );
 
-  return { settings, loading, error, pendingKeys, refresh, save };
+  return { settings, loading, error, pendingKeys, secretSaves, refresh, save };
 }

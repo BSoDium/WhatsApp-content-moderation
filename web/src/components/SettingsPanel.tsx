@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
+import { X } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Separator } from '@/components/ui/separator';
 import { ErrorBanner } from './ErrorBanner';
@@ -7,7 +9,7 @@ import { Page } from './Page';
 import { GlassSwitch } from './GlassSwitch';
 import { SettingRow } from './SettingRow';
 import { ModelSelect } from './ModelSelect';
-import { ModelInput } from './ModelInput';
+import { ModelPicker } from './ModelPicker';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { MissingModelHint } from './MissingModelHint';
 import { API_SETTINGS, MODEL_SETTINGS, isModelMissing, type LlmProvider } from '@/lib/modelSettings';
@@ -47,6 +49,9 @@ function clientValidationError(setting: Setting, raw: string): string | undefine
   if (setting.min !== undefined && num < setting.min) return `Must be at least ${setting.min}.`;
   return undefined;
 }
+
+// How the server words the API's 401 and 403.
+const KEY_REFUSED = /returned 40[13]/;
 
 const OPTION_LABELS: Record<string, string> = {
   ollama: 'Ollama (local)',
@@ -115,7 +120,7 @@ function SettingField({ setting, pending, modelLists, invalid, noteId, onSave, o
           commit(next);
         }}
       >
-        <SelectTrigger className="w-40 bg-background" aria-label={setting.label}>
+        <SelectTrigger className="w-48 bg-background sm:w-56" aria-label={setting.label}>
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
@@ -131,24 +136,11 @@ function SettingField({ setting, pending, modelLists, invalid, noteId, onSave, o
 
   if (setting.key === 'LLM_MODEL') {
     return (
-      <ModelInput
+      <ModelPicker
         value={draft}
         models={modelLists.api.models ?? []}
         label={setting.label}
-        disabled={pending}
-        onChange={setDraft}
-        onCommit={() => draft !== setting.value && commit(draft)}
-      />
-    );
-  }
-
-  const modelSetting = MODEL_SETTINGS[setting.key];
-  if (modelSetting && modelLists.ollama.models) {
-    return (
-      <ModelSelect
-        value={draft}
-        models={modelLists.ollama.models}
-        inheritsClassifier={modelSetting.inheritsClassifier}
+        describedBy={noteId}
         disabled={pending}
         onChange={(next) => {
           setDraft(next);
@@ -158,11 +150,30 @@ function SettingField({ setting, pending, modelLists, invalid, noteId, onSave, o
     );
   }
 
-  return (
+  const modelSetting = MODEL_SETTINGS[setting.key];
+  const { ollama } = modelLists;
+  // While the list loads, the saved model stands for it, so the control doesn't turn from a text field into a picker.
+  const ollamaModels = ollama.models ?? (ollama.loading ? [{ name: setting.value, sizeBytes: null }] : null);
+  if (modelSetting && ollamaModels) {
+    return (
+      <ModelSelect
+        value={draft}
+        models={ollamaModels}
+        inheritsClassifier={modelSetting.inheritsClassifier}
+        disabled={pending || ollama.models === null}
+        onChange={(next) => {
+          setDraft(next);
+          commit(next);
+        }}
+      />
+    );
+  }
+
+  const input = (
     <Input
       value={draft}
       type={setting.secret ? 'password' : setting.type === 'string' ? 'text' : 'number'}
-      autoComplete={setting.secret ? 'off' : undefined}
+      autoComplete={setting.secret ? 'new-password' : undefined}
       placeholder={setting.secret && setting.value !== '' ? 'Saved' : undefined}
       step={setting.type === 'float' ? 'any' : undefined}
       min={setting.min}
@@ -170,7 +181,7 @@ function SettingField({ setting, pending, modelLists, invalid, noteId, onSave, o
       aria-label={setting.label}
       aria-invalid={invalid || undefined}
       aria-describedby={noteId}
-      className={setting.type === 'string' ? 'w-40 bg-background sm:w-56' : 'w-40 bg-background'}
+      className={setting.type === 'string' ? 'w-48 bg-background sm:w-56' : 'w-40 bg-background'}
       onChange={(e) => {
         setDraft(e.target.value);
         onValidationChange(undefined);
@@ -184,6 +195,24 @@ function SettingField({ setting, pending, modelLists, invalid, noteId, onSave, o
       }}
     />
   );
+  if (!setting.secret || setting.value === '') return input;
+
+  return (
+    <div className="relative">
+      {input}
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-xs"
+        className="absolute top-1/2 right-1 -translate-y-1/2"
+        aria-label={`Remove the saved ${setting.label}`}
+        disabled={pending}
+        onClick={() => commit('')}
+      >
+        <X />
+      </Button>
+    </div>
+  );
 }
 
 function SettingItem({ setting, pending, modelLists, onSave }: SettingItemProps) {
@@ -196,7 +225,8 @@ function SettingItem({ setting, pending, modelLists, onSave }: SettingItemProps)
     // The reason is in the save pill, which also offers the retry.
     if (saveFailure) return <FieldNote tone="error" id={noteId}>Not saved, so the previous value is back.</FieldNote>;
     if (setting.key === 'LLM_MODEL' && setting.value === '') return <FieldNote tone="caution" id={noteId}>Pick a model, or the API can't be used.</FieldNote>;
-    if (setting.key === 'LLM_BASE_URL' && modelLists.api.error) {
+    if (setting.key === 'LLM_BASE_URL' && setting.value.trim() === '') return <FieldNote tone="caution" id={noteId}>Enter an address, or the API can't be used.</FieldNote>;
+    if (modelLists.api.error && setting.key === (KEY_REFUSED.test(modelLists.api.error) ? 'LLM_API_KEY' : 'LLM_BASE_URL')) {
       return <FieldNote tone="caution" id={noteId}>{`Couldn't list this API's models: ${modelLists.api.error}`}</FieldNote>;
     }
     if (isModelMissing(setting, modelLists.ollama.models)) {
@@ -231,22 +261,14 @@ function SettingItem({ setting, pending, modelLists, onSave }: SettingItemProps)
 }
 
 export function SettingsPanel({ isDesktop }: SettingsPanelProps) {
-  const { settings, loading, error, pendingKeys, refresh, save } = useSettingsList();
-  // The key is only ever listed as a mask, so replacing it leaves the settings unchanged; counting saves still reloads the models.
-  const [apiSaves, setApiSaves] = useState(0);
+  const { settings, loading, error, pendingKeys, secretSaves, refresh, save } = useSettingsList();
   const valueOf = (key: string) => settings.find((setting) => setting.key === key)?.value ?? '';
   const provider: LlmProvider = valueOf('LLM_PROVIDER') === 'openai' ? 'openai' : 'ollama';
   const usesApi = provider === 'openai' && valueOf('LLM_BASE_URL') !== '';
   const modelLists = {
-    ollama: useInstalledModels('ollama', loading ? null : valueOf('OLLAMA_HOST')),
-    api: useInstalledModels('api', usesApi ? [valueOf('LLM_BASE_URL'), valueOf('LLM_API_KEY'), apiSaves].join('\n') : null),
+    ollama: useInstalledModels('ollama', valueOf('OLLAMA_HOST') || null),
+    api: useInstalledModels('api', usesApi ? [valueOf('LLM_BASE_URL'), valueOf('LLM_API_KEY'), secretSaves].join('\n') : null),
   };
-
-  async function saveSetting(setting: Setting, value: string): Promise<boolean> {
-    const ok = await save(setting, value);
-    if (ok && setting.key === 'LLM_API_KEY') setApiSaves((count) => count + 1);
-    return ok;
-  }
 
   function renderSection(section: Setting['section']) {
     const sectionSettings = settings.filter((s) => s.section === section && (provider === 'openai' || !API_SETTINGS.includes(s.key)));
@@ -258,7 +280,7 @@ export function SettingsPanel({ isDesktop }: SettingsPanelProps) {
           {sectionSettings.map((setting, i) => (
             <div key={setting.key}>
               {i > 0 && <Separator />}
-              <SettingItem setting={setting} pending={pendingKeys.has(setting.key)} modelLists={modelLists} onSave={saveSetting} />
+              <SettingItem setting={setting} pending={pendingKeys.has(setting.key)} modelLists={modelLists} onSave={save} />
             </div>
           ))}
         </div>
