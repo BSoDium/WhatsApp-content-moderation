@@ -9,6 +9,8 @@ const ENTRY = fileURLToPath(new URL('./src/service-worker/sw.ts', import.meta.ur
 const OUTPUT_FILE = 'sw.js'
 const PAGE_FILE = 'index.html'
 const VERSION_LENGTH = 12
+// Read by the browser to install or refresh the app, never by the page. Stored copies would install the previous release's colours and icons.
+const INSTALL_FILES = /^(manifest.*\.webmanifest|icons\/.*)$/
 
 interface PrecacheManifest {
   version: string
@@ -19,6 +21,7 @@ function publicFiles(publicDir: string): string[] {
   return readdirSync(publicDir, { recursive: true, withFileTypes: true })
     .filter((entry) => entry.isFile())
     .map((entry) => join(entry.parentPath, entry.name).slice(publicDir.length + 1))
+    .filter((name) => !INSTALL_FILES.test(name))
     .sort()
 }
 

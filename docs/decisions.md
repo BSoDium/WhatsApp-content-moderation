@@ -2205,6 +2205,10 @@ open at all without the server, and a manifest makes the app installable.
   reopens, and refetches what it missed.
 - **The worker is written by hand** rather than with `vite-plugin-pwa`: it is short,
   and the only generated part is the file list (`web/serviceWorkerPlugin.ts`).
+- **The manifests and app icons are never stored.** The browser reads them when it
+  installs or refreshes the app. Answered from the store, the first visit after an
+  update handed it the previous release's manifest, so v0.6.1 could be reinstalled and
+  still get the white navigation bar.
 - **Plain-HTTP LAN addresses get no service worker**, because browsers only allow
   one over HTTPS. There the screen appears only when the connection drops while the
   page is open.
