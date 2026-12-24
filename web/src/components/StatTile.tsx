@@ -6,6 +6,8 @@ interface StatTileProps {
   def: StatTileDef;
   // Null while loading.
   value: number | null;
+  // Also on another page: `useTileGlide` finds it there by this.
+  shared?: boolean;
 }
 
 const NEUTRAL_BADGE = 'bg-neutral-400 dark:bg-neutral-500';
@@ -16,10 +18,10 @@ const BADGE_TONES: Record<NonNullable<StatTileDef['tone']>, string> = {
 };
 
 /** Laid out like a Reminders tile: badge and label share the left edge, and the number sits opposite the badge. */
-export function StatTile({ def, value }: StatTileProps) {
+export function StatTile({ def, value, shared = false }: StatTileProps) {
   const Icon = def.icon;
   return (
-    <div className="relative rounded-2xl bg-group p-3">
+    <div data-shared-tile={shared ? def.key : undefined} className="relative rounded-2xl bg-group p-3">
       <dt className="flex flex-col gap-2 text-[0.9375rem] leading-5 font-medium text-muted-foreground">
         <span className={cn('flex size-9 items-center justify-center rounded-full text-white', def.tone && value ? BADGE_TONES[def.tone] : NEUTRAL_BADGE)} aria-hidden="true">
           <Icon className="size-5" strokeWidth={2.25} />

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiFetch } from './api';
 import { subscribeControlEvents } from './controlEvents';
 import { mergeLatestEntries } from './mergeLatestEntries';
-import type { AuditLogEntry, AuditLogPage, Stats } from './types';
+import type { AuditLogEntry, AuditLogPage } from './types';
 
 const SEARCH_DEBOUNCE_MS = 300;
 
@@ -22,9 +22,7 @@ interface UseActivityDataOptions {
   initialContactId: string | null;
 }
 
-// Fetches stats + the first page on mount; a filter change only reloads the page, since stats don't depend on filters.
 export function useActivityData({ initialContactId }: UseActivityDataOptions) {
-  const [stats, setStats] = useState<Stats | null>(null);
   const [contactId, setContactId] = useState(initialContactId ?? '');
   const [action, setAction] = useState('');
   const [searchInput, setSearchInput] = useState('');
@@ -73,10 +71,9 @@ export function useActivityData({ initialContactId }: UseActivityDataOptions) {
     const background = opened.current;
     if (!background) setLoading(true);
     try {
-      const [statsResult, page] = await Promise.all([apiFetch<Stats>('/api/stats'), fetchPage()]);
+      const page = await fetchPage();
       if (seq !== requestSeq.current) return;
       opened.current = true;
-      setStats(statsResult);
       if (background) {
         setEntries((current) => mergeLatestEntries(current, page.entries, page.nextBefore === null));
         if (!pagedPastFirst.current) setNextBefore(page.nextBefore);
@@ -130,7 +127,6 @@ export function useActivityData({ initialContactId }: UseActivityDataOptions) {
   );
 
   return {
-    stats,
     entries,
     nextBefore,
     loading,

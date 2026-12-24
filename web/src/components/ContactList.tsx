@@ -4,6 +4,7 @@ import { matchesQuery } from '@/lib/contact';
 import { clamp01, useScrollLinkedStyle } from '@/lib/useScrollLinkedStyle';
 import { cn } from '@/lib/utils';
 import { useDebouncedValue } from '@/lib/useDebouncedValue';
+import { useStillList } from '@/lib/useStillList';
 import { ContactColumn } from './ContactColumn';
 import { ContactRow, ContactRowSkeletons, ROW_HEIGHT_REM } from './ContactRow';
 import { ContactSearch } from './ContactSearch';
@@ -76,7 +77,10 @@ const FADE_RANGE_PX = 32;
 const SEARCH_DEBOUNCE_MS = 150;
 
 // Memoized because a page switch re-renders App several times while the panes move, and sorting and laying out thousands of contacts is work of its own.
-export const ContactList = memo(function ContactList({ contacts, roster, strikeLimits, selectedId, onSelect, onToggle, onViewHistory, onBlock, onUnblock, initialLoadComplete, scrollerRef, stickyRef, isDesktop, columns = false, searchSlot = null }: ContactListProps) {
+export const ContactList = memo(function ContactList({ contacts: latestContacts, roster: latestRoster, strikeLimits, selectedId, onSelect, onToggle, onViewHistory, onBlock, onUnblock, initialLoadComplete, scrollerRef, stickyRef, isDesktop, columns = false, searchSlot = null }: ContactListProps) {
+  const latest = useMemo(() => ({ contacts: latestContacts, roster: latestRoster }), [latestContacts, latestRoster]);
+  const { still, toggle, setHeld } = useStillList(latest, onToggle);
+  const { contacts, roster } = still;
   const [query, setQuery] = useState('');
   const rootRef = useRef<HTMLDivElement>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
@@ -124,7 +128,8 @@ export const ContactList = memo(function ContactList({ contacts, roster, strikeL
         onSelect={onSelect}
         entry={rosterById.get(contact.id)}
         strikeLimits={strikeLimits}
-        onToggle={onToggle}
+        onToggle={toggle}
+        onSwitchHeld={setHeld}
         onViewHistory={onViewHistory}
         onBlock={onBlock}
         onUnblock={onUnblock}
@@ -147,7 +152,7 @@ export const ContactList = memo(function ContactList({ contacts, roster, strikeL
 
   return (
     <div ref={rootRef} className="flex flex-col lg:min-h-0 lg:flex-1">
-      <div ref={stickyRef} className="relative z-20 flex-none bg-background pt-2 pb-4 max-lg:sticky max-lg:top-0 lg:pt-0 lg:pb-0">
+      <div ref={stickyRef} className="relative z-20 flex-none bg-background pt-2 pb-4 max-lg:sticky max-lg:top-11 lg:pt-0 lg:pb-0">
         {search}
         <div
           aria-hidden="true"

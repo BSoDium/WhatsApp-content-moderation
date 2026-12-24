@@ -3,9 +3,11 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { cn } from '@/lib/utils';
 import { useControlData } from '@/lib/useControlData';
 import { useStableCallback } from '@/lib/useStableCallback';
+import { useStats } from '@/lib/useStats';
 import { useStrikeLimits } from '@/lib/useStrikeLimits';
 import { useWhatsAppOutage } from '@/lib/useWhatsAppOutage';
 import { useMediaQuery } from '@/lib/useMediaQuery';
+import { useTileGlide } from '@/lib/useTileGlide';
 import { useTitleBarArea } from '@/lib/useTitleBarArea';
 import { useViewportWidth } from '@/lib/useViewportWidth';
 import { detailPaneTarget, detailPaneWidth, isWideViewport, listPaneTarget, PANE_SIDE_PADDING_PX } from '@/lib/paneLayout';
@@ -17,6 +19,7 @@ import { warmGlassControls } from '@/lib/warmGlassControls';
 import { clamp01, useScrollLinkedStyle } from '@/lib/useScrollLinkedStyle';
 import { saveFeedback } from '@/lib/saveFeedback';
 import { useSaveFeedback } from '@/lib/useSaveFeedback';
+import { openingScrollTop } from '@/lib/pageScroll';
 import { planPopState } from '@/lib/popStatePlan';
 import { historyIndex, popUrlStateIfPrevious, readUrlState, sameUrlState, toUrlState, writeUrlState, type PanelName, type UrlState } from '@/lib/urlState';
 import { TooltipProvider } from '@/components/ui/tooltip';
@@ -27,6 +30,7 @@ import { ActivityPanel } from '@/components/ActivityPanel';
 import { DiagnosticsPopover } from '@/components/DiagnosticsPopover';
 import { SignedInUserSkeleton } from '@/components/SignedInUser';
 import { PanelToolbar } from '@/components/PanelToolbar';
+import { PHONE_TITLE_BAR_PX, PhoneTitleBar } from '@/components/PhoneTitleBar';
 import { PolicyEditor } from '@/components/PolicyEditor';
 import { SaveToast } from '@/components/SaveToast';
 import { SettingsPanel } from '@/components/SettingsPanel';
@@ -43,6 +47,8 @@ const HEADER_PT_BROWSING = '5rem';
 const HEADER_PT_OPEN = '1.5rem';
 const HEADER_PT_MOBILE = '1rem';
 const FADE_RANGE_PX = 32;
+// The small title fades in over this much scrolling, around the point where the large one leaves the screen.
+const TITLE_FADE_RANGE_PX = 16;
 
 // Material 3's "emphasized decelerate" curve.
 const EMPHASIZED_DECELERATE_EASE: [number, number, number, number] = [0.19, 0, 0, 1];
@@ -50,11 +56,20 @@ const MOVE_TRANSITION = { duration: 0.5, ease: EMPHASIZED_DECELERATE_EASE };
 const FADE_TRANSITION = { duration: 0.5, ease: EMPHASIZED_DECELERATE_EASE };
 const INSTANT_TRANSITION = { duration: 0 };
 
-const PAGE_HEADINGS: Record<PanelName | 'contacts', { title: string; description: string }> = {
-  contacts: { title: 'WhatsApp moderation control', description: 'Flip a switch to moderate a contact, or tap their name for detailed controls.' },
+type PageName = PanelName | 'contacts';
+
+const PAGE_HEADINGS: Record<PageName, { title: string; description: string }> = {
+  contacts: { title: 'Curtain', description: 'Flip a switch to moderate a contact, or tap their name for detailed controls.' },
   settings: { title: 'Settings', description: 'Changes are saved automatically.' },
   policy: { title: 'Moderation policy', description: "The rules every message is judged against. Exceptions for one person go on that contact's page." },
   activity: { title: 'Moderation activity', description: 'Every message this app has classified, warned about or deleted.' },
+};
+// One word and one line each: a large title that wraps, or a page that starts lower than the last one, is what makes a phone header look unplanned.
+const PHONE_HEADINGS: typeof PAGE_HEADINGS = {
+  contacts: { title: 'Curtain', description: 'Flip a switch to moderate a contact.' },
+  settings: { title: 'Settings', description: 'Changes are saved automatically.' },
+  policy: { title: 'Policy', description: 'The rules every message is judged by.' },
+  activity: { title: 'Activity', description: 'Every message the app has checked.' },
 };
 
 const NO_INSETS = { left: 0, right: 0 };
@@ -95,7 +110,8 @@ function App() {
   const { shadowMode, settled: shadowModeSettled } = useShadowMode();
   const outage = useWhatsAppOutage();
   const strikeLimits = useStrikeLimits();
-  const [openPanel, setOpenPanel] = useState<PanelName | null>(initialUrlState.openPanel);
+  const { stats, error: statsError, refresh: refreshStats } = useStats();
+  const [openPanel, setOpenPanelState] = useState<PanelName | null>(initialUrlState.openPanel);
   const [activityContactId, setActivityContactId] = useState<string | null>(initialUrlState.activityContactId);
   // Bumped on every request for the Activity page, so it remounts with that request's contact filter.
   const [activitySeq, setActivitySeq] = useState(0);
@@ -194,20 +210,54 @@ function App() {
   // `--fade` lives on the sticky block, not the scroller: a custom property is inherited, so setting it higher up restyles every contact row on each frame.
   const stickyRef = useRef<HTMLDivElement>(null);
   const overviewRef = useRef<HTMLDivElement>(null);
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  const titleBarRef = useRef<HTMLDivElement>(null);
   const contactsScrollTop = useRef(0);
-  // Mobile only: the pane scrolls as a whole, and the search field sticks once the header and the KPIs have scrolled away.
+  const leavingScrollTop = useRef(0);
+  // How far down the pane the KPI tiles end, which only the contacts page and Activity have.
+  const tilesEnd = useRef(0);
+  const captureTiles = useTileGlide(listPaneRef, openPanel);
+
+  // Every page change goes through here: what is on screen can only be measured before React replaces it.
+  function setOpenPanel(panel: PanelName | null) {
+    const pane = listPaneRef.current;
+    if (pane && panel !== openPanel) {
+      captureTiles();
+      leavingScrollTop.current = pane.scrollTop;
+      if (openPanel === null) {
+        contactsScrollTop.current = pane.scrollTop;
+        tilesEnd.current = (headerRef.current?.offsetHeight ?? 0) + (overviewRef.current?.offsetHeight ?? 0);
+      }
+    }
+    setOpenPanelState(panel);
+  }
+
+  // Mobile only: the pane scrolls as a whole. The small title takes over once the large one is gone, and the search field sticks under it once the KPIs are too.
   const applyFade = useCallback(
     (scroller: HTMLElement) => {
+      const largeTitle = titleRef.current?.getBoundingClientRect();
+      const titleLeft = largeTitle ? largeTitle.bottom - scroller.getBoundingClientRect().top : 0;
+      titleBarRef.current?.style.setProperty('--title', String(clamp01((TITLE_FADE_RANGE_PX / 2 - titleLeft) / TITLE_FADE_RANGE_PX)));
       if (openPanel !== null) return;
       contactsScrollTop.current = scroller.scrollTop;
-      const pastOverview = scroller.scrollTop - (headerRef.current?.offsetHeight ?? 0) - (overviewRef.current?.offsetHeight ?? 0);
+      const pastOverview = scroller.scrollTop + PHONE_TITLE_BAR_PX - (headerRef.current?.offsetHeight ?? 0) - (overviewRef.current?.offsetHeight ?? 0);
       stickyRef.current?.style.setProperty('--fade', String(clamp01(pastOverview / FADE_RANGE_PX)));
     },
     [openPanel],
   );
-  // One pane scrolls every page there: a new page starts at its top, and the contacts come back where they were left.
+  const previousPanel = useRef(openPanel);
   useLayoutEffect(() => {
-    if (!isDesktop) listPaneRef.current?.scrollTo(0, openPanel === null ? contactsScrollTop.current : 0);
+    const from = previousPanel.current;
+    previousPanel.current = openPanel;
+    if (isDesktop) return;
+    const showsTiles = (panel: PanelName | null) => panel === null || panel === 'activity';
+    const top = openingScrollTop({
+      leaving: leavingScrollTop.current,
+      saved: openPanel === null ? contactsScrollTop.current : 0,
+      sharesTiles: from !== openPanel && showsTiles(from) && showsTiles(openPanel),
+      tilesEnd: tilesEnd.current,
+    });
+    listPaneRef.current?.scrollTo(0, top);
   }, [isDesktop, openPanel]);
   useScrollLinkedStyle(listPaneRef, !isDesktop, applyFade);
   useEffect(() => {
@@ -299,7 +349,7 @@ function App() {
       ? titleBarRowInsets(titleBar, listPane.marginLeft + PANE_SIDE_PADDING_PX, listPane.marginLeft + listPane.width - PANE_SIDE_PADDING_PX)
       : NO_INSETS;
 
-  const heading = PAGE_HEADINGS[openPanel ?? 'contacts'];
+  const heading = (isDesktop ? PAGE_HEADINGS : PHONE_HEADINGS)[openPanel ?? 'contacts'];
 
   return (
     <TooltipProvider>
@@ -315,6 +365,7 @@ function App() {
             style={titleBar && !isDesktop ? { marginTop: titleBar.height, height: `calc(100vh - ${titleBar.height}px)` } : undefined}
             className="isolate mt-(--safe-top) flex h-[calc(100vh-var(--safe-top))] w-full flex-col overflow-x-hidden overflow-y-auto pr-(--safe-right) pl-(--safe-left) [overflow-anchor:none] lg:min-w-[500px] lg:overflow-visible"
           >
+            {!isDesktop && <PhoneTitleBar ref={titleBarRef} title={heading.title} />}
             <motion.div
               ref={headerRef}
               initial={false}
@@ -328,7 +379,7 @@ function App() {
                     initial={false}
                     animate={{ marginLeft: rowInsets.left }}
                     transition={paneTransition}
-                    className={cn('col-start-2 row-span-2 row-start-1 flex min-w-0 self-start lg:col-start-1 lg:row-span-1 lg:mb-4 lg:self-center', inTitleBar && 'lg:mb-6')}
+                    className={cn('col-start-2 row-start-1 flex min-w-0 self-center lg:col-start-1 lg:mb-4', inTitleBar && 'lg:mb-6')}
                   >
                     {/* Its own box, as wide as the pill: the rest of the cell must still move the window. */}
                     <div className="flex min-w-0 [app-region:no-drag]">
@@ -336,10 +387,15 @@ function App() {
                     </div>
                   </motion.div>
                 )}
-                <h1 className="col-start-1 row-start-1 mb-1 min-w-0 self-start text-xl leading-tight font-semibold sm:text-2xl lg:row-start-2 lg:col-span-2">{heading.title}</h1>
+                <h1
+                  ref={titleRef}
+                  className="col-start-1 row-start-1 min-w-0 truncate text-[2.125rem] leading-tight font-bold tracking-tight lg:col-span-2 lg:row-start-2 lg:mb-1 lg:text-2xl lg:font-semibold lg:tracking-normal"
+                >
+                  {heading.title}
+                </h1>
                 <p
                   className={cn(
-                    'col-start-1 row-start-2 self-start text-sm leading-relaxed text-muted-foreground sm:text-base lg:col-span-2 lg:row-start-3',
+                    'col-span-2 col-start-1 row-start-2 text-[0.9375rem] leading-snug text-muted-foreground lg:row-start-3 lg:text-base lg:leading-relaxed',
                     isWide && openPanel === null && 'max-w-[35.5rem]',
                   )}
                 >
@@ -389,7 +445,7 @@ function App() {
                 className={cn('px-4 lg:absolute lg:inset-0 lg:flex lg:flex-col lg:px-8', openPanel && 'max-lg:hidden lg:opacity-0')}
               >
                 <div ref={overviewRef} className="flex-none pb-4">
-                  <OverviewStats />
+                  <OverviewStats stats={stats} error={statsError} onRetry={refreshStats} />
                 </div>
                 <ContactList
                   contacts={contacts}
@@ -411,7 +467,7 @@ function App() {
               </div>
               {openPanel === 'settings' && <SettingsPanel isDesktop={isDesktop} />}
               {openPanel === 'policy' && <PolicyEditor isDesktop={isDesktop} draft={policyDraft} onDraftChange={setPolicyDraft} />}
-              {openPanel === 'activity' && <ActivityPanel key={activitySeq} isDesktop={isDesktop} initialContactId={activityContactId} contacts={contacts} />}
+              {openPanel === 'activity' && <ActivityPanel key={activitySeq} isDesktop={isDesktop} initialContactId={activityContactId} contacts={contacts} stats={stats} statsError={statsError} onRefreshStats={refreshStats} />}
             </div>
           </motion.section>
         </div>

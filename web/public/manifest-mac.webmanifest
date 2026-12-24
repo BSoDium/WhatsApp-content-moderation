@@ -1,7 +1,7 @@
 {
   "id": "/",
-  "name": "Moderation control",
-  "short_name": "Moderation",
+  "name": "Curtain",
+  "short_name": "Curtain",
   "description": "Control panel for WhatsApp content moderation.",
   "start_url": "/",
   "scope": "/",

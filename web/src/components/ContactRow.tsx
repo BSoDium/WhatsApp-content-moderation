@@ -23,6 +23,8 @@ interface ContactRowProps {
   count: number;
   onSelect: (contactId: string) => void;
   onToggle: (contactId: string, monitored: boolean) => Promise<void>;
+  // Whether a finger or the mouse button is down on the switch.
+  onSwitchHeld?: (held: boolean) => void;
   onViewHistory: (contactId: string) => void;
   onBlock: (contactId: string, unblockAt: number | null) => Promise<void>;
   onUnblock: (contactId: string) => Promise<void>;
@@ -47,7 +49,7 @@ function groupEdges(first: boolean, last: boolean): string {
 }
 
 // Memoized so a keystroke in the search box, which re-renders ContactList, doesn't re-render every row.
-export const ContactRow = memo(function ContactRow({ contact, monitored, entry, strikeLimits, selected, index, count, onSelect, onToggle, onViewHistory, onBlock, onUnblock }: ContactRowProps) {
+export const ContactRow = memo(function ContactRow({ contact, monitored, entry, strikeLimits, selected, index, count, onSelect, onToggle, onSwitchHeld, onViewHistory, onBlock, onUnblock }: ContactRowProps) {
   // Only blocks turning it ON: an already-monitored self (TEST_ALLOW_SELF turned back off) must stay switch-off-able.
   const selfBlocked = contact.isSelf && !contact.allowSelf && !monitored;
   const { strikeCount, block } = moderationState(contact, entry);
@@ -64,7 +66,7 @@ export const ContactRow = memo(function ContactRow({ contact, monitored, entry, 
       className={cn(
         ROW_LAYOUT,
         groupEdges(index === 0, index === count - 1),
-        'group/row cursor-pointer has-[[data-row-title]:focus-visible]:z-10 has-[[data-row-title]:focus-visible]:ring-3 has-[[data-row-title]:focus-visible]:ring-ring/50 has-[[data-row-title]:focus-visible]:ring-inset',
+        'group/row cursor-pointer has-data-glass-switch:z-10 has-[[data-row-title]:focus-visible]:z-10 has-[[data-row-title]:focus-visible]:ring-3 has-[[data-row-title]:focus-visible]:ring-ring/50 has-[[data-row-title]:focus-visible]:ring-inset',
         selected ? '[--row-fill:var(--group-selected)]' : 'hover:[--row-fill:var(--group-hover)] has-aria-expanded:[--row-fill:var(--group-hover)]',
       )}
       onClick={() => onSelect(contact.id)}
@@ -114,6 +116,7 @@ export const ContactRow = memo(function ContactRow({ contact, monitored, entry, 
         checked={monitored}
         disabled={selfBlocked}
         onCheckedChange={(next) => onToggle(contact.id, next)}
+        onHeldChange={onSwitchHeld}
       />
     </li>
   );

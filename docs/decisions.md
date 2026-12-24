@@ -2079,9 +2079,24 @@ and "Not blocked" on every line hid the few contacts that needed a look.
 stay pinned and collapse, which took a third of the screen and a scroll-driven
 `--collapse` mechanism.
 
-**Rows use `ModerationSwitch`, not `GlassSwitch`.** A glass switch draws on its own
-canvas and sets `touch-action: none`, so one per contact would cost a canvas each
-and stop the list from scrolling when a touch lands on a switch.
+**Rows use `ModerationSwitch`, not `GlassSwitch`.** A glass switch keeps its own canvas
+and sets `touch-action: none`, so one per contact would cost a canvas each and stop the
+list from scrolling when a touch lands on a switch. The rows were plain CSS for that
+reason, but then they neither turned to glass nor could be dragged, unlike the switches in
+Settings. A row's switch is now CSS at rest, and `SwitchLens` draws the kit's glass over it
+from the press until it is back at rest. A list of any length therefore holds no canvas
+while nobody touches it, and normally one while somebody does.
+
+- `SwitchLens` is a drawing only. The button under it keeps the focus, the keyboard and the
+  screen reader label. It is built from the kit's own parts, with the numbers its switch
+  doesn't export copied to `switchShape.ts` and `switchGesture.ts`: check them when the kit
+  is updated.
+- `touch-action: pan-y` leaves vertical scrolling to the browser and sideways drags to the
+  switch. A touch raises the glass after 80 ms, so a scroll that starts on a switch doesn't.
+- **The list holds still while a switch is in use, and for 500 ms after** (`useStillList`).
+  The change is sent at once, but its row used to leave for the other section before the
+  switch had arrived, and an incoming message could move the row out from under the finger,
+  so that the click landed on another contact.
 
 **A row says its state on the left and holds its controls on the right.** Time or
 block, then strikes, share the second line at every width. Strikes used to sit between
@@ -2131,6 +2146,23 @@ the glass off on a laptop that draws it easily.
 held the event loop, and with it moderation, for about a second at 5,000 contacts. The app
 asks for the list again on every incoming message. It now takes about 20 ms.
 
+**On phones the header follows Apple's own apps**: a one-word large title, one line under
+it, and a small centred title that takes over at the top once the large one has scrolled
+away (`PhoneTitleBar`). The desktop headings wrapped to a different height on each page
+there, which also moved whatever came below.
+
+**The app is called Curtain**, after the "digital curtain" it was described as from the
+start. "Moderation control" named the feature, not the app. Only what people see changed:
+the repository, the container image and the manifest's `id` keep their names, so existing
+installs and deployments carry on.
+
+**The KPI tiles that the Contacts and Activity pages share stay on the same pixel.** Both
+draw them with `StatGrid`, in the same order and columns, and Activity adds its own two
+tiles after them. The app loads the numbers once for both, so they don't turn into
+placeholders on the way. On phones Activity opens as far scrolled as the contacts were, as
+long as the tiles are in view. If something above the tiles differs, such as an error
+banner, `useTileGlide` slides them.
+
 ## Settings, Policy and Activity as pages, not sheets
 
 The toolbar became tabs, but picking one still slid a modal sheet over the page and
@@ -2162,8 +2194,8 @@ more height for rows. Below 1400 px nothing changed.
   the narrowest window where that fits.
 - **Content stops at 1760 px**, where a row is as wide as it was in the old column.
 - **The other tabs share the width**, or the tab bar would jump on every switch.
-  Settings splits into two fixed columns, Activity puts its categories beside the
-  tiles, and the policy text keeps a readable line length inside a full-width field.
+  Settings splits into two fixed columns, Activity puts its categories beside its own
+  two tiles, and the policy text keeps a readable line length inside a full-width field.
 
 **Scroll bars float over the contents (`OverlayScrollArea`).** With a mouse plugged
 in, macOS draws classic bars: a pale strip beside every scrolling area, white even in
@@ -2265,6 +2297,13 @@ the status bar it ignores the page's `theme-color` tags.
   edge uses the `--safe-*` and `--floating-bottom` variables in `index.css`.
 - An app that is already installed changes only when Chrome next refreshes it, up to
   about a day later; reinstalling it is immediate.
+
+## The app icon: a two-tone shield in the WhatsApp bubble
+
+The icon keeps WhatsApp's bubble, so the app is easy to place, and swaps the phone for
+a shield. The right half is dimmer because a solid shield reads as a heart at small
+sizes. A curtain was tried first, but it needed the edges of the icon, which some
+systems crop. A lock was dropped because WhatsApp uses one for locked chats.
 
 ## Size of the glyph in the app icons
 
