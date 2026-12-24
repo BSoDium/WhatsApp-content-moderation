@@ -12,7 +12,7 @@ services:
     # Published by .github/workflows/container.yml on every tagged release —
     # this always runs that, never builds from source. Building locally (for
     # development) is opt-in: see compose.override.yml.example.
-    image: ghcr.io/bsodium/whatsapp-content-moderation:latest
+    image: ghcr.io/bsodium/whatsapp-curtain:latest
     restart: always
     # Shares the host's network stack directly — the control app binds host
     # port 4756 with no `ports:` mapping needed, and reaches Ollama below via

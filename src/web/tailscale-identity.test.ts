@@ -12,7 +12,7 @@ test('reads login, name, picture and tailnet from Serve headers', () => {
       'tailscale-user-login': 'alice@example.com',
       'tailscale-user-name': 'Alice Architect',
       'tailscale-user-profile-pic': 'https://example.com/alice.png',
-      'x-forwarded-host': 'whatsapp-moderation.tail1234.ts.net',
+      'x-forwarded-host': 'curtain.tail1234.ts.net',
     }),
   );
   assert.deepEqual(identity, {

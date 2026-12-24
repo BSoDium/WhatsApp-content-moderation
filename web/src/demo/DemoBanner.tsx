@@ -3,7 +3,7 @@ import { X } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 
-const REPOSITORY_URL = 'https://github.com/BSoDium/WhatsApp-content-moderation';
+const REPOSITORY_URL = 'https://github.com/BSoDium/whatsapp-curtain';
 const HIDE_PARAM = 'hideBanner';
 
 export function DemoBanner() {

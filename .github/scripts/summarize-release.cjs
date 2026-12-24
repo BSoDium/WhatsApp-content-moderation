@@ -2,8 +2,8 @@ const MODEL = process.env.RELEASE_SUMMARY_MODEL || 'claude-haiku-4-5-20251001';
 const ENDPOINT = 'https://api.anthropic.com/v1/messages';
 const ANTHROPIC_VERSION = '2023-06-01';
 
-const SYSTEM_PROMPT = `You write release notes for a self-hosted WhatsApp
-content-moderation bot. You'll be given a raw "What's Changed" list of
+const SYSTEM_PROMPT = `You write release notes for Curtain, a self-hosted
+WhatsApp moderation bot. You'll be given a raw "What's Changed" list of
 merged PR titles (often using conventional-commit prefixes like
 feat/fix/chore/refactor/style).
 Rewrite it as a short summary for the self-hoster running this bot, not

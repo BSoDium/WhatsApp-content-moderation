@@ -72,6 +72,6 @@ jobs:
         with:
           context: .
           push: false
-          tags: whatsapp-content-moderation:ci
+          tags: whatsapp-curtain:ci
           cache-from: type=gha
           cache-to: type=gha,mode=max
