@@ -76,6 +76,10 @@ const FULLY_MIGRATED_SHAPE = {
     columns: ['added_at integer', 'block_backoff_max_ms integer', 'call_nuisance_threshold integer', 'contact_id text', 'context text', 'escalation_enabled integer'],
     indexes: [],
   },
+  push_subscriptions: {
+    columns: ['auth text', 'created_at integer', 'endpoint text', 'p256dh text'],
+    indexes: [],
+  },
 };
 
 // Pre-ORM DDL, verbatim from src/store/db.ts's SCHEMA/migrate*Table across its history (git log -- src/store/db.ts).

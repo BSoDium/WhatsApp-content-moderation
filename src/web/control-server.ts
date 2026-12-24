@@ -9,6 +9,9 @@ import { createLogger } from '../cli/logger.ts';
 import { printSuccessBanner } from '../cli/terminal-output.ts';
 import { verifyTailscaleIdentity } from './tailscale-auth.ts';
 import { readTailscaleIdentity } from './tailscale-identity.ts';
+import { readValidatedJsonBody, requireJsonContentType, sendJson } from './http-json.ts';
+import { handlePushRoute } from './push-routes.ts';
+import type { sendWebPush } from '../alerts/web-push.ts';
 import { APP_VERSION } from '../version.ts';
 import type { ConnectionState } from '../whatsapp/connection-state.ts';
 import type { Outage } from '../alerts/outage-monitor.ts';
@@ -61,6 +64,7 @@ interface ControlServerDependencies {
   getConnectionState: () => ConnectionState & { outage: Outage | null };
   allowSelf: boolean;
   listModels?: typeof listInstalledModels;
+  sendPush?: typeof sendWebPush;
 }
 
 const logger = createLogger('control-server');
@@ -197,48 +201,6 @@ function sendPhoto(res: ServerResponse, { body, contentType }: { body: Buffer; c
   res.end(body);
 }
 
-function sendJson(res: ServerResponse, status: number, body: unknown): void {
-  const payload = JSON.stringify(body);
-  res.writeHead(status, { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(payload) });
-  res.end(payload);
-}
-
-// Most bodies this server accepts are a handful of fields (a contactId
-// string, an `enabled` boolean); the policy/context editors are the
-// exception, up to MAX_POLICY_LENGTH characters of free text. This ceiling
-// is comfortably above that (worst case, multi-byte UTF-8) — a defense
-// against a request (from any other local process; this port is
-// loopback-only but not restricted to this app — see createControlServer's
-// doc comment) that never stops sending data, not a real payload budget.
-const MAX_JSON_BODY_BYTES = 262_144;
-
-class PayloadTooLargeError extends Error {}
-
-function readJsonBody(req: IncomingMessage): Promise<unknown> {
-  return new Promise((resolve, reject) => {
-    let data = '';
-    let bytes = 0;
-    req.on('data', (chunk: Buffer) => {
-      bytes += chunk.length;
-      if (bytes > MAX_JSON_BODY_BYTES) {
-        req.destroy();
-        reject(new PayloadTooLargeError(`request body exceeded ${MAX_JSON_BODY_BYTES} bytes`));
-        return;
-      }
-      data += chunk;
-    });
-    req.on('end', () => {
-      if (!data) return resolve({});
-      try {
-        resolve(JSON.parse(data));
-      } catch (err) {
-        reject(err);
-      }
-    });
-    req.on('error', reject);
-  });
-}
-
 // e.g. '/api/roster/15551234567%40s.whatsapp.net/pause' -> ['roster', '15551234567@s.whatsapp.net', 'pause'].
 // Returns null for a non-/api/ path, or undefined for a malformed percent-encoded segment.
 function apiSegments(pathname: string): string[] | null | undefined {
@@ -247,32 +209,6 @@ function apiSegments(pathname: string): string[] | null | undefined {
   try {
     return parts.slice(1).map(decodeURIComponent);
   } catch {
-    return undefined;
-  }
-}
-
-// CSRF guard (forces a CORS preflight on cross-origin requests) — see createControlServer's doc comment.
-function hasJsonContentType(req: IncomingMessage): boolean {
-  return req.headers['content-type']?.split(';')[0].trim() === 'application/json';
-}
-
-function requireJsonContentType(req: IncomingMessage, res: ServerResponse): boolean {
-  if (hasJsonContentType(req)) return true;
-  sendJson(res, 415, { error: 'Content-Type must be application/json' });
-  return false;
-}
-
-async function readValidatedJsonBody(req: IncomingMessage, res: ServerResponse): Promise<unknown | undefined> {
-  try {
-    return await readJsonBody(req);
-  } catch (err) {
-    if (err instanceof PayloadTooLargeError) {
-      logger.warn({ error: err.message }, 'rejected: request body too large');
-      sendJson(res, 413, { error: 'request body too large' });
-      return undefined;
-    }
-    logger.warn({ error: err instanceof Error ? err.message : String(err) }, 'rejected: invalid JSON body');
-    sendJson(res, 400, { error: 'invalid JSON body' });
     return undefined;
   }
 }
@@ -510,6 +446,8 @@ async function handleApi(
     sendJson(res, 200, { key: segments[1], value: body.value });
     return true;
   }
+
+  if (segments[0] === 'push') return handlePushRoute(req, res, segments, deps.sendPush);
 
   if (segments[0] !== 'roster') return false;
 

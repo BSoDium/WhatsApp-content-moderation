@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { Input } from '@/components/ui/input';
 import { Separator } from '@/components/ui/separator';
 import { ErrorBanner } from './ErrorBanner';
@@ -6,14 +6,18 @@ import { FieldNote } from './FieldNote';
 import { Page } from './Page';
 import { GlassSwitch } from './GlassSwitch';
 import { SettingRow } from './SettingRow';
+import { PushAlertsRow } from './PushAlertsRow';
 import { ModelSelect } from './ModelSelect';
 import { MissingModelHint } from './MissingModelHint';
 import { MODEL_SETTINGS, isModelMissing } from '@/lib/modelSettings';
 import { useInstalledModels, type InstalledModel } from '@/lib/useInstalledModels';
+import { usePushAlerts } from '@/lib/usePushAlerts';
 import { useSaveFailure } from '@/lib/useSaveFeedback';
 import { settingSaveKey, useSettingsList } from '@/lib/useSettings';
 import { SHADOW_MODE_KEY } from '@/lib/useShadowMode';
 import type { Setting } from '@/lib/types';
+
+const NTFY_URL_KEY = 'ALERT_NTFY_URL';
 
 interface SettingsPanelProps {
   isDesktop: boolean;
@@ -176,6 +180,7 @@ function SettingItem({ setting, pending, installedModels, onSave }: SettingItemP
 export function SettingsPanel({ isDesktop }: SettingsPanelProps) {
   const { settings, loading, error, pendingKeys, refresh, save } = useSettingsList();
   const installedModels = useInstalledModels();
+  const pushAlerts = usePushAlerts();
 
   function renderSection(section: Setting['section']) {
     const sectionSettings = settings.filter((s) => s.section === section);
@@ -185,10 +190,16 @@ export function SettingsPanel({ isDesktop }: SettingsPanelProps) {
         <h2 className="px-4 pb-2 font-semibold">{SECTION_TITLES[section]}</h2>
         <div className="rounded-2xl bg-group px-4">
           {sectionSettings.map((setting, i) => (
-            <div key={setting.key}>
+            <Fragment key={setting.key}>
               {i > 0 && <Separator />}
+              {setting.key === NTFY_URL_KEY && pushAlerts.status !== 'hidden' && (
+                <>
+                  <PushAlertsRow {...pushAlerts} status={pushAlerts.status} />
+                  <Separator />
+                </>
+              )}
               <SettingItem setting={setting} pending={pendingKeys.has(setting.key)} installedModels={installedModels} onSave={save} />
-            </div>
+            </Fragment>
           ))}
         </div>
       </section>

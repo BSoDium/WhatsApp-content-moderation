@@ -81,3 +81,10 @@ export const settings = sqliteTable('settings', {
   value: text().notNull(),
   updated_at: integer().notNull(),
 });
+
+export const pushSubscriptions = sqliteTable('push_subscriptions', {
+  endpoint: text().primaryKey(),
+  p256dh: text().notNull(),
+  auth: text().notNull(),
+  created_at: integer().notNull(),
+});

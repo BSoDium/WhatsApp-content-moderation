@@ -4,7 +4,8 @@ import { join } from 'node:path'
 import { fileURLToPath, URL } from 'node:url'
 import { build, type Plugin } from 'vite'
 
-const ENTRY = fileURLToPath(new URL('./src/service-worker/sw.ts', import.meta.url))
+const SOURCE_DIR = fileURLToPath(new URL('./src/service-worker', import.meta.url))
+const ENTRY = join(SOURCE_DIR, 'sw.ts')
 // At the root and without a hash: a service worker only controls pages below its own path, and browsers look for updates at the address it was registered with.
 const OUTPUT_FILE = 'sw.js'
 const PAGE_FILE = 'index.html'
@@ -57,7 +58,7 @@ export function serviceWorker(): Plugin {
       publicDir = config.publicDir
     },
     buildStart() {
-      this.addWatchFile(ENTRY)
+      for (const name of readdirSync(SOURCE_DIR)) this.addWatchFile(join(SOURCE_DIR, name))
     },
     async generateBundle(_options, bundle) {
       // Storybook loads this config too, and has no page to store.
