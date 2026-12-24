@@ -34,7 +34,7 @@ Requirements: [Docker Compose](https://docs.docker.com/compose/install/) and a p
 
 ```sh
 mkdir curtain && cd curtain
-curl -O https://raw.githubusercontent.com/BSoDium/whatsapp-curtain/main/compose.yml
+curl -O https://raw.githubusercontent.com/BSoDium/WhatsApp-curtain/main/compose.yml
 ```
 
 By default the control app this starts is reachable by anyone on your local network, with a warning banner on the page saying so. **This is the point to decide** whether that's fine for now, or whether to lock it down to one Tailscale identity first — see [Restricting access with Tailscale](#restricting-access-with-tailscale) below, which edits this same `compose.yml` before you start the container. Continue below either way.
@@ -236,8 +236,8 @@ A Vite + React + TypeScript app in [`web/`](web/), styled with [shadcn/ui](https
 ### Building the container from source
 
 ```sh
-git clone https://github.com/BSoDium/whatsapp-curtain.git
-cd whatsapp-curtain
+git clone https://github.com/BSoDium/WhatsApp-curtain.git
+cd WhatsApp-curtain
 cp compose.override.yml.example compose.override.yml
 docker compose up -d --build
 ```

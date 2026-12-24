@@ -32,15 +32,15 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/BSoDium/whatsapp-curtain.git"
+    "url": "git+https://github.com/BSoDium/WhatsApp-curtain.git"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "bugs": {
-    "url": "https://github.com/BSoDium/whatsapp-curtain/issues"
+    "url": "https://github.com/BSoDium/WhatsApp-curtain/issues"
   },
-  "homepage": "https://github.com/BSoDium/whatsapp-curtain#readme",
+  "homepage": "https://github.com/BSoDium/WhatsApp-curtain#readme",
   "dependencies": {
     "@hapi/boom": "^10.0.1",
     "@whiskeysockets/baileys": "7.0.0-rc14",

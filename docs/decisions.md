@@ -162,7 +162,7 @@ them.** The issue's own follow-up comment called this out directly: a
 `!pause`-style chat command is too primitive a control surface — no room
 for things like rate limiting or a real view into what's happening, and it
 doesn't compose with an actual UI. The plan instead, tracked as
-[#29](https://github.com/BSoDium/whatsapp-curtain/issues/29), is
+[#29](https://github.com/BSoDium/WhatsApp-curtain/issues/29), is
 a small web app hosted by the same process, reachable only over the
 self-host's VPN — see "Web control app: Tailscale identity headers (issue
 #29)" below for that app and what actually calls `runCommand()`.
@@ -2152,8 +2152,8 @@ away (`PhoneTitleBar`). The desktop headings wrapped to a different height on ea
 there, which also moved whatever came below.
 
 **The app is called Curtain**, after the "digital curtain" it was described as from the
-start. "Moderation control" named the feature, not the app. The repository and the
-container image are `whatsapp-curtain`, because "curtain" alone says nothing in a list of
+start. "Moderation control" named the feature, not the app. The repository is
+`WhatsApp-curtain` and the image `whatsapp-curtain`, because "curtain" alone says nothing in a list of
 repositories, and the suggested Tailscale Service is `curtain`, which gives a short
 address. The image name follows the repository's (`container.yml`), so `compose.yml` must
 change with it. A deployment on the old image name keeps running but gets no new releases.

@@ -1,7 +1,7 @@
 import { ShieldAlert } from 'lucide-react';
 import { Notice } from './Notice';
 
-const README_AUTH_URL = 'https://github.com/BSoDium/whatsapp-curtain#auth-model';
+const README_AUTH_URL = 'https://github.com/BSoDium/WhatsApp-curtain#auth-model';
 
 // Persistent and not dismissible: authRequired: false is a standing fact about the deployment.
 export function DirectAccessWarning() {
