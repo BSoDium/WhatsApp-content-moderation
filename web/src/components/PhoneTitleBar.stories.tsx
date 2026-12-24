@@ -6,7 +6,7 @@ const LINES = Array.from({ length: 12 }, (_, i) => `Line ${i + 1} of the page un
 const meta = {
   title: 'Components/PhoneTitleBar',
   component: PhoneTitleBar,
-  args: { title: 'Moderation' },
+  args: { title: 'Curtain' },
   decorators: [
     (Story) => (
       <div className="relative h-60 max-w-sm overflow-y-auto" style={{ '--title': 1 } as React.CSSProperties}>

@@ -2151,6 +2151,11 @@ it, and a small centred title that takes over at the top once the large one has 
 away (`PhoneTitleBar`). The desktop headings wrapped to a different height on each page
 there, which also moved whatever came below.
 
+**The app is called Curtain**, after the "digital curtain" it was described as from the
+start. "Moderation control" named the feature, not the app. Only what people see changed:
+the repository, the container image and the manifest's `id` keep their names, so existing
+installs and deployments carry on.
+
 **The KPI tiles that the Contacts and Activity pages share stay on the same pixel.** Both
 draw them with `StatGrid`, in the same order and columns, and Activity adds its own two
 tiles after them. The app loads the numbers once for both, so they don't turn into

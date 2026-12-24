@@ -59,14 +59,14 @@ const INSTANT_TRANSITION = { duration: 0 };
 type PageName = PanelName | 'contacts';
 
 const PAGE_HEADINGS: Record<PageName, { title: string; description: string }> = {
-  contacts: { title: 'WhatsApp moderation control', description: 'Flip a switch to moderate a contact, or tap their name for detailed controls.' },
+  contacts: { title: 'Curtain', description: 'Flip a switch to moderate a contact, or tap their name for detailed controls.' },
   settings: { title: 'Settings', description: 'Changes are saved automatically.' },
   policy: { title: 'Moderation policy', description: "The rules every message is judged against. Exceptions for one person go on that contact's page." },
   activity: { title: 'Moderation activity', description: 'Every message this app has classified, warned about or deleted.' },
 };
 // One word and one line each: a large title that wraps, or a page that starts lower than the last one, is what makes a phone header look unplanned.
 const PHONE_HEADINGS: typeof PAGE_HEADINGS = {
-  contacts: { title: 'Moderation', description: 'Flip a switch to moderate a contact.' },
+  contacts: { title: 'Curtain', description: 'Flip a switch to moderate a contact.' },
   settings: { title: 'Settings', description: 'Changes are saved automatically.' },
   policy: { title: 'Policy', description: 'The rules every message is judged by.' },
   activity: { title: 'Activity', description: 'Every message the app has checked.' },
