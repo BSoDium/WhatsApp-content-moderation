@@ -77,9 +77,10 @@ diff in this repo.
   `@ui-sdk/*` at the exact version the kit names. Glass is for controls; rows,
   cards, tables and sheets stay plain shadcn. Use `GlassSwitch`, not the kit's
   `Switch` directly: it adds the failed-save revert and the no-WebGL2 fallback.
-  The contact list is the exception: its rows use `ModerationSwitch`, the same
-  look in plain CSS, because each glass switch owns a canvas and blocks
-  scrolling from a touch that starts on it.
+  The contact list is the exception: its rows use `ModerationSwitch`, which is
+  plain CSS at rest and only mounts a glass canvas (`SwitchLens`) while it is
+  pressed, dragged or moving. A `GlassSwitch` per row would keep a canvas each
+  and block scrolling from a touch that starts on it.
   Put clear glass on the page through `GlassPill` (`GlassMorph` when it opens
   into a panel) and main actions on `GlassActionPill`. Looks live in
   `web/src/lib/glassLook.ts`: one hairline and no kit lighting, which turns grey
