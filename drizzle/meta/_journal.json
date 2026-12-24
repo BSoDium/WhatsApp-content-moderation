@@ -36,6 +36,13 @@
       "when": 1798060089587,
       "tag": "0004_block_without_end",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1798149528505,
+      "tag": "0005_parallel_moonstone",
+      "breakpoints": true
     }
   ]
 }
