@@ -39,9 +39,10 @@ export function withoutReasoning(content: string): string {
   return (unfinished === -1 ? answer : answer.slice(0, unfinished)).trim();
 }
 
-function fencedObject(text: string, allowLeadIn: boolean): string {
-  const [, leadIn, object] = FENCED_OBJECT.exec(text) ?? [];
-  return object !== undefined && (allowLeadIn || leadIn === '') ? object : '';
+// A lead-in that opens a reasoning block means the fence holds a draft.
+function fencedObject(text: string): string {
+  const [, leadIn = '', object = ''] = FENCED_OBJECT.exec(text) ?? [];
+  return REASONING_START.test(leadIn) ? '' : object;
 }
 
 /**
@@ -53,13 +54,15 @@ function fencedObject(text: string, allowLeadIn: boolean): string {
  */
 export function extractJsonReply(content: string, { format = {}, requiredKeys }: ReplyShape): string | null {
   const keys = requiredKeys ?? format.required ?? [];
-  const whole = content.trim();
-  const answer = withoutReasoning(content);
+  const reasoningEnds = [...content.matchAll(REASONING_END)].map((end) => end.index + end[0].length);
 
-  // The untouched reply comes first: a tag inside its strings is a quote, not reasoning.
-  for (const text of [whole, fencedObject(whole, false), answer, fencedObject(answer, true)]) {
-    const reply = parseObject(text);
-    if (reply) return hasKeys(reply, keys, format.properties) ? text : null;
+  // From the start, then after the first closing tag, then after the last: the contact can type a tag too, and a quoted one must not cut the answer that quotes it.
+  for (const start of new Set([0, reasoningEnds.at(0) ?? 0, reasoningEnds.at(-1) ?? 0])) {
+    const text = content.slice(start).trim();
+    for (const candidate of [text, fencedObject(text)]) {
+      const reply = parseObject(candidate);
+      if (reply) return hasKeys(reply, keys, format.properties) ? candidate : null;
+    }
   }
   return null;
 }

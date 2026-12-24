@@ -29,7 +29,7 @@ export function generationOptions() {
 // Collapses the formatting a small local model adds (quotes, stray newlines, emoji) into the single plain line a text message would be.
 function sanitizeWarning(raw: string): string {
   const collapsed = raw.replace(/[\p{Extended_Pictographic}\uFE0F\u200D]/gu, '').replace(/\s+/g, ' ').trim();
-  return collapsed.replace(/^["'“‘`]+/, '').replace(/["'”’`]+$/, '').trim();
+  return collapsed.replace(/^["'“‘`]+/, '').replace(/(?<!["'”’`])["'”’`]+$/, '').trim();
 }
 
 const REFUSAL_PATTERN = /^(i can(?:no|['’])t|i cannot|i(?:['’]m| am) (?:sorry|unable|not able|not going)|i won['’]?t|sorry\b|je ne peux pas|je ne vais pas|je suis désolé|désolé)/i;
@@ -40,7 +40,7 @@ function looksLikeRefusal(text: string): boolean {
 }
 
 // What a model's reasoning or chat template leaves behind when it isn't in a form withoutReasoning knows.
-const LEFTOVER_MARKUP = /<\/?[a-z_]+>|<\||\[\/?THINK\]|◁/i;
+const LEFTOVER_MARKUP = /<\/?[a-z_][^<>]*>|<[|｜]|\|>|\[\/?THINK\]|◁/i;
 
 type WarningFailure = 'markup' | 'empty' | 'refused' | 'too_long';
 

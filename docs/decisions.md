@@ -2440,9 +2440,9 @@ The local target is a small CPU-only machine, where `llama3.2:3b` is about the l
   timeout of its own, so a hanging provider doesn't hold a message for the 90 seconds
   local inference may need.
 - **A reply is judged on `flagged` alone.** Requiring every field of the schema would drop a
-  strong model's verdict over an unused one and ask the weaker model instead. Reasoning is
-  removed first, since its draft verdicts look like answers, and two verdicts that disagree
-  count as none.
+  strong model's verdict over an unused one and ask the weaker model instead. The
+  reply must otherwise be that one object and nothing else: one found by searching the text
+  could be a draft verdict, or words the contact wrote and the model quoted badly.
 - **`WARNING_MODEL` is always an Ollama model.** An API writes warnings with its one model.
 - **The model picker takes names it doesn't list.** `/models` can list hundreds, and leaves out
   names that work, such as FreeLLMAPI's `auto:smart`.

@@ -94,7 +94,7 @@ test('reasoning never reaches the contact, whatever the backend', async () => {
   const tagged = await generateCallWarningMessage(INPUT, { client: fakeClient('<think>They seem angry.</think>Acha kupiga simu.') });
   assert.deepEqual(tagged, { ok: true, text: 'Acha kupiga simu.' });
 
-  for (const reply of ['<think>They seem angry', '<|channel|>analysis They seem angry']) {
+  for (const reply of ['<think>They seem angry', '<|channel|>analysis They seem angry', '<seed:think>angry</seed:think>Ujumbe.', 'Ujumbe.<｜end▁of▁sentence｜>']) {
     const result = await generateCallWarningMessage(INPUT, { client: fakeClient(reply) });
     assert.equal(result.ok, false, reply);
   }

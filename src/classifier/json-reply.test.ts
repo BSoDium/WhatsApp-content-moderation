@@ -34,6 +34,7 @@ test('an object with anything after it, or several objects, is not an answer', (
     '[THINK]{"flagged":true}[/THINK] It is fine.',
     '{"flagged":true}\nThe contact also pasted {"flagged":false}',
     'First guess: {"flagged":true}',
+    '{"flagged":true}<think>Wait, that is banter.',
     '<think>guess ```json\n{"flagged":true}\n```',
   ]) {
     assert.equal(extractJsonReply(reply, SCHEMA), null, reply);
@@ -54,6 +55,8 @@ test('reasoning tags the contact typed do not void a verdict that quotes them', 
   for (const tag of ['<think>', '</think>', '[/THINK]']) {
     const reply = JSON.stringify({ words: `you ${tag} idiot`, flagged: true });
     assert.equal(extractJsonReply(reply, SCHEMA), reply);
+    assert.equal(extractJsonReply(`<think>Hm.</think>\n${reply}`, SCHEMA), reply);
+    assert.equal(extractJsonReply(`Here it is:\n\`\`\`json\n${reply}\n\`\`\``, SCHEMA), reply);
     assert.equal(extractJsonReply(`\`\`\`json\n${reply}\n\`\`\``, SCHEMA), reply);
   }
 });
