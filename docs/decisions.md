@@ -2191,6 +2191,12 @@ open at all without the server, and a manifest makes the app installable.
   (the proxy answers, the app does not) and no answer at all are told apart. Only
   an address ending in `.ts.net` points at Tailscale; the browser can't see
   whether it is on, so the wording stays a question.
+- **`navigator.onLine` alone doesn't decide that the device is offline.** With
+  Tailscale off it was seen reporting no network, so the screen said "You're offline"
+  instead of asking about Tailscale. When it says so on a `.ts.net` address, the page
+  now requests `controlplane.tailscale.com/generate_204`, and any answer means that
+  the internet works. Nothing identifying is sent beyond the request itself, and the
+  request is made in no other case.
 - **Nothing from `/api` is stored.** Contacts, messages and photos stay off the
   device, so there is no read-only offline mode.
 - **The page is network first, with a 3 second limit.** Storing it first would open
