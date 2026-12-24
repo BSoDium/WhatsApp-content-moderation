@@ -5,7 +5,7 @@ import { rmSync } from 'node:fs';
 process.env.DB_PATH = 'data/test-manual-override.test.sqlite';
 
 const { createManualOverride } = await import('./manual-override.ts');
-const { createBlock } = await import('../store/blocks.ts');
+const { createBlock, markUnblocked } = await import('../store/blocks.ts');
 const { recordStrike } = await import('../store/strikes.ts');
 
 after(() => {
@@ -66,6 +66,24 @@ test('getStatus reports call-nuisance state and the effective threshold', async 
 test('getStatus reports block: null when there is no active block', () => {
   const override = createManualOverride({ block: async () => {}, unblock: async () => {} });
   assert.equal(override.getStatus('no-block@s.whatsapp.net').block, null);
+});
+
+test('getOverview agrees with getStatus for contacts with and without strikes or a block', () => {
+  const struck = 'overview-struck@s.whatsapp.net';
+  const blocked = 'overview-blocked@s.whatsapp.net';
+  const unblocked = 'overview-unblocked@s.whatsapp.net';
+  recordStrike(struck);
+  createBlock(blocked, null);
+  markUnblocked(createBlock(unblocked, Date.now() + 60_000));
+  const override = createManualOverride({ block: async () => {}, unblock: async () => {} });
+
+  const overviewOf = override.getOverview();
+  for (const contact of [struck, blocked, unblocked, 'overview-unknown@s.whatsapp.net']) {
+    const { strikeCount, block } = override.getStatus(contact);
+    assert.deepEqual(overviewOf(contact), { strikeCount, block });
+  }
+  assert.equal(overviewOf(struck).strikeCount, 1);
+  assert.deepEqual(overviewOf(blocked).block, { unblockAt: null });
 });
 
 test('unblock calls actions.unblock and clears the active block', async () => {

@@ -84,15 +84,15 @@ test('a contact with a photo: looks it up once, caches the URL, and returns the 
   assert.deepEqual(sock.calls, [{ jid: ALICE, type: 'preview', timeoutMs: 15_000 }]);
   assert.deepEqual(fetchImpl.calls, [cdnUrl(ALICE)]);
   assert.deepEqual(getPhotoCache(ALICE), { url: cdnUrl(ALICE), fetchedAt: START });
-  assert.equal(photos.photoPath(ALICE), `/api/contacts/${encodeURIComponent(ALICE)}/photo?v=${START}`);
+  assert.equal(photos.photoPaths()(ALICE), `/api/contacts/${encodeURIComponent(ALICE)}/photo?v=${START}`);
 });
 
-test('photoPath never exposes the cached CDN URL', async () => {
+test('photoPaths never exposes the cached CDN URL', async () => {
   seedContacts(ALICE);
   const { photos } = setup();
   await photos.getPhoto(ALICE);
 
-  const path = photos.photoPath(ALICE);
+  const path = photos.photoPaths()(ALICE);
   assert.match(path, /^\/api\/contacts\//);
   assert.doesNotMatch(path, /pps\.whatsapp\.net|oe=/);
 });
@@ -101,7 +101,7 @@ test('a never-looked-up contact gets an unversioned photo path so the frontend a
   seedContacts(ALICE);
   const { photos } = setup();
 
-  assert.equal(photos.photoPath(ALICE), `/api/contacts/${encodeURIComponent(ALICE)}/photo`);
+  assert.equal(photos.photoPaths()(ALICE), `/api/contacts/${encodeURIComponent(ALICE)}/photo`);
 });
 
 test('a contact with no photo (Baileys returns undefined) falls back cleanly and caches the absence', async () => {
@@ -113,7 +113,7 @@ test('a contact with no photo (Baileys returns undefined) falls back cleanly and
 
   assert.equal(sock.calls.length, 1);
   assert.equal(fetchImpl.calls.length, 0);
-  assert.equal(photos.photoPath(ALICE), null);
+  assert.equal(photos.photoPaths()(ALICE), null);
 });
 
 test("Baileys' item-not-found / not-authorized IQ errors mean no photo, not a failure", async () => {
@@ -145,7 +145,7 @@ test('a failed lookup fails open without throwing, and does not disturb other co
   assert.ok(bob.photo);
   // Nothing cached for the failure, so it isn't mistaken for a confirmed "no photo".
   assert.deepEqual(getPhotoCache(ALICE), { url: null, fetchedAt: null });
-  assert.equal(photos.photoPath(ALICE), `/api/contacts/${encodeURIComponent(ALICE)}/photo`);
+  assert.equal(photos.photoPaths()(ALICE), `/api/contacts/${encodeURIComponent(ALICE)}/photo`);
 });
 
 test('a failed lookup backs off instead of re-querying WhatsApp on every request, then retries', async () => {
@@ -181,7 +181,7 @@ test('a JID that is not in the directory is never looked up', async () => {
 
   assert.deepEqual(await photos.getPhoto(ALICE), { ok: true, photo: null });
   assert.equal(sock.calls.length, 0);
-  assert.equal(photos.photoPath(ALICE), null);
+  assert.equal(photos.photoPaths()(ALICE), null);
 });
 
 test('a second request within the freshness window is a cache hit (no second Baileys call)', async () => {
@@ -209,7 +209,7 @@ test('a request past the freshness window re-calls Baileys and picks up a change
 
   assert.equal(sock.calls.length, 2);
   assert.deepEqual(fetchImpl.calls, [cdnUrl(ALICE, 1), cdnUrl(ALICE, 2)]);
-  assert.equal(photos.photoPath(ALICE), `/api/contacts/${encodeURIComponent(ALICE)}/photo?v=${clock.now}`);
+  assert.equal(photos.photoPaths()(ALICE), `/api/contacts/${encodeURIComponent(ALICE)}/photo?v=${clock.now}`);
 });
 
 test('a confirmed "no photo" is re-checked once stale, so a newly-set photo eventually shows up', async () => {
@@ -218,11 +218,11 @@ test('a confirmed "no photo" is re-checked once stale, so a newly-set photo even
   const { photos, clock } = setup({ lookup: (jid) => (hasPhoto ? cdnUrl(jid) : undefined) });
 
   await photos.getPhoto(ALICE);
-  assert.equal(photos.photoPath(ALICE), null);
+  assert.equal(photos.photoPaths()(ALICE), null);
 
   hasPhoto = true;
   clock.now += PHOTO_REFRESH_MS;
-  assert.notEqual(photos.photoPath(ALICE), null);
+  assert.notEqual(photos.photoPaths()(ALICE), null);
   assert.ok((await photos.getPhoto(ALICE)).photo);
 });
 
@@ -300,7 +300,7 @@ test('a failed download (network error) fails open', async () => {
   assert.deepEqual(await photos.getPhoto(ALICE), { ok: false, error: 'fetch failed' });
 });
 
-test('a cache read failure fails open without querying WhatsApp, and photoPath still answers', async () => {
+test('a cache read failure fails open without querying WhatsApp, and photoPaths still answers', async () => {
   seedContacts(ALICE);
   const { photos, sock } = setup();
   getDb().exec('ALTER TABLE contacts RENAME TO contacts_unavailable');
@@ -310,7 +310,7 @@ test('a cache read failure fails open without querying WhatsApp, and photoPath s
     assert.equal(result.ok, false);
     assert.match(result.error, /no such table: contacts/);
     assert.equal(sock.calls.length, 0);
-    assert.equal(photos.photoPath(ALICE), `/api/contacts/${encodeURIComponent(ALICE)}/photo`);
+    assert.equal(photos.photoPaths()(ALICE), `/api/contacts/${encodeURIComponent(ALICE)}/photo`);
   } finally {
     getDb().exec('ALTER TABLE contacts_unavailable RENAME TO contacts');
   }

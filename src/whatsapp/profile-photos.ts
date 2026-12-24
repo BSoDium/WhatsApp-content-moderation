@@ -1,7 +1,7 @@
 import { createLogger } from '../cli/logger.ts';
 import { createConcurrencyLimiter } from './concurrency-limiter.ts';
 import { downloadPhoto } from './photo-download.ts';
-import { getPhotoCache, invalidatePhotoCache, setPhotoCache } from '../store/contact-photos.ts';
+import { getPhotoCache, getPhotoCaches, invalidatePhotoCache, setPhotoCache } from '../store/contact-photos.ts';
 import type { WASocket } from '@whiskeysockets/baileys';
 import type { PhotoCacheEntry } from '../store/contact-photos.ts';
 
@@ -169,18 +169,20 @@ export function createProfilePhotos({ getSocket, fetchImpl = fetch, now = Date.n
     return { ok: true, photo: { body: result.body, contentType: result.contentType } };
   }
 
-  // Null only when a fresh lookup already confirmed there's no photo, so the
+  // Reads every contact's lookup once, for lists. Null only when a fresh lookup already confirmed there's no photo, so the
   // frontend skips requesting it. `v` changes on every refresh, busting the
   // browser's cached copy whenever the server may have a newer photo.
-  function photoPath(contactId: string): string | null {
-    const path = `/api/contacts/${encodeURIComponent(contactId)}/photo`;
-    const read = tryCache(contactId, 'getPhotoCache', () => getPhotoCache(contactId));
-    // Unknown, like a never-looked-up contact: getPhoto() re-reads the cache and fails open itself.
-    if (!read.ok) return path;
-    const cache = read.value;
-    if (!cache || (isFresh(cache) && !cache.url)) return null;
-    return cache.fetchedAt ? `${path}?v=${cache.fetchedAt}` : path;
+  function photoPaths(): (contactId: string) => string | null {
+    const read = tryCache('all contacts', 'getPhotoCaches', () => getPhotoCaches());
+    return (contactId) => {
+      const path = `/api/contacts/${encodeURIComponent(contactId)}/photo`;
+      // Unknown, like a never-looked-up contact: getPhoto() re-reads the cache and fails open itself.
+      if (!read.ok) return path;
+      const cache = read.value.get(contactId);
+      if (!cache || (isFresh(cache) && !cache.url)) return null;
+      return cache.fetchedAt ? `${path}?v=${cache.fetchedAt}` : path;
+    };
   }
 
-  return { getPhoto, photoPath };
+  return { getPhoto, photoPaths };
 }

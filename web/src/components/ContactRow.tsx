@@ -19,8 +19,8 @@ interface ContactRowProps {
   strikeLimits: StrikeLimits;
   selected: boolean;
   // Position within its section, which is drawn as one rounded group.
-  first: boolean;
-  last: boolean;
+  index: number;
+  count: number;
   onSelect: (contactId: string) => void;
   onToggle: (contactId: string, monitored: boolean) => Promise<void>;
   onViewHistory: (contactId: string) => void;
@@ -28,7 +28,9 @@ interface ContactRowProps {
   onUnblock: (contactId: string) => Promise<void>;
 }
 
-const ROW_LAYOUT = 'relative flex items-center gap-3 bg-(--row-fill) px-4 py-2.5 [--row-fill:var(--group)]';
+// The contact list works out where rows are from this, so a row's classes must add up to it.
+export const ROW_HEIGHT_REM = 4;
+const ROW_LAYOUT = 'relative flex h-16 items-center gap-3 bg-(--row-fill) px-4 py-2.5 [--row-fill:var(--group)]';
 // Laid over the end of the text, on the row's own colour, so that hidden actions leave the name its full width and shown ones move nothing.
 const ACTIONS_OVERLAY =
   'absolute inset-y-0 right-0 flex items-center gap-2 bg-(--row-fill) pl-1 before:absolute before:inset-y-0 before:right-full before:w-3 before:bg-linear-to-l before:from-(--row-fill) before:to-transparent';
@@ -45,7 +47,7 @@ function groupEdges(first: boolean, last: boolean): string {
 }
 
 // Memoized so a keystroke in the search box, which re-renders ContactList, doesn't re-render every row.
-export const ContactRow = memo(function ContactRow({ contact, monitored, entry, strikeLimits, selected, first, last, onSelect, onToggle, onViewHistory, onBlock, onUnblock }: ContactRowProps) {
+export const ContactRow = memo(function ContactRow({ contact, monitored, entry, strikeLimits, selected, index, count, onSelect, onToggle, onViewHistory, onBlock, onUnblock }: ContactRowProps) {
   // Only blocks turning it ON: an already-monitored self (TEST_ALLOW_SELF turned back off) must stay switch-off-able.
   const selfBlocked = contact.isSelf && !contact.allowSelf && !monitored;
   const { strikeCount, block } = moderationState(contact, entry);
@@ -56,9 +58,12 @@ export const ContactRow = memo(function ContactRow({ contact, monitored, entry, 
     <li
       data-reorder-key={contact.id}
       data-reorder-fill=""
+      // Most of the list isn't in the page, so the browser can't count it.
+      aria-setsize={count}
+      aria-posinset={index + 1}
       className={cn(
         ROW_LAYOUT,
-        groupEdges(first, last),
+        groupEdges(index === 0, index === count - 1),
         'group/row cursor-pointer has-[[data-row-title]:focus-visible]:z-10 has-[[data-row-title]:focus-visible]:ring-3 has-[[data-row-title]:focus-visible]:ring-ring/50 has-[[data-row-title]:focus-visible]:ring-inset',
         selected ? '[--row-fill:var(--group-selected)]' : 'hover:[--row-fill:var(--group-hover)] has-aria-expanded:[--row-fill:var(--group-hover)]',
       )}

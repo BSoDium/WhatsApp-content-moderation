@@ -85,6 +85,13 @@ export const Scrollable: Story = {
   },
 };
 
+export const ThousandsOfContacts: Story = {
+  args: {
+    contacts: Array.from({ length: 5000 }, (_, i) => ({ ...FIXTURE_CONTACTS[0], id: `many-${i}`, name: `Contact ${i + 1}`, isSelf: false })),
+    roster: [],
+  },
+};
+
 export const Columns: Story = {
   args: {
     contacts: FIXTURE_CONTACTS,

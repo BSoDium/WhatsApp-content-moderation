@@ -54,9 +54,9 @@ export class DemoBackend {
   private policy = DEMO_POLICY_TEXT;
   private nextId = 1;
 
-  constructor(now: number) {
+  constructor(now: number, people: DemoPerson[] = DEMO_PEOPLE) {
     this.startedAt = now - (9 * 24 + 6) * 60 * 60 * 1000;
-    DEMO_PEOPLE.forEach((person) => {
+    people.forEach((person) => {
       this.contacts.set(person.id, {
         person,
         photoUrl: person.portraitUrl,

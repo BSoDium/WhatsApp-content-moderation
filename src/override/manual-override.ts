@@ -1,6 +1,6 @@
 import { createLogger } from '../cli/logger.ts';
-import { getStrikeCount, resetStrikes } from '../store/strikes.ts';
-import { getActiveBlock } from '../store/blocks.ts';
+import { getStrikeCount, getStrikeCounts, resetStrikes } from '../store/strikes.ts';
+import { getActiveBlock, getActiveBlocks } from '../store/blocks.ts';
 import { getCallState, resetCallState } from '../store/call-strikes.ts';
 import { getEffectiveNuisanceThreshold } from '../store/monitored-contacts.ts';
 import { emitControlEvent } from '../store/events.ts';
@@ -41,6 +41,7 @@ const logger = createLogger('manual-override');
  * @returns {{
  *   isPaused: (contactId: string) => boolean,
  *   getStatus: (contactId: string) => { paused: boolean, strikeCount: number, block: { unblockAt: number | null } | null, callNuisance: { unansweredCount: number, strikeCount: number, threshold: number } },
+ *   getOverview: () => (contactId: string) => { strikeCount: number, block: { unblockAt: number | null } | null },
  *   block: (contactId: string, unblockAt: number | null) => Promise<ManualBlockOutcome>,
  *   runCommand: (contactId: string, command: 'pause' | 'resume' | 'unblock' | 'reset-strikes') => Promise<string | null>,
  * }}
@@ -74,6 +75,13 @@ export function createManualOverride({ block: blockOnWhatsApp, unblock, syncBloc
         threshold: getEffectiveNuisanceThreshold(contactId),
       },
     };
+  }
+
+  // What the contact list shows of every contact, read once for all of them.
+  function getOverview(): (contactId: string) => { strikeCount: number; block: { unblockAt: number | null } | null } {
+    const strikeCounts = getStrikeCounts();
+    const activeBlocks = new Map(getActiveBlocks().map((active) => [active.contact_id, { unblockAt: active.unblock_at }]));
+    return (contactId) => ({ strikeCount: strikeCounts.get(contactId) ?? 0, block: activeBlocks.get(contactId) ?? null });
   }
 
   function block(contactId: string, unblockAt: number | null): Promise<ManualBlockOutcome> {
@@ -133,5 +141,5 @@ export function createManualOverride({ block: blockOnWhatsApp, unblock, syncBloc
     }
   }
 
-  return { isPaused, getStatus, block, runCommand };
+  return { isPaused, getStatus, getOverview, block, runCommand };
 }

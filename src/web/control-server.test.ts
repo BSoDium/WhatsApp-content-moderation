@@ -35,6 +35,7 @@ function makeOverride() {
       block: null,
       callNuisance: { unansweredCount: 0, strikeCount: 0, threshold: 2 },
     }),
+    getOverview: () => () => ({ strikeCount: 2, block: null }),
     block: async (contactId, unblockAt) => {
       calls.push([contactId, 'block', unblockAt]);
       return contactId.startsWith('refused') ? { ok: false, error: 'not connected' } : { ok: true };
@@ -73,7 +74,7 @@ function makeProfilePhotos(photos = {}) {
   const calls = [];
   return {
     calls,
-    photoPath: (contactId) => (contactId in photos ? `/api/contacts/${encodeURIComponent(contactId)}/photo?v=1` : null),
+    photoPaths: () => (contactId) => (contactId in photos ? `/api/contacts/${encodeURIComponent(contactId)}/photo?v=1` : null),
     getPhoto: async (contactId) => {
       calls.push(contactId);
       const entry = photos[contactId];
@@ -957,6 +958,7 @@ test('close() resolves promptly even with a request in flight', async () => {
   const held = new Promise((resolve) => (releaseCommand = resolve));
   const manualOverride = {
     isPaused: () => false,
+    getOverview: () => () => ({ strikeCount: 0, block: null }),
     getStatus: () => ({ paused: false, strikeCount: 0, block: null, callNuisance: { unansweredCount: 0, strikeCount: 0, threshold: 2 } }),
     runCommand: async () => {
       await held;

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRe
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { cn } from '@/lib/utils';
 import { useControlData } from '@/lib/useControlData';
+import { useStableCallback } from '@/lib/useStableCallback';
 import { useStrikeLimits } from '@/lib/useStrikeLimits';
 import { useWhatsAppOutage } from '@/lib/useWhatsAppOutage';
 import { useMediaQuery } from '@/lib/useMediaQuery';
@@ -225,6 +226,10 @@ function App() {
     if (!popUrlStateIfPrevious(toUrlState(selectedId, null, null))) setOpenPanel(null);
   }
 
+  // One identity each, so the memoized list sits out the renders a page switch causes.
+  const selectContact = useStableCallback(requestSelectContact);
+  const viewHistory = useStableCallback((contactId: string) => showPanel('activity', contactId));
+
   const currentUrl = toUrlState(selectedId, openPanel, activityContactId);
 
   function applyUrlState(target: UrlState) {
@@ -391,9 +396,9 @@ function App() {
                   roster={roster}
                   strikeLimits={strikeLimits}
                   selectedId={selectedId}
-                  onSelect={requestSelectContact}
+                  onSelect={selectContact}
                   onToggle={setMonitored}
-                  onViewHistory={(contactId) => showPanel('activity', contactId)}
+                  onViewHistory={viewHistory}
                   onBlock={blockContact}
                   onUnblock={unblockContact}
                   initialLoadComplete={initialLoadComplete}
@@ -452,7 +457,7 @@ function App() {
             onSetContext={setContext}
             onSetCallNuisanceThreshold={setCallNuisanceThreshold}
             onSetBlockBackoffMax={setBlockBackoffMax}
-            onViewHistory={(contactId) => showPanel('activity', contactId)}
+            onViewHistory={viewHistory}
           />
         </motion.section>
 

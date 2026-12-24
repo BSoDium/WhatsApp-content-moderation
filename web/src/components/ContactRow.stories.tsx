@@ -16,8 +16,8 @@ const meta = {
     ),
   ],
   args: {
-    first: true,
-    last: true,
+    index: 0,
+    count: 1,
     strikeLimits: DEFAULT_STRIKE_LIMITS,
     onSelect: fn(),
     onToggle: fn(async () => {}),

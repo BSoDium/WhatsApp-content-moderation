@@ -5,6 +5,8 @@ const DURATION_MS = 320;
 const EASING = 'cubic-bezier(0.2, 0, 0, 1)';
 
 interface ListReorderOptions {
+  // Where every row is, whether or not it is in the page. A new array is what triggers a look for moves.
+  rows: RowPosition[];
   // What scrolls the list: itself, or an ancestor.
   scrollerRef: RefObject<HTMLElement | null>;
   // Covers the top of the scroller, if anything does.
@@ -26,11 +28,10 @@ function play(running: Map<string, Animation>, key: string, element: HTMLElement
  * scrolling or resizing between two changes can't make them stale. The scroller
  * needs `overflow-anchor: none`, or the browser follows a row that moved away.
  */
-export function useListReorder(listRef: RefObject<HTMLElement | null>, { scrollerRef, stickyRef, contentKey }: ListReorderOptions) {
+export function useListReorder(listRef: RefObject<HTMLElement | null>, { rows, scrollerRef, stickyRef, contentKey }: ListReorderOptions) {
   const previous = useRef<{ contentKey: string; rows: RowPosition[] } | null>(null);
   const running = useRef(new Map<string, Animation>());
 
-  // No dependency list: any render can move rows, and what matters is where they are now.
   useLayoutEffect(() => {
     const list = listRef.current;
     const scroller = scrollerRef.current;
@@ -39,14 +40,6 @@ export function useListReorder(listRef: RefObject<HTMLElement | null>, { scrolle
     if (list.offsetParent === null) {
       previous.current = null;
       return;
-    }
-
-    const elements = new Map<string, HTMLElement>();
-    const rows: RowPosition[] = [];
-    for (const element of list.querySelectorAll<HTMLElement>(':scope > [data-reorder-key]')) {
-      const key = element.dataset.reorderKey!;
-      elements.set(key, element);
-      rows.push({ key, top: element.offsetTop, height: element.offsetHeight });
     }
 
     const before = previous.current;
@@ -64,8 +57,13 @@ export function useListReorder(listRef: RefObject<HTMLElement | null>, { scrolle
     if (scrollBy !== 0) scroller.scrollTop += scrollBy;
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
 
+    const elements = new Map<string, HTMLElement>();
+    for (const element of list.querySelectorAll<HTMLElement>(':scope > [data-reorder-key]')) elements.set(element.dataset.reorderKey!, element);
+
     moves.forEach(({ key, kind, offset }, i) => {
-      const element = elements.get(key)!;
+      const element = elements.get(key);
+      // Too far from the visible part to be in the page.
+      if (!element) return;
       if (kind === 'appear') {
         play(running.current, key, element, [{ opacity: 0 }, { opacity: 1 }]);
         return;
@@ -82,5 +80,5 @@ export function useListReorder(listRef: RefObject<HTMLElement | null>, { scrolle
         { transform: 'none', ...(gap && { boxShadow: gap[1] }) },
       ]);
     });
-  });
+  }, [listRef, scrollerRef, stickyRef, rows, contentKey]);
 }
