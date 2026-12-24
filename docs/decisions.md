@@ -2298,6 +2298,13 @@ the status bar it ignores the page's `theme-color` tags.
 - An app that is already installed changes only when Chrome next refreshes it, up to
   about a day later; reinstalling it is immediate.
 
+## The app icon: a two-tone shield in the WhatsApp bubble
+
+The icon keeps WhatsApp's bubble, so the app is easy to place, and swaps the phone for
+a shield. The right half is dimmer because a solid shield reads as a heart at small
+sizes. A curtain was tried first, but it needed the edges of the icon, which some
+systems crop. A lock was dropped because WhatsApp uses one for locked chats.
+
 ## Size of the glyph in the app icons
 
 The glyph fills 71% of the icons, as in WhatsApp's own, except on Android, where it
