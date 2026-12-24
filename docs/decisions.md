@@ -2390,3 +2390,35 @@ blocks any individual contact for a few days, until a date, or with no end
   appears in the same place.
 - **The date field is the browser's own**, which phones show as their native picker.
   *Rejected: shadcn's calendar*, which adds a date library and still has no time field.
+
+## Undoing a wrong removal
+
+Marking a removal as a mistake used to mean resetting strikes and deleting the warning
+by hand. Feedback on a verdict (`src/override/feedback.ts`,
+`POST /api/audit-log/:id/feedback`) now does both, and the classifier sees it.
+
+- **The removed text goes to the operator's own chat.** "Delete for me" has no reverse,
+  and Baileys offers no way to put a message back. *Rejected: sending it again in the
+  original chat*, where the contact would receive their own words from the operator.
+- **The strike belongs to everything its warning covered.** A burst is one incident with
+  one strike and one warning, so both stand while any of its messages was rightly
+  removed. Marking the last one gives back the strike, unless it has decayed or been
+  reset, and withdraws the warning. A withdrawn warning opens no cooldown, or the next
+  real violation would be removed without a strike.
+- **A block records the message that caused it** (`blocks.cause_audit_log_id`), so only a
+  block that rested on the strike is lifted. Changing its end by hand clears the cause:
+  it is the operator's block from then on.
+- **The contact is unblocked first**, before the warning is deleted, because a deletion
+  may not reach someone who is still blocked.
+- **A step WhatsApp refuses stays `pending`**, and is tried again on each reconnect for
+  two days, about as long as WhatsApp allows deleting for everyone. Sending the same
+  feedback again also retries it.
+- **Feedback is final once it has restored something**, so a strike can't be handed back
+  twice. Until then it can be replaced or taken back.
+- **A missed message is only recorded.** Warning someone afterwards would be a new
+  action, not an undo.
+- **The classifier learns from examples in its prompt**, up to six per contact, with
+  mistakes before confirmations. They work with any model from the next message on.
+  *Rejected: training*, which needs far more labels than one chat gives and ties the
+  result to one model. They stay with their contact, because what is fine from one
+  person may not be from another.

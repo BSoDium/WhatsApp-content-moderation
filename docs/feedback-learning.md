@@ -1,6 +1,12 @@
 # Spec: learning moderation rules from labelled messages
 
-Status: proposal, nothing built.
+Status: partly built.
+
+- **Labels: built**, in the `corrections` table rather than the `feedback_labels` one below. Each label also says whether the classifier was right. The API is `POST` and `DELETE /api/audit-log/:id/feedback`.
+- **Labels as examples in the classifier prompt** (listed under "Later"): built, see `src/classifier/feedback-examples.ts` and "Undoing a wrong removal" in `decisions.md`.
+- **Rule suggestions and their backtest: not merged**, in [PR 125](https://github.com/BSoDium/WhatsApp-curtain/pull/125).
+
+The rest of this document is the original proposal.
 
 ## Problem
 
