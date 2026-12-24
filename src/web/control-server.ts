@@ -377,18 +377,17 @@ async function handleApi(
 
   if (req.method === 'GET' && segments.length === 1 && segments[0] === 'contacts') {
     const selfId = deps.getSelfId();
-    const contacts = contactDirectory.list().map((c) => {
-      const { strikeCount, block } = deps.manualOverride.getStatus(c.id);
-      return {
-        ...c,
-        monitored: monitoredContacts.isMonitored(c.id),
-        isSelf: c.id === selfId,
-        allowSelf: deps.allowSelf,
-        strikeCount,
-        block,
-        photoUrl: profilePhotos.photoPath(c.id),
-      };
-    });
+    const monitoredIds = new Set(monitoredContacts.list().map(({ contactId }) => contactId));
+    const overviewOf = manualOverride.getOverview();
+    const photoPathOf = profilePhotos.photoPaths();
+    const contacts = contactDirectory.list().map((c) => ({
+      ...c,
+      monitored: monitoredIds.has(c.id),
+      isSelf: c.id === selfId,
+      allowSelf: deps.allowSelf,
+      ...overviewOf(c.id),
+      photoUrl: photoPathOf(c.id),
+    }));
     sendJson(res, 200, contacts);
     return true;
   }
@@ -780,12 +779,13 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse, deps: Co
  *   manualOverride: {
  *     isPaused: (contactId: string) => boolean,
  *     getStatus: (contactId: string) => object,
+ *     getOverview: () => (contactId: string) => { strikeCount: number, block: { unblockAt: number | null } | null },
  *     block: (contactId: string, unblockAt: number | null) => Promise<{ ok: true } | { ok: false, error: string }>,
  *     runCommand: (contactId: string, command: string) => Promise<string | null>,
  *   },
  *   contactDirectory: { list: () => object[], get: (contactId: string) => object },
  *   profilePhotos: {
- *     photoPath: (contactId: string) => string | null,
+ *     photoPaths: () => (contactId: string) => string | null,
  *     getPhoto: (contactId: string) => Promise<{ ok: true, photo: { body: Buffer, contentType: string } | null } | { ok: false, error: string }>,
  *   },
  *   monitoredContacts: {
