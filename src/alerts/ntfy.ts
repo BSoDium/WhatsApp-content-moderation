@@ -1,4 +1,5 @@
 import { getRawSetting } from '../store/settings.ts';
+import { describeRequestError } from './request-error.ts';
 
 const SEND_TIMEOUT_MS = 10_000;
 
@@ -11,6 +12,10 @@ export interface AlertNotice {
 }
 
 export type SendResult = { ok: true } | { ok: false; error: string };
+
+export function hasAlertUrl(): boolean {
+  return getRawSetting(ALERT_URL_KEY).trim() !== '';
+}
 
 /**
  * Publishes a notice to the ntfy topic in the settings; a blank URL counts as
@@ -31,7 +36,6 @@ export async function sendAlert({ title, body, urgent }: AlertNotice): Promise<S
     await res.body?.cancel();
     return res.ok ? { ok: true } : { ok: false, error: `the notification server answered ${res.status}` };
   } catch (err) {
-    const cause = err instanceof Error && err.cause instanceof Error && 'code' in err.cause ? String(err.cause.code) : undefined;
-    return { ok: false, error: cause ?? (err instanceof Error ? err.name : 'request failed') };
+    return { ok: false, error: describeRequestError(err) };
   }
 }

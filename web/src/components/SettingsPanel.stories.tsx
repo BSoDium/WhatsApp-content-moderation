@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { FIXTURE_SETTINGS } from '@/lib/fixtures';
 import { withMockApi, type MockRoute } from '../../.storybook/withMockApi';
+import { PUSH_ROUTES, withMockPush } from '../../.storybook/withMockPush';
 import { SettingsPanel } from './SettingsPanel';
 
 // POST /api/settings/:key mutates this so a save is reflected by the
@@ -14,6 +15,7 @@ const INSTALLED_MODELS = [
 function settingsRoutes(initial = FIXTURE_SETTINGS, models: object = { body: { models: INSTALLED_MODELS } }): MockRoute[] {
   let settings = initial;
   return [
+    ...PUSH_ROUTES,
     { match: '/api/ollama/models', ...(models as object) },
     { match: '/api/settings', bodyFn: () => settings },
     {
@@ -42,6 +44,17 @@ type Story = StoryObj<typeof meta>;
 
 export const Default: Story = {
   decorators: [withMockApi(settingsRoutes())],
+};
+
+export const AlertsOnThisDevice: Story = {
+  decorators: [withMockApi(settingsRoutes()), withMockPush({ subscribed: true })],
+};
+
+export const AlertsRefusedByServer: Story = {
+  decorators: [
+    withMockApi([{ method: 'POST', match: '/api/push/subscribe', status: 502, body: { error: "The push service didn't accept the test" } }, ...settingsRoutes()]),
+    withMockPush(),
+  ],
 };
 
 export const ShadowModeOn: Story = {

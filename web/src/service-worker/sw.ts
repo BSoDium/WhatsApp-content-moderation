@@ -1,5 +1,7 @@
 /// <reference lib="webworker" />
 import { isGatewayStatus } from '../lib/serverReachability';
+import { outageNotification } from './outageNotification';
+import { renewSubscription } from './renewSubscription';
 
 declare const self: ServiceWorkerGlobalScope;
 // Filled in by the plugin in serviceWorkerPlugin.ts.
@@ -52,6 +54,12 @@ async function respondWithFile(request: Request): Promise<Response> {
   return (await caches.match(request, { cacheName: CACHE_NAME })) ?? fetch(request);
 }
 
+async function openApp(): Promise<void> {
+  const [open] = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+  if (open) await open.focus();
+  else await self.clients.openWindow(PAGE);
+}
+
 self.addEventListener('install', (event) => event.waitUntil(precache()));
 self.addEventListener('activate', (event) => event.waitUntil(dropOldCaches()));
 
@@ -63,3 +71,15 @@ self.addEventListener('fetch', (event) => {
   if (request.mode === 'navigate' && url.pathname === PAGE) event.respondWith(respondWithPage(request));
   else if (FILES.has(url.pathname)) event.respondWith(respondWithFile(request));
 });
+
+self.addEventListener('push', (event) => {
+  const { title, options } = outageNotification(event.data?.text());
+  event.waitUntil(self.registration.showNotification(title, options));
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  event.waitUntil(openApp());
+});
+
+self.addEventListener('pushsubscriptionchange', (event) => event.waitUntil(renewSubscription(self.registration.pushManager, event.oldSubscription?.endpoint)));

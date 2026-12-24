@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "07431f47-a698-410a-96c8-4a5b46fdbeb6",
+  "id": "35890c6b-e757-4f8f-ae79-73a41f9fe3dc",
   "prevId": "5073e019-bf69-4a88-9157-84e54beae1cc",
   "tables": {
     "audit_log": {
@@ -83,13 +83,6 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false
-        },
-        "wa_message_id": {
-          "name": "wa_message_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
         }
       },
       "indexes": {
@@ -98,13 +91,6 @@
           "columns": [
             "contact_id",
             "created_at"
-          ],
-          "isUnique": false
-        },
-        "audit_log_wa_message_idx": {
-          "name": "audit_log_wa_message_idx",
-          "columns": [
-            "wa_message_id"
           ],
           "isUnique": false
         },
@@ -155,13 +141,6 @@
         },
         "unblocked_at": {
           "name": "unblocked_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "cause_audit_log_id": {
-          "name": "cause_audit_log_id",
           "type": "integer",
           "primaryKey": false,
           "notNull": false,
@@ -312,103 +291,6 @@
       "uniqueConstraints": {},
       "checkConstraints": {}
     },
-    "corrections": {
-      "name": "corrections",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "integer",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": true
-        },
-        "audit_log_id": {
-          "name": "audit_log_id",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "contact_id": {
-          "name": "contact_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "kind": {
-          "name": "kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "note": {
-          "name": "note",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "strike_reverted": {
-          "name": "strike_reverted",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": 0
-        },
-        "message_restored": {
-          "name": "message_restored",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "warning_withdrawn": {
-          "name": "warning_withdrawn",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "contact_unblocked": {
-          "name": "contact_unblocked",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        }
-      },
-      "indexes": {
-        "corrections_audit_log_idx": {
-          "name": "corrections_audit_log_idx",
-          "columns": [
-            "audit_log_id"
-          ],
-          "isUnique": true
-        },
-        "corrections_contact_idx": {
-          "name": "corrections_contact_idx",
-          "columns": [
-            "contact_id",
-            "created_at"
-          ],
-          "isUnique": false
-        }
-      },
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {}
-    },
     "monitored_contacts": {
       "name": "monitored_contacts",
       "columns": {
@@ -453,6 +335,44 @@
           "type": "integer",
           "primaryKey": false,
           "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "push_subscriptions": {
+      "name": "push_subscriptions",
+      "columns": {
+        "endpoint": {
+          "name": "endpoint",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "p256dh": {
+          "name": "p256dh",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "auth": {
+          "name": "auth",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
           "autoincrement": false
         }
       },
@@ -516,13 +436,6 @@
           "type": "integer",
           "primaryKey": false,
           "notNull": true,
-          "autoincrement": false
-        },
-        "reset_at": {
-          "name": "reset_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
           "autoincrement": false
         }
       },

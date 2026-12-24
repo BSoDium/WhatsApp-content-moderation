@@ -368,6 +368,11 @@ export function setRawValue(key: string, value: string): void {
     .run();
 }
 
+/** Stores a value only when the key has no row yet, so an existing one is never overwritten. */
+export function insertRawValueIfAbsent(key: string, value: string): void {
+  getOrm().insert(settings).values({ key, value, updated_at: Date.now() }).onConflictDoNothing({ target: settings.key }).run();
+}
+
 /**
  * A manifest setting's current value — the DB row if one exists, otherwise
  * its hardcoded default. Throws on a key not in SETTINGS: every call site

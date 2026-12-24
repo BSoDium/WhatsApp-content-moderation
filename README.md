@@ -72,7 +72,9 @@ To update later: `docker compose pull && docker compose up -d`.
 
 ### Disconnection alerts
 
-While WhatsApp is disconnected nothing is moderated, and messages received in that time are not checked afterwards. The control app shows a banner when that happens. To be notified on your phone too, install [ntfy](https://ntfy.sh), subscribe to a topic with a name nobody could guess, and enter its URL (such as `https://ntfy.sh/<topic>`, or one on your own ntfy server) under **Settings → Disconnection alerts**. Saving it sends a test notification. You are told after five minutes without a connection, at once if the device is logged out or messages stop arriving, and again when it is back, with how long it lasted. An alert can't be sent while the machine itself is off or offline; you get the recovery notice once it returns.
+While WhatsApp is disconnected nothing is moderated, and messages received in that time are not checked afterwards. The control app shows a banner when that happens. To be notified on a phone or computer, open the app there and turn on **Settings → Alerts on this device**; you get a test notification. This needs the app's `https://` address (see [Restricting access with Tailscale](#restricting-access-with-tailscale)), but the device doesn't have to be on your tailnet to receive alerts. On an iPhone or iPad, add the app to the Home Screen first and open it from there. The machine running the app must be able to reach the browser maker's push service (Google, Apple, Mozilla or Microsoft).
+
+As well as that, or instead, you can use [ntfy](https://ntfy.sh): install it(https://ntfy.sh), subscribe to a topic with a name nobody could guess, and enter its URL (such as `https://ntfy.sh/<topic>`, or one on your own ntfy server) under **Settings → Disconnection alerts**. Saving it sends a test notification. You are told after five minutes without a connection, at once if the device is logged out or messages stop arriving, and again when it is back, with how long it lasted. An alert can't be sent while the machine itself is off or offline; you get the recovery notice once it returns.
 
 ## Web control app
 
@@ -188,7 +190,7 @@ Reacting 👎 to a warning from your own phone does all of this for every messag
 
 A step that fails, for instance because WhatsApp is disconnected, is tried again on each reconnect for two days. Feedback that restored a message is final; any other can be changed or taken back. Marking a message the classifier missed records the mistake but removes nothing and warns nobody.
 
-The classifier also learns from it: up to six of a contact's reviewed messages, mistakes first, go into the prompt with your notes (`src/classifier/feedback-examples.ts`). They only affect that contact. For something every contact should follow, write it in the policy.
+The classifier also learns from it: when a new message repeats a reviewed one or shares a topic word with it, up to six such messages from that contact go into the prompt with your notes, mistakes first (`src/classifier/feedback-examples.ts`). `llama3.2:3b` follows this reliably for exact repeats and only sometimes for paraphrases. For something every contact should follow, write it in the policy.
 
 ### Moderation pipeline and block/unblock scheduler
 
@@ -223,7 +225,7 @@ Runtime knobs outside the Settings page are environment variables: `CONTROL_PORT
 Sending real WhatsApp messages back and forth for every change is slow and, for block/unblock, requires a second WhatsApp account. Each layer can be exercised on its own instead:
 
 - **Generated warnings** (experimental, Ollama only): `npm run warnings:eval` runs `src/classifier/eval-warning-cases.ts` through the `WARNING_GENERATED` path and prints each warning with its latency (`OLLAMA_MODEL` and `WARNING_MODEL` pick the models); read the output, it is the go/no-go evidence
-- **Classifier** (Ollama only, no WhatsApp): `npm run classifier:test`; `npm run classifier:eval` runs the labelled cases in `src/classifier/eval-cases.ts` against a real model (`EVAL_POLICY_FILE`, `EVAL_CONTEXT_FILE` and `EVAL_HELD_OUT=1` tune it)
+- **Classifier** (Ollama only, no WhatsApp): `npm run classifier:test`; `npm run classifier:eval` runs the labelled cases in `src/classifier/eval-cases.ts` against a real model (`EVAL_POLICY_FILE`, `EVAL_CONTEXT_FILE` and `EVAL_HELD_OUT=1` tune it); `npm run feedback:eval` measures what feedback changes (`EVAL_HELD_OUT=1` and `EVAL_REGRESSION=1` add cases)
 - **Real conversations** (Ollama only): `npm run classifier:replay` classifies every message a contact sent in a JSON dump of `audit_log` rows, with the history the pipeline would have built, and lists where the verdict differs from what production recorded. `REPLAY_LOG`, `REPLAY_CONTACT`, `REPLAY_POLICY_FILE`, `REPLAY_CONTEXT_FILE`, `REPLAY_FROM_ID`, `OLLAMA_MODEL` and `OLLAMA_HOST` tune it; keep dumps under `data/replay/` (gitignored), they are real chats
 - **Buffer** (pure timers): `npm run buffer:test`
 - **Store** (SQLite, no WhatsApp): `npm run store:test`
