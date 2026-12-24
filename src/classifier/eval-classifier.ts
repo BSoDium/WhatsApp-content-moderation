@@ -1,10 +1,15 @@
-// Runs EVAL_CASES against a real Ollama model — see README "Development" (npm run classifier:eval).
+// Runs EVAL_CASES against one or more real models — see README "Development" (npm run classifier:eval).
 
 import { readFileSync } from 'node:fs';
 import { classifyMessage } from './classifier.ts';
+import { createEvalClient } from './eval-client.ts';
+import { correctCount, formatScore } from './eval-score.ts';
+import type { ModelScore } from './eval-score.ts';
+import { classifierModel } from './llm-client.ts';
+import { getNumberSetting } from '../store/settings.ts';
 import { CONTACT_CONTEXT_EVAL_CASES, EVAL_CASES, HELD_OUT_EVAL_CASES } from './eval-cases.ts';
 
-const MODEL = process.env.OLLAMA_MODEL ?? 'llama3.2:3b';
+const MODELS = (process.env.EVAL_MODELS ?? process.env.OLLAMA_MODEL ?? classifierModel()).split(',').map((model) => model.trim());
 const POLICY_FILE = process.env.EVAL_POLICY_FILE;
 const CONTEXT_FILE = process.env.EVAL_CONTEXT_FILE;
 
@@ -13,24 +18,34 @@ const contactContext = CONTEXT_FILE ? readFileSync(CONTEXT_FILE, 'utf8').trim() 
 const RUN_HELD_OUT = process.env.EVAL_HELD_OUT === '1';
 const devCases = contactContext ? [...EVAL_CASES, ...CONTACT_CONTEXT_EVAL_CASES] : EVAL_CASES;
 const cases = RUN_HELD_OUT ? [...devCases, ...HELD_OUT_EVAL_CASES] : devCases;
-let failures = 0;
+const client = createEvalClient(getNumberSetting('CLASSIFIER_TIMEOUT_MS'));
+const scores: ModelScore[] = [];
 
-for (const { name, message, history, expectFlagged, usesContactContext } of cases) {
-  const result = await classifyMessage(
-    { message, history, model: MODEL, contactContext: usesContactContext ? contactContext : undefined },
-    { policy },
-  );
+for (const model of MODELS) {
+  const score: ModelScore = { model, total: cases.length, missed: 0, wronglyFlagged: 0, errors: 0, latenciesMs: [] };
+  scores.push(score);
+  console.log(`\n${model}`);
 
-  if (!result.ok) {
-    failures++;
-    console.log(`ERROR  ${name}: ${result.error}`);
-    continue;
+  for (const { name, message, history, expectFlagged, usesContactContext } of cases) {
+    const startedAt = performance.now();
+    const result = await classifyMessage(
+      { message, history, model, contactContext: usesContactContext ? contactContext : undefined },
+      { client, policy },
+    );
+
+    if (!result.ok) {
+      score.errors++;
+      console.log(`ERROR  ${name}: ${result.error}`);
+      continue;
+    }
+
+    score.latenciesMs.push(performance.now() - startedAt);
+    const passed = result.flagged === expectFlagged;
+    if (!passed && expectFlagged) score.missed++;
+    if (!passed && !expectFlagged) score.wronglyFlagged++;
+    console.log(`${passed ? 'ok   ' : 'WRONG'}  ${name} — flagged=${result.flagged} (${result.category}: ${result.reason})`);
   }
-
-  const passed = result.flagged === expectFlagged;
-  if (!passed) failures++;
-  console.log(`${passed ? 'ok   ' : 'WRONG'}  ${name} — flagged=${result.flagged} (${result.category}: ${result.reason})`);
 }
 
-console.log(`\n${cases.length - failures}/${cases.length} as expected (${MODEL})`);
-process.exit(failures === 0 ? 0 : 1);
+console.log(`\n${scores.map(formatScore).join('\n')}`);
+process.exit(scores.every((score) => correctCount(score) === score.total) ? 0 : 1);

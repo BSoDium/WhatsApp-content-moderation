@@ -7,21 +7,30 @@ export interface InstalledModel {
   sizeBytes: number | null;
 }
 
-// null means the provider could not be asked, so the model fields fall back to free text instead of an empty picker.
-// providerKey changes whenever the provider settings do, so the list follows the provider being edited.
-export function useInstalledModels({ open, providerKey = '' }: { open: boolean; providerKey?: string }): InstalledModel[] | null {
-  const [models, setModels] = useState<InstalledModel[] | null>(null);
+// models is null until the source has answered, so the model fields fall back to free text instead of an empty picker.
+export interface ModelList {
+  models: InstalledModel[] | null;
+  error: string | null;
+}
+
+const MODEL_ENDPOINTS = { ollama: '/api/ollama/models', api: '/api/llm/models' };
+const NOTHING_LISTED: ModelList = { models: null, error: null };
+
+// A null sourceKey means the source isn't in use; a changed one asks again, so the list follows the server being edited.
+export function useInstalledModels(source: keyof typeof MODEL_ENDPOINTS, sourceKey: string | null): ModelList {
+  const [list, setList] = useState(NOTHING_LISTED);
 
   useEffect(() => {
-    if (!open) return;
+    setList(NOTHING_LISTED);
+    if (sourceKey === null) return;
     let cancelled = false;
-    apiFetch<{ models: InstalledModel[] }>('/api/ollama/models')
-      .then((result) => !cancelled && setModels(result.models))
-      .catch(() => !cancelled && setModels(null));
+    apiFetch<{ models: InstalledModel[] }>(MODEL_ENDPOINTS[source])
+      .then(({ models }) => !cancelled && setList({ models, error: null }))
+      .catch((err: unknown) => !cancelled && setList({ models: null, error: err instanceof Error ? err.message : String(err) }));
     return () => {
       cancelled = true;
     };
-  }, [open, providerKey]);
+  }, [source, sourceKey]);
 
-  return models;
+  return list;
 }

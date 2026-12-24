@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { fn } from 'storybook/test';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { withMockApi, type MockRoute } from '../../.storybook/withMockApi';
@@ -31,8 +32,13 @@ const meta = {
   title: 'Components/PolicyEditor',
   component: PolicyEditor,
   args: {
-    open: true,
-    onOpenChange: fn(),
+    isDesktop: false,
+    draft: null,
+    onDraftChange: fn(),
+  },
+  render: function EditablePolicy(args) {
+    const [draft, setDraft] = useState(args.draft);
+    return <PolicyEditor {...args} draft={draft} onDraftChange={setDraft} />;
   },
 } satisfies Meta<typeof PolicyEditor>;
 
@@ -45,6 +51,16 @@ export const Default: Story = {
 
 export const Empty: Story = {
   decorators: [withMockApi(policyRoutes(''))],
+};
+
+export const SaveFails: Story = {
+  args: { draft: 'Flag nothing.' },
+  decorators: [
+    withMockApi([
+      { match: '/api/policy', body: { text: FIXTURE_POLICY_TEXT } },
+      { method: 'POST', match: '/api/policy', status: 500, body: { error: 'Policy store is locked' } },
+    ]),
+  ],
 };
 
 export const LoadFailed: Story = {

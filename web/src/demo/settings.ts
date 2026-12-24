@@ -22,24 +22,17 @@ export const DEMO_SETTINGS: Setting[] = [
     section: 'classifier',
     label: 'LLM provider',
     description:
-      'Ollama runs the models on your own machine. An OpenAI-compatible API (OpenAI, OpenRouter, vLLM, FreeLLMAPI, ...) sends every classified message and recent conversation to that service, so only choose one you trust with these chats.',
+      'Ollama runs the model on your own machine. An API (FreeLLMAPI, OpenRouter, vLLM, OpenAI...) can offer far stronger models, but receives every classified message and recent conversation, so only choose one you trust with these chats.',
     type: 'string',
     default: 'ollama',
     options: ['ollama', 'openai'],
   }),
   setting({
-    key: 'OLLAMA_HOST',
-    section: 'classifier',
-    label: 'Ollama host',
-    description: 'Used when the provider is Ollama. Docker Compose and a local Ollama both use this loopback address.',
-    type: 'string',
-    default: 'http://127.0.0.1:11434',
-  }),
-  setting({
     key: 'LLM_BASE_URL',
     section: 'classifier',
     label: 'API base URL',
-    description: 'Used when the provider is an OpenAI-compatible API: the URL that serves /chat/completions, e.g. https://openrouter.ai/api/v1.',
+    description:
+      'The OpenAI-compatible address that serves /chat/completions, e.g. https://openrouter.ai/api/v1. Moving it to another server clears the saved key.',
     type: 'string',
     default: '',
   }),
@@ -47,16 +40,45 @@ export const DEMO_SETTINGS: Setting[] = [
     key: 'LLM_API_KEY',
     section: 'classifier',
     label: 'API key',
-    description: 'Sent as a bearer token to the API above. Stored in the local database and never shown again once saved. Leave blank for a server that needs none.',
+    description:
+      'Sent as a bearer token to the API above. Stored in the local database and never shown again once saved. Leave blank for a server that needs none.',
     type: 'string',
     default: '',
     secret: true,
   }),
   setting({
+    key: 'LLM_MODEL',
+    section: 'classifier',
+    label: 'API model',
+    description:
+      'The model that classifies messages, as the API names it. With FreeLLMAPI, auto:smart picks the most capable model available.',
+    type: 'string',
+    default: '',
+  }),
+  setting({
+    key: 'LLM_FALLBACK',
+    section: 'classifier',
+    label: 'Local fallback',
+    description:
+      'Ask the Ollama model below when the API fails, is rate limited or gives an unusable answer. Without it, that message goes through unmoderated.',
+    type: 'bool',
+    default: '1',
+  }),
+  setting({
+    key: 'OLLAMA_HOST',
+    section: 'classifier',
+    label: 'Ollama host',
+    description:
+      'Docker Compose and a local Ollama both use this loopback address.',
+    type: 'string',
+    default: 'http://127.0.0.1:11434',
+  }),
+  setting({
     key: 'OLLAMA_MODEL',
     section: 'classifier',
-    label: 'Classifier model',
-    description: 'The model used to classify incoming messages against the policy, as named by the provider.',
+    label: 'Ollama model',
+    description:
+      'The local model that classifies messages against the policy, or stands in when the API fails.',
     type: 'string',
     default: 'llama3.2:3b',
   }),
@@ -64,7 +86,7 @@ export const DEMO_SETTINGS: Setting[] = [
     key: 'CLASSIFIER_TIMEOUT_MS',
     section: 'classifier',
     label: 'Classifier timeout (ms)',
-    description: 'How long to wait for a classification before failing open.',
+    description: 'How long to wait for a classification before failing open. The API and the local fallback each get this long.',
     type: 'int',
     default: '90000',
     min: 1,
@@ -296,6 +318,14 @@ export const DEMO_SETTINGS: Setting[] = [
     type: 'string',
     default: 'Please stop calling repeatedly without a reply — this is strike {strikes} of {threshold}. Further calls may result in you being blocked.',
     required: true,
+  }),
+  setting({
+    key: 'ALERT_NTFY_URL',
+    section: 'general',
+    label: 'Disconnection alerts (ntfy URL)',
+    description: 'Optional ntfy topic, for a notification on your phone when WhatsApp stops being moderated and when it is back. It holds no message or contact details, but pick a topic name nobody could guess. Saving sends a test.',
+    type: 'string',
+    default: '',
   }),
 ];
 

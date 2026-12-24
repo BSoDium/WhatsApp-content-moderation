@@ -1,11 +1,15 @@
-import { makeWASocket, DisconnectReason } from '@whiskeysockets/baileys';
+import { makeWASocket, DisconnectReason, fetchLatestWaWebVersion } from '@whiskeysockets/baileys';
 import { Boom } from '@hapi/boom';
 import qrcode from 'qrcode-terminal';
 import QRCode from 'qrcode';
 import pino from 'pino';
 import { colors } from '../cli/terminal-output.ts';
+import { createLogger } from '../cli/logger.ts';
 import { useDurableAuthState } from './auth-state.ts';
 import type { WASocket } from '@whiskeysockets/baileys';
+
+const VERSION_FETCH_TIMEOUT_MS = 10_000;
+const logger = createLogger('whatsapp');
 
 export interface CloseInfo {
   statusCode: number | undefined;
@@ -61,7 +65,14 @@ export async function connectWhatsApp({ authDir = './auth_info', qrPngPath, onSo
   // rather than going through the pretty-print pipeline. Raising this above
   // 'silent' to debug Baileys itself would print raw JSON until it's moved
   // over to createLogger too.
-  const sock = makeWASocket({ auth: state, logger: pino({ level: 'silent' }), printQRInTerminal: false, syncFullHistory: true });
+  // WhatsApp rejects the version bundled with Baileys (405) once it ages; on a failed fetch this returns that bundled one.
+  const { version, isLatest, error } = await fetchLatestWaWebVersion({ signal: AbortSignal.timeout(VERSION_FETCH_TIMEOUT_MS) });
+  if (!isLatest) {
+    const reason = (error as { message?: string } | undefined)?.message;
+    logger.warn({ version, reason }, 'could not fetch the current WhatsApp Web version; using the bundled one');
+  }
+
+  const sock = makeWASocket({ version, auth: state, logger: pino({ level: 'silent' }), printQRInTerminal: false, syncFullHistory: true });
 
   sock.ev.on('creds.update', saveCreds);
   onSocket?.(sock);

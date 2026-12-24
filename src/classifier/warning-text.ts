@@ -1,8 +1,9 @@
+import { classifierModel } from './llm-client.ts';
 import { getNumberSetting, getRawSetting } from '../store/settings.ts';
 
 // Empty WARNING_MODEL (its manifest default) means "inherit the classifier model", so `||` not `??`.
 export function warningModel(): string {
-  return getRawSetting('WARNING_MODEL') || getRawSetting('OLLAMA_MODEL');
+  return getRawSetting('WARNING_MODEL') || classifierModel();
 }
 
 // num_predict and repeat_penalty bound a degenerate loop: at CPU decode speeds an unbounded one runs until the request timeout.

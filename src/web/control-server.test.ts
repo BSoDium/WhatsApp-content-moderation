@@ -35,6 +35,11 @@ function makeOverride() {
       block: null,
       callNuisance: { unansweredCount: 0, strikeCount: 0, threshold: 2 },
     }),
+    getOverview: () => () => ({ strikeCount: 2, block: null }),
+    block: async (contactId, unblockAt) => {
+      calls.push([contactId, 'block', unblockAt]);
+      return contactId.startsWith('refused') ? { ok: false, error: 'not connected' } : { ok: true };
+    },
     runCommand: async (contactId, command) => {
       calls.push([contactId, command]);
       switch (command) {
@@ -69,7 +74,7 @@ function makeProfilePhotos(photos = {}) {
   const calls = [];
   return {
     calls,
-    photoPath: (contactId) => (contactId in photos ? `/api/contacts/${encodeURIComponent(contactId)}/photo?v=1` : null),
+    photoPaths: () => (contactId) => (contactId in photos ? `/api/contacts/${encodeURIComponent(contactId)}/photo?v=1` : null),
     getPhoto: async (contactId) => {
       calls.push(contactId);
       const entry = photos[contactId];
@@ -148,7 +153,7 @@ async function withServer(
     auditLog = makeAuditLog(),
     blocks = makeBlocks(),
     getSelfId = () => null,
-    getConnectionState = () => ({ status: 'open', since: 1, statusCode: null }),
+    getConnectionState = () => ({ status: 'open', since: 1, statusCode: null, outage: null }),
     allowSelf = false,
     listModels = undefined,
     // A distinct flag rather than an `allowedLogin` option defaulting to
@@ -185,6 +190,33 @@ test('GET /assets/* (the built frontend bundle) is served with no auth headers a
     const js = await fetch(`${base}/assets/${jsFile}`);
     assert.equal(js.status, 200);
     assert.match(js.headers.get('content-type'), /javascript/);
+  });
+});
+
+test('the files that make the app installable are served with no auth headers at all', async () => {
+  const expected = { '/manifest.webmanifest': /manifest\+json/, '/manifest-mac.webmanifest': /manifest\+json/, '/sw.js': /javascript/, '/icons/icon-192.png': /image\/png/ };
+  await withServer({}, async (base) => {
+    for (const [path, contentType] of Object.entries(expected)) {
+      const res = await fetch(`${base}${path}`);
+      assert.equal(res.status, 200, path);
+      assert.match(res.headers.get('content-type'), contentType);
+    }
+  });
+});
+
+test('the manifest has no fixed theme_color, which Chrome on Android would paint on the navigation bar in dark mode too', async () => {
+  await withServer({}, async (base) => {
+    const manifest = await (await fetch(`${base}/manifest.webmanifest`)).json();
+    assert.equal('theme_color' in manifest, false);
+    assert.equal(manifest.color_scheme_dark.theme_color, '#0a0a0a');
+  });
+});
+
+test('the Mac manifest differs from the default one only in its maskable icon', async () => {
+  await withServer({}, async (base) => {
+    const [standard, mac] = await Promise.all(['', '-mac'].map(async (suffix) => (await fetch(`${base}/manifest${suffix}.webmanifest`)).text()));
+    assert.notEqual(mac, standard);
+    assert.equal(mac.replace('icon-maskable-mac-512', 'icon-maskable-512'), standard);
   });
 });
 
@@ -239,7 +271,7 @@ test('GET /api/meta surfaces the Tailscale display identity for the signed-in us
       headers: authHeaders({
         'Tailscale-User-Name': 'Alice Architect',
         'Tailscale-User-Profile-Pic': 'https://example.com/alice.png',
-        'X-Forwarded-Host': 'whatsapp-moderation.tail1234.ts.net',
+        'X-Forwarded-Host': 'whatsapp-curtain.tail1234.ts.net',
       }),
     });
     assert.deepEqual(await res.json(), {
@@ -250,7 +282,7 @@ test('GET /api/meta surfaces the Tailscale display identity for the signed-in us
 });
 
 test('GET /api/status reports version, start time and the WhatsApp connection state', async () => {
-  const getConnectionState = () => ({ status: 'logged-out', since: 42, statusCode: 401 });
+  const getConnectionState = () => ({ status: 'logged-out', since: 42, statusCode: 401, outage: { kind: 'logged-out', since: 40 } });
   await withServer({ getConnectionState }, async (base) => {
     const res = await fetch(`${base}/api/status`, { headers: authHeaders() });
     assert.equal(res.status, 200);
@@ -258,7 +290,7 @@ test('GET /api/status reports version, start time and the WhatsApp connection st
     assert.equal(typeof body.version, 'string');
     assert.equal(typeof body.startedAt, 'number');
     assert.equal(typeof body.serverTime, 'number');
-    assert.deepEqual(body.whatsapp, { status: 'logged-out', since: 42, statusCode: 401 });
+    assert.deepEqual(body.whatsapp, { status: 'logged-out', since: 42, statusCode: 401, outage: { kind: 'logged-out', since: 40 } });
   });
 });
 
@@ -661,6 +693,52 @@ test('POST /api/roster/:contactId/unblock|reset-strikes still works for a contac
   });
 });
 
+function postBlock(base, contactId, body) {
+  return fetch(`${base}/api/roster/${encodeURIComponent(contactId)}/block`, {
+    method: 'POST',
+    headers: authHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify(body),
+  });
+}
+
+test('POST /api/roster/:contactId/block takes an end date or null, for a contact that is not monitored too', async () => {
+  await withServer({}, async (base, { manualOverride }) => {
+    const unblockAt = Date.now() + 60_000;
+    assert.equal((await postBlock(base, 'nobody@s.whatsapp.net', { unblockAt })).status, 200);
+    assert.equal((await postBlock(base, 'nobody@s.whatsapp.net', { unblockAt: null })).status, 200);
+    assert.deepEqual(manualOverride.calls, [
+      ['nobody@s.whatsapp.net', 'block', unblockAt],
+      ['nobody@s.whatsapp.net', 'block', null],
+    ]);
+  });
+});
+
+test('POST /api/roster/:contactId/block rejects a missing, past or malformed end date and never blocks', async () => {
+  await withServer({}, async (base, { manualOverride }) => {
+    for (const body of [{}, { unblockAt: Date.now() - 1 }, { unblockAt: '1 day' }, { unblockAt: 9e15 }, []]) {
+      assert.equal((await postBlock(base, 'alice@s.whatsapp.net', body)).status, 400);
+    }
+    assert.deepEqual(manualOverride.calls, []);
+  });
+});
+
+test('POST /api/roster/:contactId/block refuses groups and the own account', async () => {
+  await withServer({ getSelfId: () => 'me@s.whatsapp.net' }, async (base, { manualOverride }) => {
+    for (const contactId of ['123@g.us', 'me@s.whatsapp.net']) {
+      assert.equal((await postBlock(base, contactId, { unblockAt: null })).status, 400);
+    }
+    assert.deepEqual(manualOverride.calls, []);
+  });
+});
+
+test('POST /api/roster/:contactId/block reports a refusal from WhatsApp as an error', async () => {
+  await withServer({}, async (base) => {
+    const res = await postBlock(base, 'refused@s.whatsapp.net', { unblockAt: null });
+    assert.equal(res.status, 500);
+    assert.deepEqual(await res.json(), { error: 'not connected' });
+  });
+});
+
 test('POST /api/roster/:contactId/escalation toggles the flag', async () => {
   const monitoredContacts = makeMonitoredContacts([{ contactId: 'alice@s.whatsapp.net', escalationEnabled: true, addedAt: 1 }]);
   await withServer({ monitoredContacts }, async (base) => {
@@ -896,6 +974,7 @@ test('close() resolves promptly even with a request in flight', async () => {
   const held = new Promise((resolve) => (releaseCommand = resolve));
   const manualOverride = {
     isPaused: () => false,
+    getOverview: () => () => ({ strikeCount: 0, block: null }),
     getStatus: () => ({ paused: false, strikeCount: 0, block: null, callNuisance: { unansweredCount: 0, strikeCount: 0, threshold: 2 } }),
     runCommand: async () => {
       await held;
@@ -945,6 +1024,15 @@ test('GET /api/ollama/models lists the installed models', async () => {
     const res = await fetch(`${base}/api/ollama/models`, { headers: authHeaders() });
     assert.equal(res.status, 200);
     assert.deepEqual(await res.json(), { models: [{ name: 'llama3.2:3b', sizeBytes: 2019393189 }] });
+  });
+});
+
+test('GET /api/llm/models lists the models of the API, not those of Ollama', async () => {
+  const listModels = async (provider) => ({ ok: true, models: [{ name: provider, sizeBytes: null }] });
+  await withServer({ listModels }, async (base) => {
+    const namesAt = async (path) => (await (await fetch(`${base}${path}`, { headers: authHeaders() })).json()).models.map((model) => model.name);
+    assert.deepEqual(await namesAt('/api/llm/models'), ['openai']);
+    assert.deepEqual(await namesAt('/api/ollama/models'), ['ollama']);
   });
 });
 

@@ -148,8 +148,8 @@ function scatterUnmoderatedActivity(backend: DemoBackend, now: number, random: R
   }
 }
 
-export function createSeededBackend(now: number): DemoBackend {
-  const backend = new DemoBackend(now);
+export function createSeededBackend(now: number, extraPeople: DemoPerson[] = []): DemoBackend {
+  const backend = new DemoBackend(now, [...DEMO_PEOPLE, ...extraPeople]);
   const random = createRandom(SEED);
   const shadowEndsAt = now - (HISTORY_DAYS - SHADOW_ONBOARDING_DAYS) * DAY_MS;
 

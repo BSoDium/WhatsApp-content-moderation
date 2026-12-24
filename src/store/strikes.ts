@@ -22,6 +22,14 @@ export function getStrikeCount(contactId: string): number {
   return readSettled(contactId).count;
 }
 
+/** Every contact's current strikes in one read, for lists: a query per contact blocks the event loop for a second at 5,000 contacts. */
+export function getStrikeCounts(): Map<string, number> {
+  const now = Date.now();
+  const decayMs = getNumberSetting('STRIKE_DECAY_MS');
+  const rows = getOrm().select({ contact_id: strikes.contact_id, count: strikes.count, updated_at: strikes.updated_at }).from(strikes).all();
+  return new Map(rows.map((row) => [row.contact_id, settleStrikes({ count: row.count, updatedAt: row.updated_at }, now, decayMs).count]));
+}
+
 /**
  * Records a flagged message: increments the contact's decayed strike count by
  * one and restarts the decay timer.

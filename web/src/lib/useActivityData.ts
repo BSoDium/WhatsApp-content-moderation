@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiFetch } from './api';
+import { subscribeControlEvents } from './controlEvents';
 import { mergeLatestEntries } from './mergeLatestEntries';
-import type { AuditLogEntry, AuditLogPage, Stats } from './types';
+import type { AuditLogEntry, AuditLogPage } from './types';
 
 const SEARCH_DEBOUNCE_MS = 300;
 
@@ -18,13 +19,10 @@ function buildQuery(params: Record<string, string | number | undefined>): string
 }
 
 interface UseActivityDataOptions {
-  open: boolean;
   initialContactId: string | null;
 }
 
-// Fetches stats + the first page on open (remounted via a `key` in App.tsx); a filter change only reloads the page, since stats don't depend on filters.
-export function useActivityData({ open, initialContactId }: UseActivityDataOptions) {
-  const [stats, setStats] = useState<Stats | null>(null);
+export function useActivityData({ initialContactId }: UseActivityDataOptions) {
   const [contactId, setContactId] = useState(initialContactId ?? '');
   const [action, setAction] = useState('');
   const [searchInput, setSearchInput] = useState('');
@@ -73,10 +71,9 @@ export function useActivityData({ open, initialContactId }: UseActivityDataOptio
     const background = opened.current;
     if (!background) setLoading(true);
     try {
-      const [statsResult, page] = await Promise.all([apiFetch<Stats>('/api/stats'), fetchPage()]);
+      const page = await fetchPage();
       if (seq !== requestSeq.current) return;
       opened.current = true;
-      setStats(statsResult);
       if (background) {
         setEntries((current) => mergeLatestEntries(current, page.entries, page.nextBefore === null));
         if (!pagedPastFirst.current) setNextBefore(page.nextBefore);
@@ -114,23 +111,22 @@ export function useActivityData({ open, initialContactId }: UseActivityDataOptio
   }, [fetchPage, nextBefore]);
 
   useEffect(() => {
-    if (!open) return;
     if (opened.current) loadPage();
     else refresh();
-  }, [open, loadPage, refresh]);
+  }, [loadPage, refresh]);
 
-  // Live audit-log entries while the panel is open.
-  useEffect(() => {
-    if (!open) return;
-    const events = new EventSource('/api/events');
-    events.onmessage = (event) => {
-      if (event.data === 'audit-log') refresh();
-    };
-    return () => events.close();
-  }, [open, refresh]);
+  // Live audit-log entries while the page is shown.
+  useEffect(
+    () =>
+      subscribeControlEvents({
+        onTopic: (topic) => {
+          if (topic === 'audit-log') refresh();
+        },
+      }),
+    [refresh],
+  );
 
   return {
-    stats,
     entries,
     nextBefore,
     loading,

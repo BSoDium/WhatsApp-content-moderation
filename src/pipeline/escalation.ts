@@ -5,6 +5,8 @@ import { isEscalationEnabled } from '../store/monitored-contacts.ts';
 import { emitControlEvent } from '../store/events.ts';
 import { getBoolSetting, getNumberSetting } from '../store/settings.ts';
 import { baseBlockDurationMs } from './block-duration.ts';
+import { withContactLock } from './contact-lock.ts';
+import { runSyncBlock } from './sync-block.ts';
 
 const logger = createLogger('pipeline');
 
@@ -17,36 +19,6 @@ const MIN_BLOCK_MS = 60 * 1000;
 // Symmetric jitter in [-ms, +ms] — see docs/decisions.md "Trigger, duration, and jitter (issue #8 design)".
 function jitter(ms: number): number {
   return Math.round((Math.random() * 2 - 1) * ms);
-}
-
-// moderation-pipeline.ts and call-pipeline.ts each serialize their own event processing per contact in two separate Maps, so without a lock here too, one message burst and one call event for the same contact could both pass this function's getActiveBlock check before either writes, producing two block rows.
-const contactLocks = new Map<string, Promise<unknown>>();
-
-function withContactLock<T>(contactId: string, run: () => Promise<T>): Promise<T> {
-  const prior = contactLocks.get(contactId) ?? Promise.resolve();
-  const next = prior.then(run, run);
-  contactLocks.set(
-    contactId,
-    next.catch(() => {}),
-  );
-  return next;
-}
-
-// Longest a block resync may hold up a warning or a call reject before the pipeline carries on with the record as it stands.
-const SYNC_TIMEOUT_MS = 10 * 1000;
-
-async function runSyncBlock(contactId: string, syncBlock: (contactId: string) => Promise<void>): Promise<void> {
-  let timer: NodeJS.Timeout | undefined;
-  const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error(`timed out after ${SYNC_TIMEOUT_MS} ms`)), SYNC_TIMEOUT_MS);
-  });
-  try {
-    await Promise.race([syncBlock(contactId), timeout]);
-  } catch (err) {
-    logger.warn({ contactId, error: err instanceof Error ? err.message : String(err) }, 'block resync failed; carrying on with the block record as it stands');
-  } finally {
-    clearTimeout(timer);
-  }
 }
 
 /**

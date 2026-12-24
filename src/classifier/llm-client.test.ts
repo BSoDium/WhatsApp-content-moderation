@@ -4,7 +4,7 @@ import { rmSync } from 'node:fs';
 
 process.env.DB_PATH = 'data/test-llm-client.test.sqlite';
 
-const { createLlmClient } = await import('./llm-client.ts');
+const { classifierModel, createLlmClient, withFallback } = await import('./llm-client.ts');
 const { setSetting } = await import('../store/settings.ts');
 
 after(() => {
@@ -15,7 +15,9 @@ test('the openai provider fails fast, with no network call, when no base URL is 
   setSetting('LLM_PROVIDER', 'openai');
   setSetting('LLM_BASE_URL', '');
 
-  await assert.rejects(createLlmClient(1000).chat({ model: 'm', messages: [] }), /base URL is not set/);
+  setSetting('LLM_FALLBACK', '0');
+
+  await assert.rejects(createLlmClient(1000).chat({ model: 'm', messages: [] }), /API base URL is not set/);
 });
 
 test('the openai provider is chosen from the setting on every call', async () => {
@@ -35,4 +37,60 @@ test('the openai provider is chosen from the setting on every call', async () =>
   } finally {
     globalThis.fetch = realFetch;
   }
+});
+
+const FLAG_REQUEST = { model: 'big', messages: [], format: { properties: { flagged: { type: 'boolean' } }, required: ['flagged'] } };
+
+function fakeClient(reply: () => string) {
+  const models: string[] = [];
+  const client = {
+    chat: async ({ model }: { model: string }) => {
+      models.push(model);
+      return { message: { content: reply() } };
+    },
+    listModels: async () => [],
+  };
+  return { client, models };
+}
+
+function failing(message: string) {
+  return fakeClient(() => {
+    throw new Error(message);
+  });
+}
+
+test('a good API reply never reaches the local model', async () => {
+  const local = fakeClient(() => '{"flagged":false}');
+  const reply = await withFallback(fakeClient(() => '{"flagged":true}').client, local.client, 'small').chat(FLAG_REQUEST);
+
+  assert.equal(reply.message.content, '{"flagged":true}');
+  assert.deepEqual(local.models, []);
+});
+
+test('the local model answers, under its own name, when the API fails', async () => {
+  const local = fakeClient(() => '{"flagged":true}');
+  const reply = await withFallback(failing('429').client, local.client, 'small').chat(FLAG_REQUEST);
+
+  assert.equal(reply.message.content, '{"flagged":true}');
+  assert.deepEqual(local.models, ['small']);
+});
+
+test('the local model answers when the API reply is unusable', async () => {
+  for (const bad of ['', 'I cannot help with that.', '{"flagged":"yes"}']) {
+    const local = fakeClient(() => '{"flagged":true}');
+    await withFallback(fakeClient(() => bad).client, local.client, 'small').chat(FLAG_REQUEST);
+    assert.deepEqual(local.models, ['small'], `for the reply ${JSON.stringify(bad)}`);
+  }
+});
+
+test('reports both failures when the local model fails too', async () => {
+  await assert.rejects(withFallback(failing('429').client, failing('ECONNREFUSED').client, 'small').chat(FLAG_REQUEST), /429; local fallback: ECONNREFUSED/);
+});
+
+test('each provider keeps its own model', () => {
+  setSetting('LLM_MODEL', 'auto:smart');
+  setSetting('LLM_PROVIDER', 'openai');
+  assert.equal(classifierModel(), 'auto:smart');
+  setSetting('LLM_PROVIDER', 'ollama');
+  assert.equal(classifierModel(), 'llama3.2:3b');
 });

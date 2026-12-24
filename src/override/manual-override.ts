@@ -1,12 +1,20 @@
 import { createLogger } from '../cli/logger.ts';
-import { getStrikeCount, resetStrikes } from '../store/strikes.ts';
-import { getActiveBlock } from '../store/blocks.ts';
+import { getStrikeCount, getStrikeCounts, resetStrikes } from '../store/strikes.ts';
+import { getActiveBlock, getActiveBlocks } from '../store/blocks.ts';
 import { getCallState, resetCallState } from '../store/call-strikes.ts';
 import { getEffectiveNuisanceThreshold } from '../store/monitored-contacts.ts';
 import { emitControlEvent } from '../store/events.ts';
+import { withContactLock } from '../pipeline/contact-lock.ts';
 import { resolveUnblock } from '../pipeline/unblock-resolution.ts';
+import { blockManually, type ManualBlockOutcome } from './manual-block.ts';
 
 type OverrideCommand = 'pause' | 'resume' | 'unblock' | 'reset-strikes';
+
+interface ManualOverrideActions {
+  block: (contactId: string) => Promise<unknown>;
+  unblock: (contactId: string) => Promise<void>;
+  syncBlock?: (contactId: string) => Promise<void>;
+}
 
 const logger = createLogger('manual-override');
 
@@ -29,14 +37,16 @@ const logger = createLogger('manual-override');
  * trust model as the rest of the runtime pipeline, and simpler than
  * persisting a flag whose whole purpose is a temporary human override.
  *
- * @param {{ unblock: (contactId: string) => Promise<void> }} deps
+ * @param {{ block: (contactId: string) => Promise<unknown>, unblock: (contactId: string) => Promise<void>, syncBlock?: (contactId: string) => Promise<void> }} deps
  * @returns {{
  *   isPaused: (contactId: string) => boolean,
- *   getStatus: (contactId: string) => { paused: boolean, strikeCount: number, block: { unblockAt: number } | null, callNuisance: { unansweredCount: number, strikeCount: number, threshold: number } },
+ *   getStatus: (contactId: string) => { paused: boolean, strikeCount: number, block: { unblockAt: number | null } | null, callNuisance: { unansweredCount: number, strikeCount: number, threshold: number } },
+ *   getOverview: () => (contactId: string) => { strikeCount: number, block: { unblockAt: number | null } | null },
+ *   block: (contactId: string, unblockAt: number | null) => Promise<ManualBlockOutcome>,
  *   runCommand: (contactId: string, command: 'pause' | 'resume' | 'unblock' | 'reset-strikes') => Promise<string | null>,
  * }}
  */
-export function createManualOverride({ unblock }: { unblock: (contactId: string) => Promise<void> }) {
+export function createManualOverride({ block: blockOnWhatsApp, unblock, syncBlock }: ManualOverrideActions) {
   const paused = new Map<string, boolean>();
   // contactIds with an unblock in flight, so concurrent 'unblock' calls for the same contact can't both call the real unblock() action.
   const unblockInFlight = new Set<string>();
@@ -49,7 +59,7 @@ export function createManualOverride({ unblock }: { unblock: (contactId: string)
   function getStatus(contactId: string): {
     paused: boolean;
     strikeCount: number;
-    block: { unblockAt: number } | null;
+    block: { unblockAt: number | null } | null;
     callNuisance: { unansweredCount: number; strikeCount: number; threshold: number };
   } {
     const strikeCount = getStrikeCount(contactId);
@@ -65,6 +75,17 @@ export function createManualOverride({ unblock }: { unblock: (contactId: string)
         threshold: getEffectiveNuisanceThreshold(contactId),
       },
     };
+  }
+
+  // What the contact list shows of every contact, read once for all of them.
+  function getOverview(): (contactId: string) => { strikeCount: number; block: { unblockAt: number | null } | null } {
+    const strikeCounts = getStrikeCounts();
+    const activeBlocks = new Map(getActiveBlocks().map((active) => [active.contact_id, { unblockAt: active.unblock_at }]));
+    return (contactId) => ({ strikeCount: strikeCounts.get(contactId) ?? 0, block: activeBlocks.get(contactId) ?? null });
+  }
+
+  function block(contactId: string, unblockAt: number | null): Promise<ManualBlockOutcome> {
+    return blockManually(contactId, unblockAt, { block: blockOnWhatsApp, syncBlock });
   }
 
   async function runCommand(contactId: string, command: OverrideCommand): Promise<string | null> {
@@ -99,7 +120,7 @@ export function createManualOverride({ unblock }: { unblock: (contactId: string)
           // Shared with src/pipeline/unblock-scheduler.ts's runTick — same
           // call-unblock-then-mark-resolved sequence and the same "someone
           // else already resolved it" race handling either way.
-          const outcome = await resolveUnblock(contactId, block.id, unblock);
+          const outcome = await withContactLock(contactId, () => resolveUnblock(contactId, block.id, unblock));
           if (outcome.status === 'failed') {
             logger.error({ contactId, error: outcome.error }, 'manual unblock failed');
             return `Unblock failed: ${outcome.error}`;
@@ -120,5 +141,5 @@ export function createManualOverride({ unblock }: { unblock: (contactId: string)
     }
   }
 
-  return { isPaused, getStatus, runCommand };
+  return { isPaused, getStatus, getOverview, block, runCommand };
 }

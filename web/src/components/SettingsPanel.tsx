@@ -1,23 +1,24 @@
 import { useEffect, useRef, useState } from 'react';
-import { Check, Info, Loader2 } from 'lucide-react';
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Input } from '@/components/ui/input';
-import { Switch } from '@/components/ui/switch';
 import { Separator } from '@/components/ui/separator';
 import { ErrorBanner } from './ErrorBanner';
+import { FieldNote } from './FieldNote';
+import { Page } from './Page';
+import { GlassSwitch } from './GlassSwitch';
 import { SettingRow } from './SettingRow';
 import { ModelSelect } from './ModelSelect';
+import { ModelInput } from './ModelInput';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { MissingModelHint } from './MissingModelHint';
-import { MODEL_SETTINGS, isModelMissing } from '@/lib/modelSettings';
-import { useInstalledModels, type InstalledModel } from '@/lib/useInstalledModels';
-import { useSettingsList, type SaveStatus } from '@/lib/useSettings';
+import { API_SETTINGS, MODEL_SETTINGS, isModelMissing, modelSource, type LlmProvider } from '@/lib/modelSettings';
+import { useInstalledModels, type ModelList } from '@/lib/useInstalledModels';
+import { useSaveFailure } from '@/lib/useSaveFeedback';
+import { settingSaveKey, useSettingsList } from '@/lib/useSettings';
+import { SHADOW_MODE_KEY } from '@/lib/useShadowMode';
 import type { Setting } from '@/lib/types';
 
 interface SettingsPanelProps {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  skipInitialAnimation?: boolean;
+  isDesktop: boolean;
 }
 
 const SECTION_TITLES: Record<Setting['section'], string> = {
@@ -28,65 +29,50 @@ const SECTION_TITLES: Record<Setting['section'], string> = {
   calls: 'Nuisance calls',
 };
 
-const SECTION_ORDER: Setting['section'][] = ['general', 'classifier', 'warning', 'strikes', 'calls'];
-
-function SaveStatusIndicator({ status }: { status: SaveStatus }) {
-  return (
-    <span className="flex h-5 items-center gap-1.5 text-sm text-muted-foreground">
-      {status === 'idle' && (
-        <>
-          <Info className="size-4" aria-hidden="true" />
-          Changes are saved automatically
-        </>
-      )}
-      <span className="flex items-center gap-1.5" aria-live="polite">
-        {status === 'saving' && (
-          <>
-            <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-            Saving
-          </>
-        )}
-        {status === 'saved' && (
-          <>
-            <Check className="size-4" aria-hidden="true" />
-            Saved
-          </>
-        )}
-      </span>
-    </span>
-  );
-}
+// Stacked, or side by side on a wide page. Fixed rather than balanced by CSS columns, so a note can't push a section across while it is being edited.
+const SECTION_COLUMNS: Setting['section'][][] = [
+  ['general', 'classifier', 'warning'],
+  ['strikes', 'calls'],
+];
 
 // Mirrors validateValue() in src/store/settings.ts; the server's check stays authoritative.
 function clientValidationError(setting: Setting, raw: string): string | undefined {
   if (setting.type === 'string') {
-    if (setting.required && raw.trim() === '') return `${setting.label} must not be empty`;
+    if (setting.required && raw.trim() === '') return "Can't be empty.";
     return undefined;
   }
   const num = Number(raw);
-  if (raw.trim() === '' || Number.isNaN(num) || !Number.isFinite(num)) return `${setting.label} must be a number`;
-  if (setting.type === 'int' && !Number.isInteger(num)) return `${setting.label} must be an integer`;
-  if (setting.min !== undefined && num < setting.min) return `${setting.label} must be at least ${setting.min}`;
+  if (raw.trim() === '' || Number.isNaN(num) || !Number.isFinite(num)) return 'Must be a number.';
+  if (setting.type === 'int' && !Number.isInteger(num)) return 'Must be a whole number.';
+  if (setting.min !== undefined && num < setting.min) return `Must be at least ${setting.min}.`;
   return undefined;
 }
 
-// Saving any of these can change which models exist, so the model pickers reload.
-const PROVIDER_SETTINGS = ['LLM_PROVIDER', 'LLM_BASE_URL', 'LLM_API_KEY', 'OLLAMA_HOST'];
+const OPTION_LABELS: Record<string, string> = {
+  ollama: 'Ollama (local)',
+  openai: 'API',
+};
 
-interface SettingFieldProps {
-  setting: Setting;
-  pending: boolean;
-  installedModels: InstalledModel[] | null;
-  onSave: (key: string, value: string) => Promise<boolean>;
-  onValidationChange: (key: string, error: string | undefined) => void;
-}
-
-// A secret's field starts empty: the server only sends a mask, and typing after a mask in a password box would save the mask as part of the key.
+// The server only sends a mask for a secret, and typing after a mask would save the mask as part of the key, so its field starts empty.
 function editableValue(setting: Setting, value: string): string {
   return setting.secret ? '' : value;
 }
 
-function SettingField({ setting, pending, installedModels, onSave, onValidationChange }: SettingFieldProps) {
+interface SettingItemProps {
+  setting: Setting;
+  pending: boolean;
+  provider: LlmProvider;
+  modelLists: Record<'ollama' | 'api', ModelList>;
+  onSave: (setting: Setting, value: string) => Promise<boolean>;
+}
+
+interface SettingFieldProps extends SettingItemProps {
+  invalid: boolean;
+  noteId: string;
+  onValidationChange: (error: string | undefined) => void;
+}
+
+function SettingField({ setting, pending, provider, modelLists, invalid, noteId, onSave, onValidationChange }: SettingFieldProps) {
   const [draft, setDraft] = useState(editableValue(setting, setting.value));
   const lastSyncedValue = useRef(editableValue(setting, setting.value));
 
@@ -98,8 +84,8 @@ function SettingField({ setting, pending, installedModels, onSave, onValidationC
   }, [setting.value]);
 
   async function commit(next: string) {
-    const ok = await onSave(setting.key, next);
-    // A rejected value was never applied, so revert instead of leaving invalid text with no other sign the edit failed.
+    const ok = await onSave(setting, next);
+    // A rejected value was never applied, so the field goes back to what the server holds.
     const synced = editableValue(setting, ok ? next : setting.value);
     lastSyncedValue.current = synced;
     setDraft(synced);
@@ -107,13 +93,14 @@ function SettingField({ setting, pending, installedModels, onSave, onValidationC
 
   if (setting.type === 'bool') {
     return (
-      <Switch
+      <GlassSwitch
+        label={setting.label}
         checked={draft === '1'}
         disabled={pending}
         onCheckedChange={(checked) => {
           const next = checked ? '1' : '0';
           setDraft(next);
-          commit(next);
+          return commit(next);
         }}
       />
     );
@@ -129,13 +116,13 @@ function SettingField({ setting, pending, installedModels, onSave, onValidationC
           commit(next);
         }}
       >
-        <SelectTrigger className="w-40" aria-label={setting.label}>
+        <SelectTrigger className="w-40 bg-background" aria-label={setting.label}>
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
           {setting.options.map((option) => (
             <SelectItem key={option} value={option}>
-              {option}
+              {OPTION_LABELS[option] ?? option}
             </SelectItem>
           ))}
         </SelectContent>
@@ -144,11 +131,27 @@ function SettingField({ setting, pending, installedModels, onSave, onValidationC
   }
 
   const modelSetting = MODEL_SETTINGS[setting.key];
-  if (modelSetting && installedModels) {
+  const source = modelSource(setting.key, provider);
+  const { models } = modelLists[source];
+  if (modelSetting && source === 'api') {
+    return (
+      <ModelInput
+        value={draft}
+        models={models ?? []}
+        label={setting.label}
+        placeholder={modelSetting.inheritsClassifier ? 'Same as classifier' : undefined}
+        disabled={pending}
+        onChange={setDraft}
+        onCommit={() => draft !== setting.value && commit(draft)}
+      />
+    );
+  }
+
+  if (modelSetting && models) {
     return (
       <ModelSelect
         value={draft}
-        models={installedModels}
+        models={models}
         inheritsClassifier={modelSetting.inheritsClassifier}
         disabled={pending}
         onChange={(next) => {
@@ -164,79 +167,123 @@ function SettingField({ setting, pending, installedModels, onSave, onValidationC
       value={draft}
       type={setting.secret ? 'password' : setting.type === 'string' ? 'text' : 'number'}
       autoComplete={setting.secret ? 'off' : undefined}
-      placeholder={setting.secret && setting.value !== '' ? 'Saved, type to replace' : undefined}
+      placeholder={setting.secret && setting.value !== '' ? 'Saved' : undefined}
       step={setting.type === 'float' ? 'any' : undefined}
       min={setting.min}
       disabled={pending}
-      className="w-40"
+      aria-label={setting.label}
+      aria-invalid={invalid || undefined}
+      aria-describedby={noteId}
+      className={setting.type === 'string' ? 'w-40 bg-background sm:w-56' : 'w-40 bg-background'}
       onChange={(e) => {
         setDraft(e.target.value);
-        onValidationChange(setting.key, undefined);
+        onValidationChange(undefined);
       }}
       onBlur={() => {
-        if (draft === editableValue(setting, setting.value)) return;
-        const validationError = clientValidationError(setting, draft);
-        onValidationChange(setting.key, validationError);
-        if (validationError) return;
+        const unchanged = draft === editableValue(setting, setting.value);
+        const validationError = unchanged ? undefined : clientValidationError(setting, draft);
+        onValidationChange(validationError);
+        if (unchanged || validationError) return;
         commit(draft);
       }}
     />
   );
 }
 
-export function SettingsPanel({ open, onOpenChange, skipInitialAnimation }: SettingsPanelProps) {
-  const { settings, loading, error, pendingKeys, saveStatus, refresh, save } = useSettingsList({ open });
-  const providerKey = PROVIDER_SETTINGS.map((key) => settings?.find((setting) => setting.key === key)?.value ?? '').join('\n');
-  const installedModels = useInstalledModels({ open, providerKey });
-  const [validationErrors, setValidationErrors] = useState<Record<string, string | undefined>>({});
+function SettingItem({ setting, pending, provider, modelLists, onSave }: SettingItemProps) {
+  const [validationError, setValidationError] = useState<string | undefined>(undefined);
+  const saveFailure = useSaveFailure(settingSaveKey(setting.key));
+  const noteId = `${setting.key}-note`;
 
-  function setValidationError(key: string, validationError: string | undefined) {
-    setValidationErrors((prev) => (prev[key] === validationError ? prev : { ...prev, [key]: validationError }));
+  function renderNote() {
+    if (validationError) return <FieldNote tone="error" id={noteId}>{validationError}</FieldNote>;
+    // The reason is in the save pill, which also offers the retry.
+    if (saveFailure) return <FieldNote tone="error" id={noteId}>Not saved, so the previous value is back.</FieldNote>;
+    const source = modelSource(setting.key, provider);
+    if (setting.key === 'LLM_MODEL' && setting.value === '') return <FieldNote tone="caution" id={noteId}>Pick a model, or the API can't be used.</FieldNote>;
+    if (setting.key === 'LLM_BASE_URL' && modelLists.api.error) {
+      return <FieldNote tone="caution" id={noteId}>{`Couldn't list this API's models: ${modelLists.api.error}`}</FieldNote>;
+    }
+    if (source === 'ollama' && isModelMissing(setting, modelLists.ollama.models)) {
+      return (
+        <FieldNote tone="caution" id={noteId}>
+          <MissingModelHint model={setting.value} />
+        </FieldNote>
+      );
+    }
+    if (setting.key === SHADOW_MODE_KEY && setting.value === '1') return <FieldNote tone="caution">No messages are being moderated.</FieldNote>;
+    return undefined;
   }
 
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent
-        size="wide"
-        className="gap-0"
-        aria-describedby="settings-panel-description"
-        resizable={{ id: 'settings-panel', defaultWidth: 640, min: 420, max: 900, label: 'Resize settings panel' }}
-        skipInitialAnimation={skipInitialAnimation}
-      >
-        <SheetHeader className="border-b border-border">
-          <SheetTitle>Settings</SheetTitle>
-          <SheetDescription id="settings-panel-description" asChild>
-            <div>
-              <SaveStatusIndicator status={saveStatus} />
-            </div>
-          </SheetDescription>
-        </SheetHeader>
+    <SettingRow
+      title={setting.label}
+      description={setting.description}
+      control={
+        <SettingField
+          setting={setting}
+          pending={pending}
+          provider={provider}
+          modelLists={modelLists}
+          invalid={validationError !== undefined}
+          noteId={noteId}
+          onSave={onSave}
+          onValidationChange={setValidationError}
+        />
+      }
+      note={renderNote()}
+    />
+  );
+}
 
-        <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
-          {error && <ErrorBanner error={{ ...error, retry: refresh }} onDismiss={() => {}} />}
-          {!loading &&
-            SECTION_ORDER.map((section) => {
-              const sectionSettings = settings.filter((s) => s.section === section);
-              if (sectionSettings.length === 0) return null;
-              return (
-                <section key={section} className="rounded-xl border border-border bg-card px-4">
-                  <p className="pt-3.5 text-sm font-medium text-muted-foreground">{SECTION_TITLES[section]}</p>
-                  {sectionSettings.map((setting, i) => (
-                    <div key={setting.key}>
-                      {i > 0 && <Separator />}
-                      <SettingRow
-                        title={setting.label}
-                        description={setting.description}
-                        control={<SettingField setting={setting} pending={pendingKeys.has(setting.key)} installedModels={installedModels} onSave={save} onValidationChange={setValidationError} />}
-                        error={validationErrors[setting.key] ?? (isModelMissing(setting, installedModels) ? <MissingModelHint model={setting.value} /> : undefined)}
-                      />
-                    </div>
-                  ))}
-                </section>
-              );
-            })}
+export function SettingsPanel({ isDesktop }: SettingsPanelProps) {
+  const { settings, loading, error, pendingKeys, refresh, save } = useSettingsList();
+  // The key is only ever listed as a mask, so replacing it leaves the settings unchanged; counting saves still reloads the models.
+  const [apiSaves, setApiSaves] = useState(0);
+  const valueOf = (key: string) => settings.find((setting) => setting.key === key)?.value ?? '';
+  const provider: LlmProvider = valueOf('LLM_PROVIDER') === 'openai' ? 'openai' : 'ollama';
+  const usesApi = provider === 'openai' && valueOf('LLM_BASE_URL') !== '';
+  const modelLists = {
+    ollama: useInstalledModels('ollama', loading ? null : valueOf('OLLAMA_HOST')),
+    api: useInstalledModels('api', usesApi ? [valueOf('LLM_BASE_URL'), valueOf('LLM_API_KEY'), apiSaves].join('\n') : null),
+  };
+
+  async function saveSetting(setting: Setting, value: string): Promise<boolean> {
+    const ok = await save(setting, value);
+    if (ok && setting.key === 'LLM_API_KEY') setApiSaves((count) => count + 1);
+    return ok;
+  }
+
+  function renderSection(section: Setting['section']) {
+    const sectionSettings = settings.filter((s) => s.section === section && (provider === 'openai' || !API_SETTINGS.includes(s.key)));
+    if (sectionSettings.length === 0) return null;
+    return (
+      <section key={section}>
+        <h2 className="px-4 pb-2 font-semibold">{SECTION_TITLES[section]}</h2>
+        <div className="rounded-2xl bg-group px-4">
+          {sectionSettings.map((setting, i) => (
+            <div key={setting.key}>
+              {i > 0 && <Separator />}
+              <SettingItem setting={setting} pending={pendingKeys.has(setting.key)} provider={provider} modelLists={modelLists} onSave={saveSetting} />
+            </div>
+          ))}
         </div>
-      </SheetContent>
-    </Sheet>
+      </section>
+    );
+  }
+
+  return (
+    <Page label="Settings" isDesktop={isDesktop}>
+      {error && <ErrorBanner error={{ title: "Couldn't load settings", description: error, retry: refresh }} />}
+      {!loading && (
+        <div className="grid flex-none items-start gap-6 @min-[75rem]:grid-cols-2 @min-[75rem]:gap-3">
+          {SECTION_COLUMNS.map((sections) => (
+            <div key={sections[0]} className="flex min-w-0 flex-col gap-6">
+              {sections.map(renderSection)}
+            </div>
+          ))}
+        </div>
+      )}
+    </Page>
   );
 }

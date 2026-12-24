@@ -4,6 +4,12 @@ import { connectWhatsApp } from './src/whatsapp/connection.ts';
 import type { CloseInfo } from './src/whatsapp/connection.ts';
 import { getConnectionState, setConnectionState } from './src/whatsapp/connection-state.ts';
 import { createDnsFailureWatchdog } from './src/whatsapp/dns-failure-watchdog.ts';
+import { createDeliveryWatchdog } from './src/whatsapp/delivery-watchdog.ts';
+import { createOutageMonitor } from './src/alerts/outage-monitor.ts';
+import { readHealthRecord, writeHealthRecord } from './src/alerts/health-record.ts';
+import { sendAlert } from './src/alerts/ntfy.ts';
+import { sendTestNoticeOnUrlChange } from './src/alerts/test-notice.ts';
+import { emitControlEvent } from './src/store/events.ts';
 import { createMessageBuffer } from './src/buffer/message-buffer.ts';
 import { handleBurst, pendingBursts } from './src/pipeline/moderation-pipeline.ts';
 import { handleCallEvent, pendingCallEvents } from './src/pipeline/call-pipeline.ts';
@@ -113,7 +119,11 @@ const buffer = createMessageBuffer<IncomingMessage>(async (contactId, messages) 
   }
 });
 
-const manualOverride = createManualOverride({ unblock: (jid) => unblock(currentSocket(), jid) });
+const manualOverride = createManualOverride({
+  block: (jid) => block(currentSocket(), jid),
+  unblock: (jid) => unblock(currentSocket(), jid),
+  syncBlock: syncBlockState,
+});
 const contactDirectory = createContactDirectory();
 // A getter, not the socket itself — like currentSocket(), it must follow
 // reconnects, and a lookup while disconnected fails open instead of throwing.
@@ -148,6 +158,10 @@ const dnsFailureWatchdog = createDnsFailureWatchdog({
   },
 });
 
+const OUTAGE_CHECK_INTERVAL_MS = 30_000;
+const deliveryWatchdog = createDeliveryWatchdog();
+
+let outageCheck: NodeJS.Timeout | undefined;
 let unblockScheduler: ReturnType<typeof startUnblockScheduler> | undefined;
 let controlServer: ReturnType<typeof createControlServer> | undefined;
 
@@ -161,6 +175,16 @@ async function start() {
   ensureDefaultsSeeded();
   normalizeLegacyBoolSettings();
 
+  const outageMonitor = createOutageMonitor({
+    getConnectionState,
+    getStalledSince: deliveryWatchdog.stalledSince,
+    record: { read: readHealthRecord, write: writeHealthRecord },
+    notify: sendAlert,
+    onChange: () => emitControlEvent('whatsapp'),
+  });
+  outageCheck = setInterval(() => void outageMonitor.check(), OUTAGE_CHECK_INTERVAL_MS);
+  sendTestNoticeOnUrlChange();
+
   controlServer = createControlServer({
     manualOverride,
     contactDirectory,
@@ -170,7 +194,7 @@ async function start() {
     blocks: { countActive: countActiveBlocks },
     allowedLogin: ALLOWED_TAILSCALE_LOGIN,
     getSelfId: selfContactId,
-    getConnectionState,
+    getConnectionState: () => ({ ...getConnectionState(), outage: outageMonitor.getOutage() }),
     allowSelf: ALLOW_SELF,
   });
   await controlServer.listen(CONTROL_PORT);
@@ -181,6 +205,7 @@ async function start() {
     onSocket: (s: WASocket) => {
       sock = s;
       contactDirectory.attach(s);
+      deliveryWatchdog.attach(s);
       blocklistSync = attachBlocklistSync(s);
       s.ev.on('messages.upsert', ({ messages, type }) => {
         for (const msg of messages) {
@@ -254,6 +279,7 @@ async function start() {
 
 async function shutdown(signal: string, exitCode = 0): Promise<void> {
   logger.info({ signal }, 'shutting down');
+  clearInterval(outageCheck);
   await controlServer?.close();
   await unblockScheduler?.stop();
   await buffer.flushAll();

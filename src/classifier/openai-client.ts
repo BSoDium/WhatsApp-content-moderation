@@ -72,7 +72,7 @@ export function createOpenAiClient({ baseUrl, apiKey, timeoutMs }: OpenAiClientC
   const root = withoutTrailingSlashes(baseUrl.trim());
 
   async function call(path: string, init: RequestInit, signal: AbortSignal): Promise<Response> {
-    if (!root) throw new Error('LLM base URL is not set');
+    if (!root) throw new Error('API base URL is not set');
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
     if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
     return fetch(`${root}${path}`, { ...init, headers, signal });
@@ -107,6 +107,7 @@ export function createOpenAiClient({ baseUrl, apiKey, timeoutMs }: OpenAiClientC
 
   return {
     async chat(request) {
+      if (!request.model) throw new Error('API model is not set');
       // One budget for the whole call, retries included, so a call never outlasts the configured timeout.
       const signal = AbortSignal.timeout(timeoutMs);
       const cacheKey = `${root}|${request.model}`;

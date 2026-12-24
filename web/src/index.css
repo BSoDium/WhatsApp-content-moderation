@@ -26,6 +26,11 @@
     --color-border: var(--border);
     --color-destructive: var(--destructive);
     --color-warning: var(--warning);
+    --color-active: var(--active);
+    --color-group: var(--group);
+    --color-group-hover: var(--group-hover);
+    --color-group-selected: var(--group-selected);
+    --color-group-muted-foreground: var(--group-muted-foreground);
     --color-accent-foreground: var(--accent-foreground);
     --color-accent: var(--accent);
     --color-muted-foreground: var(--muted-foreground);
@@ -66,6 +71,11 @@
     --accent-foreground: oklch(0.205 0 0);
     --destructive: oklch(0.577 0.245 27.325);
     --warning: oklch(0.62 0.15 65);
+    --active: #10b981;
+    --group: oklch(0.97 0 0);
+    --group-hover: oklch(0.95 0 0);
+    --group-selected: oklch(0.92 0 0);
+    --group-muted-foreground: oklch(0.5 0 0);
     --border: oklch(0.922 0 0);
     --input: oklch(0.922 0 0);
     --ring: oklch(0.708 0 0);
@@ -83,6 +93,12 @@
     --sidebar-accent-foreground: oklch(0.205 0 0);
     --sidebar-border: oklch(0.922 0 0);
     --sidebar-ring: oklch(0.708 0 0);
+    /* The page is drawn under the phone's system bars and camera cutout (`viewport-fit=cover`); these keep the contents clear of them. */
+    --safe-top: env(safe-area-inset-top, 0px);
+    --safe-right: env(safe-area-inset-right, 0px);
+    --safe-bottom: env(safe-area-inset-bottom, 0px);
+    --safe-left: env(safe-area-inset-left, 0px);
+    --floating-bottom: max(1rem, calc(var(--safe-bottom) + 0.5rem));
 }
 
 .dark {
@@ -102,6 +118,10 @@
     --accent-foreground: oklch(0.985 0 0);
     --destructive: oklch(0.704 0.191 22.216);
     --warning: oklch(0.8 0.15 80);
+    --group: oklch(0.205 0 0);
+    --group-hover: oklch(0.235 0 0);
+    --group-selected: oklch(0.28 0 0);
+    --group-muted-foreground: oklch(0.708 0 0);
     --border: oklch(1 0 0 / 10%);
     --input: oklch(1 0 0 / 15%);
     --ring: oklch(0.556 0 0);
@@ -129,6 +149,14 @@
     }
   html {
     @apply font-sans;
+    color-scheme: light;
+    scrollbar-color: color-mix(in oklab, var(--foreground) 30%, transparent) transparent;
+    }
+  html.dark {
+    color-scheme: dark;
+    }
+  * {
+    scrollbar-width: thin;
     }
 }
 

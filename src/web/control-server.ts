@@ -11,6 +11,7 @@ import { verifyTailscaleIdentity } from './tailscale-auth.ts';
 import { readTailscaleIdentity } from './tailscale-identity.ts';
 import { APP_VERSION } from '../version.ts';
 import type { ConnectionState } from '../whatsapp/connection-state.ts';
+import type { Outage } from '../alerts/outage-monitor.ts';
 import { onControlEvent } from '../store/events.ts';
 import { NON_INDIVIDUAL_JID_SUFFIXES } from '../whatsapp/contact-directory.ts';
 import type { createManualOverride } from '../override/manual-override.ts';
@@ -22,6 +23,7 @@ import type { AuditLogRecord } from '../types.ts';
 import { getPolicyText, setPolicyText } from '../classifier/policy.ts';
 import { getNumberSetting, listSettings, setSetting } from '../store/settings.ts';
 import { listInstalledModels } from '../classifier/installed-models.ts';
+import type { LlmProvider } from '../classifier/llm-client.ts';
 
 interface ControlServerDependencies {
   manualOverride: ReturnType<typeof createManualOverride>;
@@ -57,7 +59,7 @@ interface ControlServerDependencies {
   // unknown until the WhatsApp socket connects, sometime after this server
   // itself starts listening.
   getSelfId: () => string | null;
-  getConnectionState: () => ConnectionState;
+  getConnectionState: () => ConnectionState & { outage: Outage | null };
   allowSelf: boolean;
   listModels?: typeof listInstalledModels;
 }
@@ -65,7 +67,14 @@ interface ControlServerDependencies {
 const logger = createLogger('control-server');
 
 const STARTED_AT = Date.now();
+const INTERNAL_ERROR = 500;
 const BAD_GATEWAY = 502;
+const MODEL_PROVIDERS = new Map<string, LlmProvider>([
+  ['ollama', 'ollama'],
+  ['llm', 'openai'],
+]);
+// The latest time a JavaScript Date can hold.
+const MAX_DATE_MS = 8.64e15;
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const DIST_DIR = resolve(__dirname, '../../web/dist');
@@ -153,7 +162,17 @@ const ASSET_CONTENT_TYPES: Record<string, string> = {
   '.svg': 'image/svg+xml',
   '.woff2': 'font/woff2',
   '.woff': 'font/woff',
+  '.png': 'image/png',
+  '.webmanifest': 'application/manifest+json',
 };
+
+// Served without an identity check: none of it says anything about the operator or their contacts, and a browser may fetch some of it outside the page's own session.
+const PUBLIC_FILES = new Set(['/favicon.svg', '/manifest.webmanifest', '/manifest-mac.webmanifest', '/sw.js']);
+const PUBLIC_DIRECTORIES = ['/assets/', '/icons/'];
+
+function isPublicFile(pathname: string): boolean {
+  return PUBLIC_FILES.has(pathname) || PUBLIC_DIRECTORIES.some((directory) => pathname.startsWith(directory));
+}
 
 // Read per-request, not cached at startup — see docs/decisions.md's "Control page styling". A single try/catch (not existsSync+readFileSync) avoids racing a concurrent `vite build --watch`.
 function serveDistFile(res: ServerResponse, pathname: string): boolean {
@@ -267,6 +286,10 @@ function isIndividualJid(contactId: string): boolean {
   return !NON_INDIVIDUAL_JID_SUFFIXES.some((suffix) => contactId.endsWith(suffix));
 }
 
+function isUnblockTime(value: unknown): value is number | null {
+  return value === null || (typeof value === 'number' && Number.isInteger(value) && value > Date.now() && value <= MAX_DATE_MS);
+}
+
 function rosterEntry(
   {
     contactId,
@@ -359,18 +382,17 @@ async function handleApi(
 
   if (req.method === 'GET' && segments.length === 1 && segments[0] === 'contacts') {
     const selfId = deps.getSelfId();
-    const contacts = contactDirectory.list().map((c) => {
-      const { strikeCount, block } = deps.manualOverride.getStatus(c.id);
-      return {
-        ...c,
-        monitored: monitoredContacts.isMonitored(c.id),
-        isSelf: c.id === selfId,
-        allowSelf: deps.allowSelf,
-        strikeCount,
-        block,
-        photoUrl: profilePhotos.photoPath(c.id),
-      };
-    });
+    const monitoredIds = new Set(monitoredContacts.list().map(({ contactId }) => contactId));
+    const overviewOf = manualOverride.getOverview();
+    const photoPathOf = profilePhotos.photoPaths();
+    const contacts = contactDirectory.list().map((c) => ({
+      ...c,
+      monitored: monitoredIds.has(c.id),
+      isSelf: c.id === selfId,
+      allowSelf: deps.allowSelf,
+      ...overviewOf(c.id),
+      photoUrl: photoPathOf(c.id),
+    }));
     sendJson(res, 200, contacts);
     return true;
   }
@@ -462,8 +484,9 @@ async function handleApi(
     return true;
   }
 
-  if (req.method === 'GET' && segments.length === 2 && segments[0] === 'ollama' && segments[1] === 'models') {
-    const result = await (deps.listModels ?? listInstalledModels)();
+  const modelsProvider = segments.length === 2 && segments[1] === 'models' ? MODEL_PROVIDERS.get(segments[0]) : undefined;
+  if (req.method === 'GET' && modelsProvider) {
+    const result = await (deps.listModels ?? listInstalledModels)(modelsProvider);
     if (!result.ok) {
       sendJson(res, BAD_GATEWAY, { error: result.error });
       return true;
@@ -551,6 +574,33 @@ async function handleApi(
       if (!requireJsonContentType(req, res)) return true;
       const message = await manualOverride.runCommand(contactId, action);
       sendJson(res, 200, { message, ...manualOverride.getStatus(contactId) });
+      return true;
+    }
+
+    if (action === 'block') {
+      if (!requireJsonContentType(req, res)) return true;
+      if (!isIndividualJid(contactId)) {
+        sendJson(res, 400, { error: 'contactId must be an individual contact, not a group or broadcast list' });
+        return true;
+      }
+      if (contactId === deps.getSelfId()) {
+        sendJson(res, 400, { error: "You can't block your own account" });
+        return true;
+      }
+      const body = await readValidatedJsonBody(req, res);
+      if (body === undefined) return true;
+      // Required, so that a request which lost its end date can't turn into a block without one.
+      const unblockAt = typeof body === 'object' && body !== null && 'unblockAt' in body ? body.unblockAt : undefined;
+      if (!isUnblockTime(unblockAt)) {
+        sendJson(res, 400, { error: 'unblockAt must be a time in the future in epoch milliseconds, or null for no end date' });
+        return true;
+      }
+      const outcome = await manualOverride.block(contactId, unblockAt);
+      if (!outcome.ok) {
+        sendJson(res, INTERNAL_ERROR, { error: outcome.error });
+        return true;
+      }
+      sendJson(res, 200, manualOverride.getStatus(contactId));
       return true;
     }
 
@@ -650,7 +700,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse, deps: Co
   const { allowedLogin } = deps;
   const { pathname, searchParams } = new URL(req.url ?? '/', `http://${LOOPBACK_HOST}`);
 
-  if (req.method === 'GET' && (pathname === '/favicon.svg' || pathname.startsWith('/assets/')) && serveDistFile(res, pathname)) {
+  if (req.method === 'GET' && isPublicFile(pathname) && serveDistFile(res, pathname)) {
     return;
   }
 
@@ -735,11 +785,13 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse, deps: Co
  *   manualOverride: {
  *     isPaused: (contactId: string) => boolean,
  *     getStatus: (contactId: string) => object,
+ *     getOverview: () => (contactId: string) => { strikeCount: number, block: { unblockAt: number | null } | null },
+ *     block: (contactId: string, unblockAt: number | null) => Promise<{ ok: true } | { ok: false, error: string }>,
  *     runCommand: (contactId: string, command: string) => Promise<string | null>,
  *   },
  *   contactDirectory: { list: () => object[], get: (contactId: string) => object },
  *   profilePhotos: {
- *     photoPath: (contactId: string) => string | null,
+ *     photoPaths: () => (contactId: string) => string | null,
  *     getPhoto: (contactId: string) => Promise<{ ok: true, photo: { body: Buffer, contentType: string } | null } | { ok: false, error: string }>,
  *   },
  *   monitoredContacts: {

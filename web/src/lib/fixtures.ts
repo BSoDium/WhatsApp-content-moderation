@@ -44,7 +44,9 @@ export const FIXTURE_SETTINGS: Setting[] = [
   { key: 'LLM_PROVIDER', section: 'classifier', label: 'LLM provider', description: 'Ollama runs the models on your own machine. An OpenAI-compatible API sends every classified message to that service.', type: 'string', value: 'ollama', default: 'ollama', options: ['ollama', 'openai'] },
   { key: 'LLM_BASE_URL', section: 'classifier', label: 'API base URL', description: 'The URL that serves /chat/completions.', type: 'string', value: '', default: '' },
   { key: 'LLM_API_KEY', section: 'classifier', label: 'API key', description: 'Sent as a bearer token. Never shown again once saved.', type: 'string', value: '', default: '', secret: true },
-  { key: 'OLLAMA_MODEL', section: 'classifier', label: 'Classifier model', description: 'The Ollama model used to classify incoming messages against the policy.', type: 'string', value: 'llama3.2:3b', default: 'llama3.2:3b' },
+  { key: 'LLM_MODEL', section: 'classifier', label: 'API model', description: 'The model that classifies messages, as the API names it.', type: 'string', value: '', default: '' },
+  { key: 'LLM_FALLBACK', section: 'classifier', label: 'Local fallback', description: 'Ask the Ollama model below when the API fails, is rate limited or gives an unusable answer.', type: 'bool', value: '1', default: '1' },
+  { key: 'OLLAMA_MODEL', section: 'classifier', label: 'Ollama model', description: 'The local model that classifies messages against the policy, or stands in when the API fails.', type: 'string', value: 'llama3.2:3b', default: 'llama3.2:3b' },
   { key: 'WARNING_MODEL', section: 'warning', label: 'Warning model', description: 'Model used to generate the warning reply. Leave blank to inherit the classifier model.', type: 'string', value: '', default: '' },
   {
     key: 'classifier.timeoutMs',
@@ -215,5 +217,5 @@ export const FIXTURE_STATUS: ServerStatus = {
   version: '0.1.0',
   serverTime: Date.now(),
   startedAt: Date.now() - (26 * HOUR_MS + 14 * MINUTE_MS),
-  whatsapp: { status: 'open', since: Date.now() - 3 * HOUR_MS, statusCode: null },
+  whatsapp: { status: 'open', since: Date.now() - 3 * HOUR_MS, statusCode: null, outage: null },
 };

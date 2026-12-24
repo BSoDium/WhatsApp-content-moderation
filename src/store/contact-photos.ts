@@ -21,6 +21,12 @@ export function getPhotoCache(contactId: string): PhotoCacheEntry | undefined {
   return row && { url: row.photo_url, fetchedAt: row.photo_fetched_at };
 }
 
+/** Every contact's cached lookup in one read, for lists. */
+export function getPhotoCaches(): Map<string, PhotoCacheEntry> {
+  const rows = getOrm().select({ contact_id: contacts.contact_id, photo_url: contacts.photo_url, photo_fetched_at: contacts.photo_fetched_at }).from(contacts).all();
+  return new Map(rows.map((row) => [row.contact_id, { url: row.photo_url, fetchedAt: row.photo_fetched_at }]));
+}
+
 // An UPDATE, never an upsert: a contact folded away or never ingested by
 // the directory must not be resurrected by a late-finishing photo lookup.
 export function setPhotoCache(contactId: string, url: string | null, fetchedAt: number): void {

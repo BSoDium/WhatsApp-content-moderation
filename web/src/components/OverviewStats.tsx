@@ -1,46 +1,30 @@
 import { Button } from '@/components/ui/button';
-import { STAT_TILES, tileValue, type StatKey } from '@/lib/statTiles';
-import { StatTile, StatTileSkeleton } from './StatTile';
-import { useOverviewStats } from '@/lib/useStats';
+import type { Stats } from '@/lib/types';
+import { StatGrid } from './StatGrid';
 
-const OVERVIEW_KEYS: StatKey[] = ['monitoredCount', 'activeBlocks', 'totalFlaggedDeleted', 'totalClassifierErrors'];
+interface OverviewStatsProps {
+  // Null while loading. Kept when a later refresh fails.
+  stats: Stats | null;
+  error: string | null;
+  onRetry: () => void;
+}
 
-const SKELETON_CHIP_COUNT = 4;
-
-export function OverviewStats() {
-  const { stats, loading, error, refresh } = useOverviewStats();
-
-  if (loading) {
-    return (
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4" aria-hidden="true">
-        {Array.from({ length: SKELETON_CHIP_COUNT }, (_, i) => (
-          <StatTileSkeleton key={i} />
-        ))}
-      </div>
-    );
-  }
-
+export function OverviewStats({ stats, error, onRetry }: OverviewStatsProps) {
   if (error && !stats) {
     return (
-      <div className="flex items-center justify-between gap-2 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+      <div className="flex items-center justify-between gap-2 rounded-2xl bg-destructive/10 px-4 py-3 text-sm text-destructive">
         <span className="truncate">{error}</span>
-        <Button variant="outline" size="xs" onClick={refresh}>
+        <Button variant="outline" size="sm" onClick={onRetry}>
           Retry
         </Button>
       </div>
     );
   }
 
-  if (!stats) return null;
-
   return (
-    <div>
-      <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        {OVERVIEW_KEYS.map((key) => (
-          <StatTile key={key} def={STAT_TILES[key]} value={tileValue(stats, key)} />
-        ))}
-      </dl>
-      {error && <p className="mt-1 text-xs text-muted-foreground">Showing last known values — {error}</p>}
+    <div className="@container">
+      <StatGrid stats={stats} />
+      {error && <p className="mt-1.5 px-4 text-xs text-muted-foreground">Showing last known values. {error}</p>}
     </div>
   );
 }

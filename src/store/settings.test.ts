@@ -173,6 +173,19 @@ test('a setting with a fixed set of options rejects anything outside it', () => 
   setSetting('LLM_PROVIDER', 'ollama');
 });
 
+test('moving the API to another server forgets the key saved for the old one', () => {
+  setSetting('LLM_BASE_URL', '');
+  setSetting('LLM_API_KEY', 'sk-one');
+  setSetting('LLM_BASE_URL', 'https://one.example/v1');
+  assert.equal(getRawSetting('LLM_API_KEY'), 'sk-one', 'a key entered before the first URL is kept');
+
+  setSetting('LLM_BASE_URL', 'https://one.example/api/v1');
+  assert.equal(getRawSetting('LLM_API_KEY'), 'sk-one', 'a new path on the same server keeps it');
+
+  setSetting('LLM_BASE_URL', 'https://two.example/v1');
+  assert.equal(getRawSetting('LLM_API_KEY'), '');
+});
+
 test('a secret setting is stored but only ever listed as a mask, and the mask never overwrites it', () => {
   const view = () => listSettings().find((s) => s.key === 'LLM_API_KEY');
   assert.equal(view()?.value, '');

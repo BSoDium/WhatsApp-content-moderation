@@ -1,7 +1,7 @@
 import type { LlmClient } from './llm-client.ts';
 import { loadPolicy } from './policy.ts';
-import { createLlmClient } from './llm-client.ts';
-import { getRawSetting, getNumberSetting } from '../store/settings.ts';
+import { classifierModel, createLlmClient } from './llm-client.ts';
+import { getNumberSetting } from '../store/settings.ts';
 import type { Classification } from '../types.ts';
 
 export interface ConversationMessage {
@@ -163,7 +163,7 @@ function formatHistory(history: ConversationMessage[]): string {
  * @returns {Promise<{ ok: true, flagged: boolean, category: string, reason: string } | { ok: false, error: string }>}
  */
 export async function classifyMessage(
-  { message, history = [], model = getRawSetting('OLLAMA_MODEL'), contactContext }: ClassifierInput,
+  { message, history = [], model = classifierModel(), contactContext }: ClassifierInput,
   { client, policy }: ClassifierDependencies = {},
 ): Promise<Classification> {
   const ollama = client ?? createLlmClient(getNumberSetting('CLASSIFIER_TIMEOUT_MS'));

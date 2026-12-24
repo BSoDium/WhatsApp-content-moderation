@@ -10,16 +10,19 @@ const meta = {
   component: ContactRow,
   decorators: [
     (Story) => (
-      <ul className="max-w-sm">
+      <ul className="@container max-w-sm">
         <Story />
       </ul>
     ),
   ],
   args: {
+    index: 0,
+    count: 1,
     strikeLimits: DEFAULT_STRIKE_LIMITS,
     onSelect: fn(),
     onToggle: fn(async () => {}),
     onViewHistory: fn(),
+    onBlock: fn(async () => {}),
     onUnblock: fn(async () => {}),
   },
 } satisfies Meta<typeof ContactRow>;
@@ -70,6 +73,33 @@ export const StrikesAndBlocked: Story = {
     entry: { ...FIXTURE_ROSTER[0], strikeCount: 3, callNuisance: { ...FIXTURE_ROSTER[0].callNuisance, strikeCount: 1 }, block: { unblockAt: Date.now() + 60 * 60 * 1000 } },
     selected: false,
   },
+};
+
+export const BlockedWithoutEnd: Story = {
+  args: {
+    contact: FIXTURE_CONTACTS[0],
+    monitored: true,
+    entry: { ...FIXTURE_ROSTER[0], block: { unblockAt: null } },
+    selected: false,
+  },
+};
+
+export const LongName: Story = {
+  args: {
+    ...StrikesAndBlocked.args,
+    contact: { ...FIXTURE_CONTACTS[0], name: 'Association des parents du quartier Saint-Michel' },
+  },
+};
+
+export const Wide: Story = {
+  ...LongName,
+  decorators: [
+    (Story) => (
+      <ul className="@container max-w-2xl">
+        <Story />
+      </ul>
+    ),
+  ],
 };
 
 const UNBLOCK_AT = Date.now() + 60 * 60 * 1000;

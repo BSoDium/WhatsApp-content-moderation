@@ -5,18 +5,20 @@ import { withMockApi, type MockRoute } from '../.storybook/withMockApi';
 import App from './App';
 
 const DEFAULT_BLOCK_BACKOFF_MAX_MS = 7 * 24 * 60 * 60 * 1000;
+const OUTAGE_AGE_MS = 3 * 60 * 60 * 1000;
 
 // Backs every endpoint the app calls on load or through user action, with
 // enough statefulness (roster add/remove, settings/policy saves) that
 // clicking around this story behaves like the real control panel instead of
 // a static screenshot.
 function controlDataRoutes(initialRoster: RosterEntry[]): MockRoute[] {
+  let contacts = FIXTURE_CONTACTS;
   let roster = initialRoster;
   let settings = FIXTURE_SETTINGS;
   let policyText = 'Flag spam, scams, and harassment. Leave normal conversation alone.';
 
   return [
-    { match: '/api/contacts', body: FIXTURE_CONTACTS },
+    { match: '/api/contacts', bodyFn: () => contacts },
     { match: '/api/roster', bodyFn: () => roster },
     {
       method: 'POST',
@@ -59,6 +61,17 @@ function controlDataRoutes(initialRoster: RosterEntry[]): MockRoute[] {
         const id = decodeURIComponent(path.split('/')[3]);
         roster = roster.map((entry) => (entry.id === id ? { ...entry, strikeCount: 0, callNuisance: { ...entry.callNuisance, unansweredCount: 0, strikeCount: 0 } } : entry));
         return { message: 'Strikes reset.' };
+      },
+    },
+    {
+      method: 'POST',
+      match: /^\/api\/roster\/[^/]+\/(?:block|unblock)$/,
+      bodyFn: (path, init) => {
+        const [, , , id, action] = path.split('/').map(decodeURIComponent);
+        const block = action === 'block' ? { unblockAt: JSON.parse(typeof init?.body === 'string' ? init.body : '{}').unblockAt } : null;
+        contacts = contacts.map((contact) => (contact.id === id ? { ...contact, block } : contact));
+        roster = roster.map((entry) => (entry.id === id ? { ...entry, block } : entry));
+        return { block };
       },
     },
     {
@@ -117,6 +130,18 @@ export const Default: Story = {
 
 export const NoContactsModerated: Story = {
   decorators: [withMockApi(controlDataRoutes([]))],
+};
+
+export const WhatsAppLoggedOut: Story = {
+  decorators: [
+    withMockApi(
+      controlDataRoutes(FIXTURE_ROSTER).map((route) =>
+        route.match === '/api/status'
+          ? { ...route, body: { ...FIXTURE_STATUS, whatsapp: { status: 'logged-out', since: Date.now(), statusCode: 401, outage: { kind: 'logged-out', since: Date.now() - OUTAGE_AGE_MS } } } }
+          : route,
+      ),
+    ),
+  ],
 };
 
 // authRequired: false swaps the signed-in user badge for the amber direct-connection one (DiagnosticsPopover).

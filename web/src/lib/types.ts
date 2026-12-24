@@ -1,3 +1,8 @@
+// `unblockAt` is null for a block that only ends when it is lifted by hand.
+export interface BlockState {
+  unblockAt: number | null;
+}
+
 export interface Contact {
   id: string;
   name: string;
@@ -6,7 +11,7 @@ export interface Contact {
   isSelf: boolean;
   allowSelf: boolean;
   strikeCount?: number;
-  block?: { unblockAt: number } | null;
+  block?: BlockState | null;
   // A same-origin proxy path, never a raw WhatsApp CDN URL; the route can still 404, which the avatar falls back from.
   photoUrl?: string | null;
 }
@@ -18,7 +23,7 @@ export interface RosterEntry {
   context: string | null;
   paused: boolean;
   strikeCount: number;
-  block: { unblockAt: number } | null;
+  block: BlockState | null;
   callNuisance: { unansweredCount: number; strikeCount: number; threshold: number; thresholdOverride: number | null };
   blockBackoff: { maxDurationMs: number; maxDurationOverrideMs: number | null };
 }
@@ -111,10 +116,17 @@ export interface AuditLogPage {
 
 export type WhatsAppStatus = 'connecting' | 'open' | 'reconnecting' | 'offline' | 'logged-out' | 'awaiting-link';
 
-// Matches GET /api/status.
+export type OutageKind = 'disconnected' | 'logged-out' | 'not-linked' | 'stalled';
+
+export interface WhatsAppOutage {
+  kind: OutageKind;
+  since: number;
+}
+
+// Matches GET /api/status. `outage` is only set once the server considers the drop worth reporting, so a brief reconnect leaves it null.
 export interface ServerStatus {
   version: string;
   startedAt: number;
   serverTime: number;
-  whatsapp: { status: WhatsAppStatus; since: number; statusCode: number | null };
+  whatsapp: { status: WhatsAppStatus; since: number; statusCode: number | null; outage: WhatsAppOutage | null };
 }

@@ -1,4 +1,4 @@
-import type { AuditLogEntry, AuditLogPage, Contact, OverrideCommand, RosterEntry, ServerStatus, Setting, Stats } from '@/lib/types';
+import type { AuditLogEntry, AuditLogPage, BlockState, Contact, OverrideCommand, RosterEntry, ServerStatus, Setting, Stats } from '@/lib/types';
 import { DEMO_PEOPLE, SELF_ID, SELF_NAME, type DemoPerson } from './people';
 import { DEMO_POLICY_TEXT, DEMO_SETTINGS, validateSettingValue } from './settings';
 
@@ -17,8 +17,9 @@ export interface ContactState {
   strikeCount: number;
   lastStrikeAt: number | null;
   lastWarnAt: number | null;
-  block: { unblockAt: number } | null;
-  blockHistory: { startedAt: number; endsAt: number }[];
+  block: BlockState | null;
+  // `endsAt` is null while a block with no end date lasts.
+  blockHistory: { startedAt: number; endsAt: number | null }[];
   callUnanswered: number;
   lastUnansweredAt: number | null;
   callStrikes: number;
@@ -55,9 +56,9 @@ export class DemoBackend {
   private policy = DEMO_POLICY_TEXT;
   private nextId = 1;
 
-  constructor(now: number) {
+  constructor(now: number, people: DemoPerson[] = DEMO_PEOPLE) {
     this.startedAt = now - (9 * 24 + 6) * 60 * 60 * 1000;
-    DEMO_PEOPLE.forEach((person) => {
+    people.forEach((person) => {
       this.contacts.set(person.id, {
         person,
         photoUrl: person.portraitUrl,
@@ -124,7 +125,7 @@ export class DemoBackend {
   expireBlocks(now: number): void {
     let changed = false;
     for (const state of this.contacts.values()) {
-      if (state.block && state.block.unblockAt <= now) {
+      if (state.block && state.block.unblockAt !== null && state.block.unblockAt <= now) {
         state.block = null;
         changed = true;
       }
@@ -191,7 +192,7 @@ export class DemoBackend {
     }
     return {
       monitoredCount: monitored.length,
-      activeBlocks: monitored.filter((state) => state.block).length,
+      activeBlocks: [...this.contacts.values()].filter((state) => state.block).length,
       totalLogged: this.audit.length,
       totalFlaggedDeleted: flaggedDeleted,
       totalWarningsSent: warningsSent,
@@ -228,7 +229,7 @@ export class DemoBackend {
       version: 'demo',
       startedAt: this.startedAt,
       serverTime: now,
-      whatsapp: { status: 'open', since: now - 3 * 60 * 60 * 1000 - 12 * 60 * 1000, statusCode: null },
+      whatsapp: { status: 'open', since: now - 3 * 60 * 60 * 1000 - 12 * 60 * 1000, statusCode: null, outage: null },
     };
   }
 
@@ -245,6 +246,9 @@ export class DemoBackend {
     if (error) return { ok: false, status: 400, error };
     const stored = definition.secret && value !== '' ? SECRET_MASK : value;
     this.settings = this.settings.map((setting) => (setting.key === key ? { ...setting, value: stored } : setting));
+    if (key === 'LLM_BASE_URL' && definition.value !== '' && definition.value !== value) {
+      this.settings = this.settings.map((setting) => (setting.key === 'LLM_API_KEY' ? { ...setting, value: '' } : setting));
+    }
     this.emit('settings');
     return { ok: true, body: { key, value } };
   }
@@ -302,6 +306,17 @@ export class DemoBackend {
     }
     this.emit('roster');
     return { ok: true, body: { message, ...this.rosterEntry(state) } };
+  }
+
+  blockByHand(contactId: string, unblockAt: number | null, now = Date.now()): CommandResult {
+    const state = this.contacts.get(contactId);
+    if (!state) return { ok: false, status: 400, error: "You can't block your own account" };
+    const currentBlock = state.block && state.blockHistory.at(-1);
+    if (currentBlock) currentBlock.endsAt = unblockAt;
+    else state.blockHistory.push({ startedAt: now, endsAt: unblockAt });
+    state.block = { unblockAt };
+    this.emit('roster');
+    return { ok: true, body: this.rosterEntry(state) };
   }
 
   setEscalation(contactId: string, enabled: boolean): CommandResult {

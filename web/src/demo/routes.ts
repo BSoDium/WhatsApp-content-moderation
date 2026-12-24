@@ -38,6 +38,11 @@ function handleRoster(backend: DemoBackend, method: string, segments: string[], 
 
   const [, contactId, action] = segments;
   if (OVERRIDE_COMMANDS.has(action)) return fromResult(backend.runOverride(contactId, action as OverrideCommand));
+  if (action === 'block') {
+    const { unblockAt } = body;
+    const valid = unblockAt === null || (typeof unblockAt === 'number' && Number.isInteger(unblockAt) && unblockAt > Date.now());
+    return valid ? fromResult(backend.blockByHand(contactId, unblockAt)) : badRequest('unblockAt must be a time in the future in epoch milliseconds, or null for no end date');
+  }
   if (action === 'escalation') {
     return typeof body.enabled === 'boolean' ? fromResult(backend.setEscalation(contactId, body.enabled)) : badRequest('enabled must be a boolean');
   }
@@ -79,6 +84,10 @@ export function handleDemoRequest(backend: DemoBackend, method: string, url: URL
       case 'settings':
         return { status: 200, body: backend.listSettings() };
     }
+  }
+
+  if (method === 'GET' && segments.length === 2 && segments[0] === 'llm' && segments[1] === 'models') {
+    return { status: 200, body: { models: ['auto', 'gpt-oss-120b', 'qwen3-235b'].map((name) => ({ name, sizeBytes: null })) } };
   }
 
   if (method === 'GET' && segments.length === 2 && segments[0] === 'ollama' && segments[1] === 'models') {

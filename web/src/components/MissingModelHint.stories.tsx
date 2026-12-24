@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
+import { FieldNote } from './FieldNote';
 import { MissingModelHint } from './MissingModelHint';
 
 const meta = {
@@ -6,8 +7,10 @@ const meta = {
   component: MissingModelHint,
   decorators: [
     (Story) => (
-      <div className="max-w-md text-xs text-destructive">
-        <Story />
+      <div className="max-w-md rounded-2xl bg-group p-4">
+        <FieldNote tone="caution">
+          <Story />
+        </FieldNote>
       </div>
     ),
   ],
