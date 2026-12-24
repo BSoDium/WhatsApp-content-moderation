@@ -55,6 +55,12 @@ test('on a tailnet address, the device is offline when the internet is out of re
   expect(await probeServer()).toEqual({ ok: false, reason: 'device-offline' });
 });
 
+test('on a tailnet address, a check that runs out of time does not count as offline', async () => {
+  stubPage(TAILNET_HOST, false);
+  stubFetch(async () => Promise.reject(new DOMException('signal timed out', 'TimeoutError')));
+  expect(await probeServer()).toEqual({ ok: false, reason: 'no-route' });
+});
+
 test('elsewhere the browser is believed, and no outside server is contacted', async () => {
   stubPage('192.168.1.20', false);
   const fetchMock = stubUnreachableServer({ internet: true });

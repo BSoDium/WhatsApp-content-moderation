@@ -7,7 +7,7 @@ const PROBE_TIMEOUT_MS = 4000;
 // What a proxy such as Tailscale Serve answers when it is up but the app behind it is not.
 const GATEWAY_STATUSES = new Set([502, 503, 504]);
 const TAILNET_HOST_SUFFIX = '.ts.net';
-// The empty answer Tailscale's own clients ask for to see whether a network leads to the internet.
+// On the public internet, so it answers with Tailscale off too. Over HTTPS the answer is a short 404, which does as well as any other.
 const INTERNET_CHECK_URL = 'https://controlplane.tailscale.com/generate_204';
 const INTERNET_CHECK_TIMEOUT_MS = 3000;
 
@@ -33,7 +33,7 @@ export function onConnectionTrouble(listener: () => void): () => void {
   };
 }
 
-async function canReachInternet(): Promise<boolean> {
+async function mayReachInternet(): Promise<boolean> {
   try {
     await fetch(INTERNET_CHECK_URL, {
       mode: 'no-cors',
@@ -43,15 +43,16 @@ async function canReachInternet(): Promise<boolean> {
       signal: AbortSignal.timeout(INTERNET_CHECK_TIMEOUT_MS),
     });
     return true;
-  } catch {
-    return false;
+  } catch (err) {
+    // Without a network the request fails at once. A slow one proves nothing, and Tailscale is then the likelier cause.
+    return err instanceof DOMException && err.name === 'TimeoutError';
   }
 }
 
 // Turning a VPN off can leave the browser reporting no network while the internet still works, so a tailnet page checks for itself.
 async function isDeviceOffline(): Promise<boolean> {
   if (navigator.onLine) return false;
-  return !isTailnetHost(window.location.hostname) || !(await canReachInternet());
+  return !isTailnetHost(window.location.hostname) || !(await mayReachInternet());
 }
 
 /** Never rejects. Any answer from the app itself counts as reachable, an error status included. */
