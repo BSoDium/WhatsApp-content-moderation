@@ -8,7 +8,7 @@ const { handleBurst } = await import('../pipeline/moderation-pipeline.ts');
 const { createFeedback } = await import('./feedback.ts');
 const { viewFeedback } = await import('./feedback-view.ts');
 const { getAuditLog } = await import('../store/audit-log.ts');
-const { getActiveBlock, setUnblockAt } = await import('../store/blocks.ts');
+const { createBlock, getActiveBlock, markUnblocked, setUnblockAt } = await import('../store/blocks.ts');
 const { addMonitored } = await import('../store/monitored-contacts.ts');
 const { setSetting } = await import('../store/settings.ts');
 const { getStrikeCount } = await import('../store/strikes.ts');
@@ -40,7 +40,7 @@ async function burst(contactId: string, texts: string[], overrides: Record<strin
   return rows.sort((a, b) => a.id - b.id).slice(-texts.length).map((row) => row.id);
 }
 
-function whatsApp() {
+function whatsApp(options: { answerWaitMs?: number } = {}) {
   const calls: string[] = [];
   const state = { online: true };
   const record = (call: string) => {
@@ -52,6 +52,7 @@ function whatsApp() {
     deleteForEveryone: async (_contactId, id) => record(`withdraw ${id}`),
     unblock: async () => record('unblock'),
     contactName: () => 'Alice',
+    ...options,
   });
   return { calls, state, feedback };
 }
@@ -97,9 +98,16 @@ test('a block the operator changed by hand stays', async () => {
 
   await feedback.give(id, 'false_positive');
 
-  assert.ok(getActiveBlock(contact));
+  const active = getActiveBlock(contact);
+  assert.ok(active);
   assert.equal(calls.includes('unblock'), false);
   assert.equal(undoOf(contact, id)?.contactUnblocked, null);
+  assert.equal(undoOf(contact, id)?.warningWithdrawn, 'pending', 'a blocked contact would not get the deletion');
+
+  markUnblocked(active.id);
+  await feedback.retryPending();
+  assert.equal(calls.at(-1), `withdraw W${warningCount}`);
+  assert.equal(undoOf(contact, id)?.warningWithdrawn, 'done');
 });
 
 test('one of two messages under a warning is restored alone, and the warning goes with the last', async () => {
@@ -134,6 +142,49 @@ test('what WhatsApp could not do stays pending and is finished once, on reconnec
   assert.deepEqual(calls, ['unblock', `withdraw W${warningCount}`, 'restore second']);
   assert.equal(getStrikeCount(contact), 1);
   assert.equal((await feedback.give(id, 'false_positive')).ok, false, 'nothing is left to undo');
+});
+
+test('finishing an old undo never lifts a block that came after it', async () => {
+  const contact = 'later-block@s.whatsapp.net';
+  const [id] = await burst(contact, ['one']);
+  const { calls, state, feedback } = whatsApp();
+  state.online = false;
+  await feedback.give(id, 'false_positive');
+  createBlock(contact, null, id + 100);
+
+  state.online = true;
+  await feedback.retryPending();
+
+  assert.ok(getActiveBlock(contact));
+  assert.deepEqual(calls, ['restore one']);
+});
+
+test('a WhatsApp call that hangs does not hold the answer, and is not made twice', async () => {
+  const contact = 'hang@s.whatsapp.net';
+  const [id] = await burst(contact, ['one']);
+  let finish = () => {};
+  let sends = 0;
+  const feedback = createFeedback({
+    sendToSelf: () => {
+      sends++;
+      return new Promise<void>((resolve) => {
+        finish = resolve;
+      });
+    },
+    deleteForEveryone: async () => {},
+    unblock: async () => {},
+    contactName: () => 'Alice',
+    answerWaitMs: 20,
+  });
+
+  assert.ok((await feedback.give(id, 'false_positive')).ok);
+  assert.equal(undoOf(contact, id)?.messageRestored, 'pending');
+  await feedback.give(id, 'false_positive');
+
+  finish();
+  await Promise.all(feedback.pendingUndos());
+  assert.equal(sends, 1);
+  assert.equal(undoOf(contact, id)?.messageRestored, 'done');
 });
 
 test('a second tap while the first is still running does nothing twice', async () => {

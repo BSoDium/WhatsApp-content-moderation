@@ -15,12 +15,16 @@ interface FeedbackActions {
   deleteForEveryone: (contactId: string, waMessageId: string) => Promise<unknown>;
   unblock: (contactId: string) => Promise<void>;
   contactName: (contactId: string) => string;
+  answerWaitMs?: number;
 }
 
 const logger = createLogger('feedback');
 
 // WhatsApp lets a sender delete a message for everyone for a little over two days.
 const RETRY_WINDOW_MS = 2 * 24 * 60 * 60 * 1000;
+
+// A connection that just dropped can hold a WhatsApp call for a minute. The answer then shows what is still pending, and the call goes on.
+const DEFAULT_ANSWER_WAIT_MS = 10 * 1000;
 
 function hasPendingStep(correction: CorrectionRecord): boolean {
   return [correction.message_restored, correction.warning_withdrawn, correction.contact_unblocked].includes('pending');
@@ -40,7 +44,7 @@ function restoredText(contactName: string, message: string): string {
  * Fails open: a step WhatsApp refuses stays 'pending' on the correction,
  * and is tried again by sending the same feedback again or by `retryPending`.
  */
-export function createFeedback({ sendToSelf, deleteForEveryone, unblock, contactName }: FeedbackActions) {
+export function createFeedback({ sendToSelf, deleteForEveryone, unblock, contactName, answerWaitMs = DEFAULT_ANSWER_WAIT_MS }: FeedbackActions) {
   const inFlight = new Map<number, Promise<void>>();
 
   async function attempt(step: string, entry: AuditLogRecord, run: () => Promise<unknown>): Promise<UndoStep> {
@@ -73,14 +77,12 @@ export function createFeedback({ sendToSelf, deleteForEveryone, unblock, contact
     if (!undo) return;
     const { correction, entry, incident } = undo;
 
-    // First, because a message can't be deleted for a contact who is blocked.
-    if (incident && correction.contact_unblocked !== 'done') {
-      const unblocked = await liftBlock(entry, incident, Boolean(correction.strike_reverted));
-      // A block that ended by itself while this was pending needs no lifting any more.
-      saveUndoSteps(auditLogId, { contact_unblocked: unblocked ?? (correction.contact_unblocked === 'pending' ? 'done' : null) });
+    // First, because a contact who is blocked never gets the warning's deletion.
+    if (correction.contact_unblocked === 'pending') {
+      saveUndoSteps(auditLogId, { contact_unblocked: incident ? await liftBlock(entry, incident, Boolean(correction.strike_reverted)) : null });
     }
     const warningId = incident?.warning.wa_message_id;
-    if (correction.warning_withdrawn === 'pending' && warningId) {
+    if (correction.warning_withdrawn === 'pending' && warningId && !getActiveBlock(entry.contact_id)) {
       saveUndoSteps(auditLogId, { warning_withdrawn: await attempt('withdraw warning', entry, () => deleteForEveryone(entry.contact_id, warningId)) });
     }
     if (correction.message_restored === 'pending') {
@@ -95,25 +97,38 @@ export function createFeedback({ sendToSelf, deleteForEveryone, unblock, contact
     return running;
   }
 
+  async function undoWithinWait(auditLogId: number): Promise<void> {
+    let timer: NodeJS.Timeout | undefined;
+    const waited = new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, answerWaitMs);
+    });
+    await Promise.race([undo(auditLogId), waited]).finally(() => clearTimeout(timer));
+  }
+
   async function give(auditLogId: number, kind: CorrectionKind, note?: string): Promise<CorrectionResult> {
     const result = markCorrection(auditLogId, kind, note);
     if (result.ok) {
-      if (kind === 'false_positive') await undo(auditLogId);
+      if (kind === 'false_positive') await undoWithinWait(auditLogId);
       return { ...result, correction: findCorrection(auditLogId) ?? result.correction };
     }
 
     const existing = findCorrection(auditLogId);
     const unfinished = result.reason === 'already-marked' && kind === 'false_positive' && existing && hasPendingStep(existing);
     if (!unfinished) return result;
-    await undo(auditLogId);
+    await undoWithinWait(auditLogId);
     const finished = loadUndo(auditLogId);
     return finished ? { ok: true, ...finished } : result;
   }
 
-  /** Finishes what a dropped connection interrupted. Called whenever WhatsApp reconnects. */
+  /** Finishes what a dropped connection or a block held up. */
   async function retryPending(now = Date.now()): Promise<void> {
     for (const { audit_log_id } of listPendingUndos(now - RETRY_WINDOW_MS)) await undo(audit_log_id);
   }
 
-  return { give, retryPending };
+  /** For a shutdown to wait on. */
+  function pendingUndos(): Promise<void>[] {
+    return [...inFlight.values()];
+  }
+
+  return { give, retryPending, pendingUndos };
 }

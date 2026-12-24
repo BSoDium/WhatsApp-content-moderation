@@ -22,9 +22,10 @@ export function deleteForEveryone(sock: WASocket, jid: string, waMessageId: stri
   return sock.sendMessage(jid, { delete: { remoteJid: jid, fromMe: true, id: waMessageId } });
 }
 
+/** Without a link preview, which would have the server open whatever link the text carries. */
 export function sendToSelf(sock: WASocket, text: string) {
   if (!sock.user) throw new Error('WhatsApp has not said which account this is yet');
-  return sock.sendMessage(jidNormalizedUser(sock.user.id), { text });
+  return sock.sendMessage(jidNormalizedUser(sock.user.id), { text, linkPreview: null });
 }
 
 export function block(sock: WASocket, jid: string) {

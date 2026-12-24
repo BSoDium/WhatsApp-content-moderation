@@ -9,7 +9,7 @@ import { createOutageMonitor } from './src/alerts/outage-monitor.ts';
 import { readHealthRecord, writeHealthRecord } from './src/alerts/health-record.ts';
 import { sendAlert } from './src/alerts/ntfy.ts';
 import { sendTestNoticeOnUrlChange } from './src/alerts/test-notice.ts';
-import { emitControlEvent } from './src/store/events.ts';
+import { emitControlEvent, onControlEvent } from './src/store/events.ts';
 import { createMessageBuffer } from './src/buffer/message-buffer.ts';
 import { handleBurst, pendingBursts } from './src/pipeline/moderation-pipeline.ts';
 import { handleCallEvent, pendingCallEvents } from './src/pipeline/call-pipeline.ts';
@@ -138,6 +138,16 @@ const feedback = createFeedback({
 // A getter, not the socket itself — like currentSocket(), it must follow
 // reconnects, and a lookup while disconnected fails open instead of throwing.
 const profilePhotos = createProfilePhotos({ getSocket: () => sock });
+
+function finishUndos(): void {
+  feedback.retryPending().catch((err: unknown) => logger.error({ error: err instanceof Error ? err.message : String(err) }, 'finishing earlier undos failed'));
+}
+
+// A warning can only be withdrawn once its contact is unblocked, which can happen here, on a schedule or from the phone.
+onControlEvent((topic) => {
+  if (topic === 'roster' && getConnectionState().status === 'open') finishUndos();
+});
+
 const monitoredContacts = {
   list: listMonitored,
   isMonitored,
@@ -254,10 +264,8 @@ async function start() {
         for (const event of reactions) {
           const warningId = ownThumbsDownTarget(event);
           if (!warningId) continue;
-          const contactId = canonicalMessageContactId(event.key);
-          if (!contactId || !isMonitored(contactId)) continue;
-          undoWarning(contactId, warningId, feedback.give).catch((err: unknown) =>
-            logger.error({ contactId, error: err instanceof Error ? err.message : String(err) }, 'undoing a warning after a thumbs-down failed'),
+          undoWarning(warningId, feedback.give).catch((err: unknown) =>
+            logger.error({ error: err instanceof Error ? err.message : String(err) }, 'undoing a warning after a thumbs-down failed'),
           );
         }
       });
@@ -285,7 +293,7 @@ async function start() {
       ]);
       // Only start once — its unblock(jid) closure always reads the current outer `sock`, so it survives reconnects on its own.
       unblockScheduler ??= startUnblockScheduler({ unblock: (jid) => unblock(currentSocket(), jid) });
-      feedback.retryPending().catch((err: unknown) => logger.error({ error: err instanceof Error ? err.message : String(err) }, 'finishing earlier undos failed'));
+      finishUndos();
       blocklistSync?.reconcile().catch((err: unknown) => logger.error({ error: err instanceof Error ? err.message : String(err) }, 'blocklist reconcile failed'));
     },
     onReconnectFailed: () => setConnectionState('offline'),
@@ -306,7 +314,7 @@ async function shutdown(signal: string, exitCode = 0): Promise<void> {
   await controlServer?.close();
   await unblockScheduler?.stop();
   await buffer.flushAll();
-  await Promise.allSettled([...pendingBursts(), ...pendingCallEvents()]);
+  await Promise.allSettled([...pendingBursts(), ...pendingCallEvents(), ...feedback.pendingUndos()]);
   closeDb();
   process.exit(exitCode);
 }

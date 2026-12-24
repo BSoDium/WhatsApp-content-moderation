@@ -102,7 +102,7 @@ export function markCorrection(auditLogId: number, kind: CorrectionKind, note?: 
   const incidentUndone = incident !== null && countKeepingStrike(incident, entry.id) === 0;
   const strikeReverted = incidentUndone && strikeStillCounts(incident);
   const steps: UndoSteps = undoing
-    ? { message_restored: 'pending', warning_withdrawn: incidentUndone && incident.warning.wa_message_id ? 'pending' : null, contact_unblocked: null }
+    ? { message_restored: 'pending', warning_withdrawn: incidentUndone && incident.warning.wa_message_id ? 'pending' : null, contact_unblocked: incidentUndone ? 'pending' : null }
     : NOTHING_TO_UNDO;
 
   if (strikeReverted) removeStrike(entry.contact_id);

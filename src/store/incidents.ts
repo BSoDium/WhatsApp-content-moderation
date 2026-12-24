@@ -54,19 +54,23 @@ export function findIncident(row: AuditLogRecord): Incident | null {
   return { opener, warning, removed };
 }
 
-/** Finds the incident a warning was sent for by the warning's WhatsApp id. Null when that id is not a warning sent to this contact. */
-export function findIncidentByWarning(contactId: string, warningWaMessageId: string): Incident | null {
+/**
+ * Finds the incident a warning was sent for by the warning's WhatsApp id, or
+ * null when that id is not a warning. The id alone decides: a reaction names
+ * its chat by phone number or by @lid, and the latter may not be known yet.
+ */
+export function findIncidentByWarning(warningWaMessageId: string): Incident | null {
   const orm = getOrm();
   const warning = orm
     .select()
     .from(auditLog)
-    .where(and(eq(auditLog.contact_id, contactId), eq(auditLog.wa_message_id, warningWaMessageId), inArray(auditLog.action, WARNING_ACTIONS)))
+    .where(and(eq(auditLog.wa_message_id, warningWaMessageId), inArray(auditLog.action, WARNING_ACTIONS)))
     .get();
   if (!warning) return null;
   const opener = orm
     .select()
     .from(auditLog)
-    .where(and(eq(auditLog.contact_id, contactId), eq(auditLog.action, STRIKE_OPENER_ACTION), lt(auditLog.id, warning.id)))
+    .where(and(eq(auditLog.contact_id, warning.contact_id), eq(auditLog.action, STRIKE_OPENER_ACTION), lt(auditLog.id, warning.id)))
     .orderBy(desc(auditLog.id))
     .limit(1)
     .get();

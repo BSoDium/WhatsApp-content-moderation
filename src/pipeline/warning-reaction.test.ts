@@ -73,7 +73,7 @@ test('a thumbs-down on a warning restores every message it covered and withdraws
   await warnedIncident(contact, 'WARN-1', ['bad', 'worse']);
   assert.equal(getStrikeCount(contact), 1);
 
-  assert.equal(await undoWarning(contact, 'WARN-1', give), 2);
+  assert.equal(await undoWarning('WARN-1', give), 2);
 
   assert.equal(getStrikeCount(contact), 0);
   assert.deepEqual(deletedWarnings, ['WARN-1']);
@@ -86,18 +86,17 @@ test('a second thumbs-down on the same warning changes nothing', async () => {
   await warnedIncident(contact, 'WARN-2');
   await warnedIncident(contact, 'WARN-3');
 
-  await undoWarning(contact, 'WARN-3', give);
+  await undoWarning('WARN-3', give);
 
-  assert.equal(await undoWarning(contact, 'WARN-3', give), 0);
+  assert.equal(await undoWarning('WARN-3', give), 0);
   assert.equal(getStrikeCount(contact), 1);
 });
 
-test('a thumbs-down on any other message of yours, or on another contact\'s warning, does nothing', async () => {
+test('a thumbs-down on any other message of yours does nothing', async () => {
   const contact = 'other@s.whatsapp.net';
   await warnedIncident(contact, 'WARN-4');
   logMessage({ contactId: contact, direction: 'me', message: 'hi', classification: { ok: true, flagged: false, category: 'none', reason: '' }, action: 'outgoing', waMessageId: 'PLAIN' });
 
-  assert.equal(await undoWarning(contact, 'PLAIN', give), 0);
-  assert.equal(await undoWarning('someone-else@s.whatsapp.net', 'WARN-4', give), 0);
+  assert.equal(await undoWarning('PLAIN', give), 0);
   assert.equal(getStrikeCount(contact), 1);
 });

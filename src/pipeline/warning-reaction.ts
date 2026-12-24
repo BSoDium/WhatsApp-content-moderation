@@ -33,12 +33,12 @@ export function ownThumbsDownTarget({ key, reaction }: WarningReactionEvent): st
 /**
  * Marks every message a warning covered as a false positive, which undoes the
  * whole incident. Returns how many were marked by this call: 0 when the
- * message is not a warning this app sent to that contact, or was already
- * undone.
+ * message is not a warning this app sent, or was already undone.
  */
-export async function undoWarning(contactId: string, warningWaMessageId: string, giveFeedback: GiveFeedback): Promise<number> {
-  const incident = findIncidentByWarning(contactId, warningWaMessageId);
+export async function undoWarning(warningWaMessageId: string, giveFeedback: GiveFeedback): Promise<number> {
+  const incident = findIncidentByWarning(warningWaMessageId);
   if (!incident) return 0;
+  const contactId = incident.opener.contact_id;
 
   const corrections = getCorrectionsByAuditLogId(incident.removed.map((row) => row.id));
   const unmarked = incident.removed.filter((row) => corrections.get(row.id)?.kind !== 'false_positive');
