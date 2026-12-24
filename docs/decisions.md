@@ -2230,6 +2230,12 @@ open at all without the server, and a manifest makes the app installable.
   included, means that the internet works. So does a timeout, because a device
   without a network fails at once. The request carries no cookies or referrer, and is
   made in no other case.
+- **"Open Tailscale" appears only where a link to the app is known to exist.** Android,
+  iOS and macOS register `tailscale://`; no such link was found for Windows or Linux,
+  so only "Try again" shows there. Android takes just `tailscale://navigate/…`, from
+  Tailscale 1.104 (September 2026), and through an `intent:` address so that a missing
+  or older app leads to the Play Store instead of nothing. The link opens the app but
+  can't turn the VPN on: Tailscale refuses that on purpose.
 - **Nothing from `/api` is stored.** Contacts, messages and photos stay off the
   device, so there is no read-only offline mode.
 - **The page is network first, with a 3 second limit.** Storing it first would open
