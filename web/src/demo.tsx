@@ -7,6 +7,7 @@ import { crowd, crowdSizeFromUrl } from './demo/crowd.ts'
 import { createSeededBackend } from './demo/history.ts'
 import { installDemoApi } from './demo/installDemoApi.ts'
 import { startSimulator } from './demo/simulator.ts'
+import { applyMacManifest } from './lib/platformManifest.ts'
 import { initSystemTheme } from './lib/theme.ts'
 import App from './App.tsx'
 
@@ -17,6 +18,7 @@ const backend = createSeededBackend(Date.now(), crowd(crowdSizeFromUrl(window.lo
 installDemoApi(backend);
 startSimulator(backend);
 initSystemTheme();
+applyMacManifest();
 
 createRoot(rootElement).render(
   <StrictMode>

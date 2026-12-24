@@ -162,7 +162,7 @@ const ASSET_CONTENT_TYPES: Record<string, string> = {
 };
 
 // Served without an identity check: none of it says anything about the operator or their contacts, and a browser may fetch some of it outside the page's own session.
-const PUBLIC_FILES = new Set(['/favicon.svg', '/manifest.webmanifest', '/sw.js']);
+const PUBLIC_FILES = new Set(['/favicon.svg', '/manifest.webmanifest', '/manifest-mac.webmanifest', '/sw.js']);
 const PUBLIC_DIRECTORIES = ['/assets/', '/icons/'];
 
 function isPublicFile(pathname: string): boolean {

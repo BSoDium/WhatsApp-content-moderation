@@ -2228,6 +2228,36 @@ keeps its own title bar.
   the insets depend on where the list pane is, which is also computed there.
 - The live demo links the manifest too, so a preview can be installed to try this.
 
+## System bars of the installed app on Android
+
+In dark mode the bar with the gesture handle stayed white. Chrome fills that bar with
+the manifest's `theme_color`, which is one fixed colour for both schemes, and unlike
+the status bar it ignores the page's `theme-color` tags.
+
+- **The manifest has no top-level `theme_color`.** Chrome then uses its own light or
+  dark colour for the bar, which follows the phone, as this app does. The shade is
+  close to the page's but not identical. The status bar still takes the exact colour
+  from the two tags in `index.html`.
+- **`color_scheme_dark` holds the dark colours** for the browsers that read it. It is
+  in the W3C draft and in WebKit; Chrome has not implemented it yet
+  ([crbug.com/383165202](https://crbug.com/383165202)), so there the launch screen
+  stays white. Once Chrome does, add the light `theme_color` back.
+- **`viewport-fit=cover` is not an alternative yet.** Drawing the page under the bar
+  would match exactly, but Chrome keeps that off for `standalone` apps
+  ([crbug.com/407420295](https://crbug.com/407420295)).
+- An app that is already installed changes only when Chrome next refreshes it, up to
+  about a day later; reinstalling it is immediate.
+
+## Size of the glyph in the app icons
+
+The glyph fills 71% of the icons, as in WhatsApp's own, except on Android, where it
+stays at 50% and centred so that the bubble and its tail sit well inside a round icon.
+
+Chrome uses the maskable icon for both the Mac Dock and Android, and a manifest can't
+tell them apart. `applyMacManifest` therefore points the page at
+`manifest-mac.webmanifest` on a Mac. The two files must stay identical apart from that
+icon, which a test checks. Android keeps the address its installed apps already use.
+
 ## Notices, save feedback and field notes
 
 Warnings were red paragraphs in an outlined box, and each screen reported saves its
