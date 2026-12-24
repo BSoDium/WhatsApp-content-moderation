@@ -1,23 +1,11 @@
-import { useState } from 'react';
 import { Check, Copy } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { pullCommand } from '@/lib/modelSettings';
-
-const COPIED_FEEDBACK_MS = 2000;
+import { useCopyToClipboard } from '@/lib/useCopyToClipboard';
 
 export function MissingModelHint({ model }: { model: string }) {
-  const [copied, setCopied] = useState(false);
   const command = pullCommand(model);
-
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(command);
-      setCopied(true);
-      setTimeout(() => setCopied(false), COPIED_FEEDBACK_MS);
-    } catch {
-      setCopied(false);
-    }
-  }
+  const { copied, copy } = useCopyToClipboard(command);
 
   return (
     <>

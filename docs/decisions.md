@@ -2027,6 +2027,9 @@ Glass pictures everything on the page under its box, including what lies above
 it, and keeps that picture until it next redraws. Anything that slides over a
 glass control (sheets, the detail pane) therefore carries `data-glass-skip`, or
 its colours stay in the glass after it closes.
+The reverse holds for glass on such a layer: it would look past its own layer to
+the page hidden below, so `GlassPill` limits its `backdrop` to the nearest
+`data-glass-skip` ancestor.
 
 Three things made the panel transitions stutter once the glass was in. The kit's
 cursor light redraws every glass on every mouse move, so `GlassPill` turns it

@@ -1,24 +1,24 @@
 import { ShieldQuestionMark } from 'lucide-react';
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
+import { CopyPill } from './CopyPill';
+
+const ALLOW_SELF_SETTING = 'TEST_ALLOW_SELF: "1"';
 
 export function SelfModerationNotice() {
   return (
-    <Empty>
+    <Empty className="gap-10">
       <EmptyHeader>
-        <EmptyMedia className="mb-6">
-          <ShieldQuestionMark
-            className="size-28 text-[color-mix(in_oklab,var(--muted-foreground)_60%,var(--background))]"
-            strokeWidth={0.75}
-            aria-hidden="true"
-          />
+        <EmptyMedia className="mb-4 size-20 rounded-[1.375rem] bg-group text-muted-foreground">
+          <ShieldQuestionMark className="size-9" aria-hidden="true" />
         </EmptyMedia>
-        <EmptyTitle className="text-lg font-semibold">You don't want to moderate yourself, do you?</EmptyTitle>
-        <EmptyDescription>I'm just software. If you want better self-control, you'll need therapy, not a WhatsApp service.</EmptyDescription>
+        <EmptyTitle className="text-2xl font-semibold">You don't want to moderate yourself, do you?</EmptyTitle>
+        <EmptyDescription className="text-base">I'm just software. If you want better self-control, you'll need therapy, not a WhatsApp service.</EmptyDescription>
       </EmptyHeader>
-      <EmptyContent>
-        <EmptyDescription>
-          Testing the pipeline on your own messages? Set <code className="rounded-md bg-muted px-1.5 py-0.5 font-mono text-xs text-foreground">TEST_ALLOW_SELF=1</code>.
-        </EmptyDescription>
+      <EmptyContent className="gap-3">
+        <CopyPill text={ALLOW_SELF_SETTING} label="Copy setting" />
+        <p className="max-w-72 text-xs/relaxed text-muted-foreground">
+          To test on your own messages, add this under <code className="font-mono">environment</code> in <code className="font-mono">compose.yml</code>.
+        </p>
       </EmptyContent>
     </Empty>
   );
