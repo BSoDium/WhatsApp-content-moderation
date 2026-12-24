@@ -2105,15 +2105,27 @@ a contact going above them doesn't move them. The browser's own scroll anchoring
 off because it can follow the contact that moved, which threw the desktop list back
 to the top.
 
-**A long list must cost nothing while a page or a pane moves.** The panes animate their
-width, and with 750 contacts every frame laid out every row: about 10 frames in 0.9 s
-against 47 with the demo's 28 contacts, both on software rendering. The speed check in
-`solidGlass.ts` can't tell whose fault slow frames are, so it also turned the glass off
-on a laptop that draws it easily. Rows out of view are now skipped with
-`content-visibility: auto`, `ContactList` is memoized with handlers that keep their
-identity, and a refresh keeps the objects of contacts that didn't change. *Rejected: a
-virtualized list*, because the browser's own find in page and the reorder animation both
-need every row to exist.
+**The page only holds the contacts near the visible part of the list (`VirtualList`).**
+The panes animate their width, so with 750 contacts every frame laid out every row:
+about 10 frames in 0.9 s, against 50 now, whether there are 750 contacts or 10,000. The
+speed check in `solidGlass.ts` can't tell whose fault slow frames are, so it also turned
+the glass off on a laptop that draws it easily.
+
+- **Rows declare their height** (`ROW_HEIGHT_REM`), so that rows that were never drawn
+  have a position, which the scroll bar and the reorder animation need. A row's classes
+  must add up to it.
+- The row last focused stays in the page wherever the list is scrolled to, so the keyboard
+  focus and an open Block menu survive.
+- The browser's own find in page only sees the rows that are drawn. The search field
+  covers every contact.
+- `ContactList` is memoized with handlers that keep their identity, and a refresh keeps the
+  objects of contacts that didn't change, so neither re-renders rows for nothing.
+- *Rejected: `content-visibility: auto` on every row.* It was enough at 750 contacts but not
+  at 5,000, where the rows' own boxes still had to be laid out on every frame.
+
+**`GET /api/contacts` reads each table once.** It ran several queries per contact, which
+held the event loop, and with it moderation, for about a second at 5,000 contacts. The app
+asks for the list again on every incoming message. It now takes about 20 ms.
 
 ## Settings, Policy and Activity as pages, not sheets
 
