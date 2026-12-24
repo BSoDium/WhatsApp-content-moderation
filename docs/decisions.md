@@ -2222,6 +2222,13 @@ the status bar it ignores the page's `theme-color` tags.
 - An app that is already installed changes only when Chrome next refreshes it, up to
   about a day later; reinstalling it is immediate.
 
+## Size of the glyph in the app icons
+
+The glyph fills 71% of `icon-*.png` and `apple-touch-icon.png`, as in WhatsApp's own
+icon. The maskable icon stops at 62%, with the glyph moved 2% up and right: Chrome
+uses that one file for both the Mac Dock and Android, where a round launcher would
+cut off the tip of the bubble's tail if it were larger or centred.
+
 ## Notices, save feedback and field notes
 
 Warnings were red paragraphs in an outlined box, and each screen reported saves its
