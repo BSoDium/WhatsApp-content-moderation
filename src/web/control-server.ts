@@ -19,7 +19,9 @@ import type { createContactDirectory } from '../whatsapp/contact-directory.ts';
 import type { createProfilePhotos } from '../whatsapp/profile-photos.ts';
 import type { listMonitored, getMonitored } from '../store/monitored-contacts.ts';
 import type { AuditLogPageFilter, AuditLogStats } from '../store/audit-log.ts';
-import type { AuditLogRecord } from '../types.ts';
+import type { CorrectionResult, RemovalResult } from '../store/corrections.ts';
+import type { FeedbackView } from '../override/feedback-view.ts';
+import type { AuditLogRecord, CorrectionKind } from '../types.ts';
 import { getPolicyText, setPolicyText } from '../classifier/policy.ts';
 import { getNumberSetting, listSettings, setSetting } from '../store/settings.ts';
 import { listInstalledModels } from '../classifier/installed-models.ts';
@@ -42,6 +44,11 @@ interface ControlServerDependencies {
   auditLog: {
     getPage: (filter: AuditLogPageFilter) => AuditLogRecord[];
     getStats: () => AuditLogStats;
+  };
+  feedback: {
+    view: (entries: AuditLogRecord[]) => Map<number, FeedbackView>;
+    give: (auditLogId: number, kind: CorrectionKind, note?: string) => Promise<CorrectionResult>;
+    remove: (auditLogId: number) => RemovalResult;
   };
   blocks: {
     countActive: () => number;
@@ -310,8 +317,16 @@ function rosterEntry(
   };
 }
 
+const MAX_FEEDBACK_NOTE_LENGTH = 500;
+const FEEDBACK_KINDS: ReadonlySet<unknown> = new Set<CorrectionKind>(['false_positive', 'false_negative', 'confirmed_flag', 'confirmed_pass']);
+const FEEDBACK_ERROR_STATUS = { 'not-found': 404, 'already-marked': 409, ineligible: 422 } as const;
+
+function isFeedbackKind(value: unknown): value is CorrectionKind {
+  return FEEDBACK_KINDS.has(value);
+}
+
 // snake_case DB row -> camelCase API shape, matching every other endpoint's convention.
-function auditLogEntry(row: AuditLogRecord, contactName: string) {
+function auditLogEntry(row: AuditLogRecord, contactName: string, feedback: FeedbackView | null) {
   return {
     id: row.id,
     contactId: row.contact_id,
@@ -325,6 +340,7 @@ function auditLogEntry(row: AuditLogRecord, contactName: string) {
     error: row.error,
     action: row.action,
     createdAt: row.created_at,
+    feedback,
   };
 }
 
@@ -349,7 +365,7 @@ async function handleApi(
   searchParams: URLSearchParams,
   deps: ControlServerDependencies,
 ): Promise<boolean> {
-  const { manualOverride, contactDirectory, profilePhotos, monitoredContacts, auditLog, blocks } = deps;
+  const { manualOverride, contactDirectory, profilePhotos, monitoredContacts, auditLog, feedback, blocks } = deps;
 
   // Server-Sent Events: pushes a `data: <topic>` line whenever contacts,
   // the roster, or the audit log changes (see src/store/events.ts), so the
@@ -437,9 +453,43 @@ async function handleApi(
       }
       return name;
     };
-    const entries = pageRows.map((row) => auditLogEntry(row, contactName(row.contact_id)));
+    const pageFeedback = feedback.view(pageRows);
+    const entries = pageRows.map((row) => auditLogEntry(row, contactName(row.contact_id), pageFeedback.get(row.id) ?? null));
     const nextBefore = hasMore ? pageRows[pageRows.length - 1].id : null;
     sendJson(res, 200, { entries, nextBefore });
+    return true;
+  }
+
+  if (segments.length === 3 && segments[0] === 'audit-log' && segments[2] === 'feedback' && (req.method === 'POST' || req.method === 'DELETE')) {
+    const auditLogId = Number(segments[1]);
+    if (!Number.isInteger(auditLogId) || auditLogId <= 0) {
+      sendJson(res, 400, { error: 'audit log id must be a positive integer' });
+      return true;
+    }
+    if (req.method === 'DELETE') {
+      const removal = feedback.remove(auditLogId);
+      if (removal.ok) sendJson(res, 200, { feedback: null });
+      else sendJson(res, FEEDBACK_ERROR_STATUS[removal.reason], { error: removal.error });
+      return true;
+    }
+    if (!requireJsonContentType(req, res)) return true;
+    const body = await readValidatedJsonBody(req, res);
+    if (body === undefined) return true;
+    const { kind, note } = (typeof body === 'object' && body !== null ? body : {}) as { kind?: unknown; note?: unknown };
+    if (!isFeedbackKind(kind)) {
+      sendJson(res, 400, { error: `kind must be one of ${[...FEEDBACK_KINDS].join(', ')}` });
+      return true;
+    }
+    if (note !== undefined && (typeof note !== 'string' || note.length > MAX_FEEDBACK_NOTE_LENGTH)) {
+      sendJson(res, 400, { error: `note must be a string of at most ${MAX_FEEDBACK_NOTE_LENGTH} characters` });
+      return true;
+    }
+    const result = await feedback.give(auditLogId, kind, note?.trim());
+    if (!result.ok) {
+      sendJson(res, FEEDBACK_ERROR_STATUS[result.reason], { error: result.error });
+      return true;
+    }
+    sendJson(res, 200, { feedback: feedback.view([result.entry]).get(auditLogId) ?? null });
     return true;
   }
 
@@ -800,6 +850,11 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse, deps: Co
  *     setBlockBackoffMax: (contactId: string, maxMs: number | null) => boolean,
  *   },
  *   auditLog: { getPage: (filter: object) => object[], getStats: () => object },
+ *   feedback: {
+ *     view: (entries: object[]) => Map<number, object>,
+ *     give: (auditLogId: number, kind: string, note?: string) => Promise<{ ok: true, entry: object } | { ok: false, reason: string, error: string }>,
+ *     remove: (auditLogId: number) => { ok: true } | { ok: false, reason: string, error: string },
+ *   },
  *   blocks: { countActive: () => number },
  *   allowedLogin: string | undefined,
  * }} deps
