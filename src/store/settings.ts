@@ -29,7 +29,13 @@ export interface SettingDef {
   // 'string' types only: rejects blank, for the rare setting (a fail-open
   // fallback message) where an empty value would defeat its own purpose.
   required?: boolean;
+  // 'string' types only: the complete set of accepted values, rendered as a picker.
+  options?: readonly string[];
+  // 'string' types only: never sent back to the browser, only a mask saying a value is set.
+  secret?: boolean;
 }
+
+export const SECRET_MASK = '••••••••';
 
 // Hardcoded here, not read from process.env — moderation tuning lives
 // entirely in the web control app, see docs/decisions.md.
@@ -43,18 +49,76 @@ export const SETTINGS: readonly SettingDef[] = [
     default: '1',
   },
   {
+    key: 'LLM_PROVIDER',
+    section: 'classifier',
+    label: 'LLM provider',
+    description:
+      'Ollama runs the model on your own machine. An API (FreeLLMAPI, OpenRouter, vLLM, OpenAI...) can offer far stronger models, but receives every classified message and recent conversation, so only choose one you trust with these chats.',
+    type: 'string',
+    default: 'ollama',
+    options: ['ollama', 'openai'],
+  },
+  {
+    key: 'LLM_BASE_URL',
+    section: 'classifier',
+    label: 'API base URL',
+    description:
+      'The OpenAI-compatible address that serves /chat/completions, e.g. https://openrouter.ai/api/v1. Moving it to another server clears the saved key.',
+    type: 'string',
+    default: '',
+  },
+  {
+    key: 'LLM_API_KEY',
+    section: 'classifier',
+    label: 'API key',
+    description:
+      'Sent as a bearer token to the API above. Stored in the local database and never shown again once saved. Leave blank for a server that needs none.',
+    type: 'string',
+    default: '',
+    secret: true,
+  },
+  {
+    key: 'LLM_MODEL',
+    section: 'classifier',
+    label: 'API model',
+    description:
+      'The model that classifies messages, as the API names it. With FreeLLMAPI, auto:smart favours the most capable models available.',
+    type: 'string',
+    default: '',
+  },
+  {
+    key: 'LLM_TIMEOUT_MS',
+    section: 'classifier',
+    label: 'API timeout (ms)',
+    description: 'How long to wait for the API before the local fallback takes over.',
+    type: 'int',
+    default: '45000',
+    min: 1,
+  },
+  {
+    key: 'LLM_FALLBACK',
+    section: 'classifier',
+    label: 'Local fallback',
+    description:
+      'Ask the Ollama model below when the API fails, is rate limited or gives an unusable answer. Without it, that message goes through unmoderated.',
+    type: 'bool',
+    default: '1',
+  },
+  {
     key: 'OLLAMA_HOST',
     section: 'classifier',
     label: 'Ollama host',
-    description: 'Docker Compose and a local Ollama both use this loopback address.',
+    description:
+      'Docker Compose and a local Ollama both use this loopback address.',
     type: 'string',
     default: 'http://127.0.0.1:11434',
   },
   {
     key: 'OLLAMA_MODEL',
     section: 'classifier',
-    label: 'Classifier model',
-    description: 'The Ollama model used to classify incoming messages against the policy.',
+    label: 'Ollama model',
+    description:
+      'The local model that classifies messages against the policy, or stands in when the API fails.',
     type: 'string',
     default: 'llama3.2:3b',
   },
@@ -62,7 +126,7 @@ export const SETTINGS: readonly SettingDef[] = [
     key: 'CLASSIFIER_TIMEOUT_MS',
     section: 'classifier',
     label: 'Classifier timeout (ms)',
-    description: 'How long to wait for a classification before failing open.',
+    description: 'How long to wait for a classification before failing open. An API has its own timeout, and this one applies to the local fallback.',
     type: 'int',
     default: '90000',
     min: 1,
@@ -97,7 +161,7 @@ export const SETTINGS: readonly SettingDef[] = [
     key: 'WARNING_MODEL',
     section: 'warning',
     label: 'Warning model',
-    description: 'Model used to generate the warning reply. Leave blank to inherit the classifier model.',
+    description: 'Ollama model that writes the warning reply. Leave blank to use the classifier model. An API writes warnings with its own model, and this one stands in when it fails.',
     type: 'string',
     default: '',
   },
@@ -150,7 +214,7 @@ export const SETTINGS: readonly SettingDef[] = [
     key: 'WARNING_MESSAGE',
     section: 'warning',
     label: 'Fallback warning message',
-    description: 'Sent to a contact only if the generated warning fails open (Ollama unreachable, timeout, empty response).',
+    description: 'Sent to a contact only if the generated warning fails open (model unreachable, timeout, empty response).',
     type: 'string',
     default: "That message was removed for violating this chat's policy.",
     required: true,
@@ -325,6 +389,7 @@ const SETTINGS_BY_KEY = new Map(SETTINGS.map((def) => [def.key, def]));
 function validateValue(def: SettingDef, raw: string): string | undefined {
   if (def.type === 'string') {
     if (def.required && raw.trim() === '') return `${def.label} must not be empty`;
+    if (def.options && !def.options.includes(raw)) return `${def.label} must be one of: ${def.options.join(', ')}`;
     return undefined;
   }
   if (def.type === 'bool') {
@@ -407,6 +472,12 @@ export interface SettingView {
   // after submitting it.
   min?: number;
   required?: boolean;
+  options?: readonly string[];
+  secret?: boolean;
+}
+
+function viewValue(def: SettingDef, value: string): string {
+  return def.secret && value !== '' ? SECRET_MASK : value;
 }
 
 export function listSettings(): SettingView[] {
@@ -418,11 +489,23 @@ export function listSettings(): SettingView[] {
     label: def.label,
     description: def.description,
     type: def.type,
-    value: values.get(def.key) ?? def.default,
+    value: viewValue(def, values.get(def.key) ?? def.default),
     default: def.default,
     min: def.min,
     required: def.required,
+    options: def.options,
+    secret: def.secret,
   }));
+}
+
+function serverOrigin(url: string): string | null {
+  return URL.canParse(url) ? new URL(url).origin : null;
+}
+
+// A key belongs to the server it was entered for: following a changed URL would hand it to whoever runs the new address.
+function forgetKeyOfPreviousServer(previousUrl: string, nextUrl: string): void {
+  if (previousUrl.trim() === '' || serverOrigin(previousUrl) === serverOrigin(nextUrl)) return;
+  setRawValue('LLM_API_KEY', '');
 }
 
 /**
@@ -434,9 +517,13 @@ export function setSetting(key: string, value: string): { ok: true } | { ok: fal
   const def = SETTINGS_BY_KEY.get(key);
   if (!def) return { ok: false, error: `unknown setting: ${key}` };
 
+  // The browser only ever holds the mask, so sending it back means "unchanged".
+  if (def.secret && value === SECRET_MASK) return { ok: true };
+
   const error = validateValue(def, value);
   if (error) return { ok: false, error };
 
+  if (key === 'LLM_BASE_URL') forgetKeyOfPreviousServer(getRawSetting(key), value);
   setRawValue(key, value);
   emitControlEvent('settings');
   return { ok: true };

@@ -17,12 +17,77 @@ export const DEMO_SETTINGS: Setting[] = [
     default: '1',
     value: '0',
   }),
-  setting({ key: 'OLLAMA_HOST', section: 'classifier', label: 'Ollama host', description: 'Docker Compose and a local Ollama both use this loopback address.', type: 'string', default: 'http://127.0.0.1:11434' }),
+  setting({
+    key: 'LLM_PROVIDER',
+    section: 'classifier',
+    label: 'LLM provider',
+    description:
+      'Ollama runs the model on your own machine. An API (FreeLLMAPI, OpenRouter, vLLM, OpenAI...) can offer far stronger models, but receives every classified message and recent conversation, so only choose one you trust with these chats.',
+    type: 'string',
+    default: 'ollama',
+    options: ['ollama', 'openai'],
+  }),
+  setting({
+    key: 'LLM_BASE_URL',
+    section: 'classifier',
+    label: 'API base URL',
+    description:
+      'The OpenAI-compatible address that serves /chat/completions, e.g. https://openrouter.ai/api/v1. Moving it to another server clears the saved key.',
+    type: 'string',
+    default: '',
+  }),
+  setting({
+    key: 'LLM_API_KEY',
+    section: 'classifier',
+    label: 'API key',
+    description:
+      'Sent as a bearer token to the API above. Stored in the local database and never shown again once saved. Leave blank for a server that needs none.',
+    type: 'string',
+    default: '',
+    secret: true,
+  }),
+  setting({
+    key: 'LLM_MODEL',
+    section: 'classifier',
+    label: 'API model',
+    description:
+      'The model that classifies messages, as the API names it. With FreeLLMAPI, auto:smart favours the most capable models available.',
+    type: 'string',
+    default: '',
+  }),
+  setting({
+    key: 'LLM_TIMEOUT_MS',
+    section: 'classifier',
+    label: 'API timeout (ms)',
+    description: 'How long to wait for the API before the local fallback takes over.',
+    type: 'int',
+    default: '45000',
+    min: 1,
+  }),
+  setting({
+    key: 'LLM_FALLBACK',
+    section: 'classifier',
+    label: 'Local fallback',
+    description:
+      'Ask the Ollama model below when the API fails, is rate limited or gives an unusable answer. Without it, that message goes through unmoderated.',
+    type: 'bool',
+    default: '1',
+  }),
+  setting({
+    key: 'OLLAMA_HOST',
+    section: 'classifier',
+    label: 'Ollama host',
+    description:
+      'Docker Compose and a local Ollama both use this loopback address.',
+    type: 'string',
+    default: 'http://127.0.0.1:11434',
+  }),
   setting({
     key: 'OLLAMA_MODEL',
     section: 'classifier',
-    label: 'Classifier model',
-    description: 'The Ollama model used to classify incoming messages against the policy.',
+    label: 'Ollama model',
+    description:
+      'The local model that classifies messages against the policy, or stands in when the API fails.',
     type: 'string',
     default: 'llama3.2:3b',
   }),
@@ -30,7 +95,7 @@ export const DEMO_SETTINGS: Setting[] = [
     key: 'CLASSIFIER_TIMEOUT_MS',
     section: 'classifier',
     label: 'Classifier timeout (ms)',
-    description: 'How long to wait for a classification before failing open.',
+    description: 'How long to wait for a classification before failing open. An API has its own timeout, and this one applies to the local fallback.',
     type: 'int',
     default: '90000',
     min: 1,
@@ -65,7 +130,7 @@ export const DEMO_SETTINGS: Setting[] = [
     key: 'WARNING_MODEL',
     section: 'warning',
     label: 'Warning model',
-    description: 'Model used to generate the warning reply. Leave blank to inherit the classifier model.',
+    description: 'Ollama model that writes the warning reply. Leave blank to use the classifier model. An API writes warnings with its own model, and this one stands in when it fails.',
     type: 'string',
     default: '',
   }),
@@ -110,7 +175,7 @@ export const DEMO_SETTINGS: Setting[] = [
     key: 'WARNING_MESSAGE',
     section: 'warning',
     label: 'Fallback warning message',
-    description: 'Sent to a contact only if the generated warning fails open (Ollama unreachable, timeout, empty response).',
+    description: 'Sent to a contact only if the generated warning fails open (model unreachable, timeout, empty response).',
     type: 'string',
     default: "That message was removed for violating this chat's policy.",
     required: true,
@@ -283,7 +348,11 @@ Leave alone: friends and family, colleagues, shops I have ordered from, and ordi
 
 export function validateSettingValue(definition: Setting, raw: string): string | undefined {
   if (definition.type === 'bool') return raw === '0' || raw === '1' ? undefined : `${definition.key} must be 0 or 1`;
-  if (definition.type === 'string') return definition.required && raw.trim() === '' ? `${definition.key} must not be blank` : undefined;
+  if (definition.type === 'string') {
+    if (definition.required && raw.trim() === '') return `${definition.key} must not be blank`;
+    if (definition.options && !definition.options.includes(raw)) return `${definition.key} must be one of: ${definition.options.join(', ')}`;
+    return undefined;
+  }
   const parsed = Number(raw);
   if (raw.trim() === '' || !Number.isFinite(parsed)) return `${definition.key} must be a number`;
   if (definition.type === 'int' && !Number.isInteger(parsed)) return `${definition.key} must be a whole number`;

@@ -22,7 +22,7 @@ export function ModelSelect({ value, models, inheritsClassifier, disabled, onCha
 
   return (
     <Select value={value === '' && inheritsClassifier ? INHERIT : value} disabled={disabled} onValueChange={(next) => onChange(next === INHERIT ? '' : next)}>
-      <SelectTrigger className="w-56 bg-background" aria-label="Model">
+      <SelectTrigger className="w-48 bg-background sm:w-56" aria-label="Model">
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
@@ -30,7 +30,7 @@ export function ModelSelect({ value, models, inheritsClassifier, disabled, onCha
         {isMissing && <SelectItem value={value}>{value} (not installed)</SelectItem>}
         {models.map((model) => (
           <SelectItem key={model.name} value={model.name}>
-            {model.name} · {formatSize(model.sizeBytes)}
+            {model.sizeBytes === null ? model.name : `${model.name} · ${formatSize(model.sizeBytes)}`}
           </SelectItem>
         ))}
       </SelectContent>

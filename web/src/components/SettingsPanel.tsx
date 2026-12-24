@@ -1,4 +1,6 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
+import { X } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Separator } from '@/components/ui/separator';
 import { ErrorBanner } from './ErrorBanner';
@@ -8,9 +10,11 @@ import { GlassSwitch } from './GlassSwitch';
 import { SettingRow } from './SettingRow';
 import { PushAlertsRow } from './PushAlertsRow';
 import { ModelSelect } from './ModelSelect';
+import { ModelPicker } from './ModelPicker';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { MissingModelHint } from './MissingModelHint';
-import { MODEL_SETTINGS, isModelMissing } from '@/lib/modelSettings';
-import { useInstalledModels, type InstalledModel } from '@/lib/useInstalledModels';
+import { API_SETTINGS, MODEL_SETTINGS, isModelMissing, type LlmProvider } from '@/lib/modelSettings';
+import { useInstalledModels, type ModelList } from '@/lib/useInstalledModels';
 import { usePushAlerts } from '@/lib/usePushAlerts';
 import { useSaveFailure } from '@/lib/useSaveFeedback';
 import { settingSaveKey, useSettingsList } from '@/lib/useSettings';
@@ -50,10 +54,23 @@ function clientValidationError(setting: Setting, raw: string): string | undefine
   return undefined;
 }
 
+// How the server words the API's 401 and 403.
+const KEY_REFUSED = /returned 40[13]/;
+
+const OPTION_LABELS: Record<string, string> = {
+  ollama: 'Ollama (local)',
+  openai: 'API',
+};
+
+// The server only sends a mask for a secret, and typing after a mask would save the mask as part of the key, so its field starts empty.
+function editableValue(setting: Setting, value: string): string {
+  return setting.secret ? '' : value;
+}
+
 interface SettingItemProps {
   setting: Setting;
   pending: boolean;
-  installedModels: InstalledModel[] | null;
+  modelLists: Record<'ollama' | 'api', ModelList>;
   onSave: (setting: Setting, value: string) => Promise<boolean>;
 }
 
@@ -63,20 +80,21 @@ interface SettingFieldProps extends SettingItemProps {
   onValidationChange: (error: string | undefined) => void;
 }
 
-function SettingField({ setting, pending, installedModels, invalid, noteId, onSave, onValidationChange }: SettingFieldProps) {
-  const [draft, setDraft] = useState(setting.value);
-  const lastSyncedValue = useRef(setting.value);
+function SettingField({ setting, pending, modelLists, invalid, noteId, onSave, onValidationChange }: SettingFieldProps) {
+  const [draft, setDraft] = useState(editableValue(setting, setting.value));
+  const lastSyncedValue = useRef(editableValue(setting, setting.value));
 
   // A live update from elsewhere only applies while there's no unsaved local edit.
   useEffect(() => {
-    if (draft === lastSyncedValue.current) setDraft(setting.value);
-    lastSyncedValue.current = setting.value;
+    const next = editableValue(setting, setting.value);
+    if (draft === lastSyncedValue.current) setDraft(next);
+    lastSyncedValue.current = next;
   }, [setting.value]);
 
   async function commit(next: string) {
     const ok = await onSave(setting, next);
     // A rejected value was never applied, so the field goes back to what the server holds.
-    const synced = ok ? next : setting.value;
+    const synced = editableValue(setting, ok ? next : setting.value);
     lastSyncedValue.current = synced;
     setDraft(synced);
   }
@@ -96,13 +114,37 @@ function SettingField({ setting, pending, installedModels, invalid, noteId, onSa
     );
   }
 
-  const modelSetting = MODEL_SETTINGS[setting.key];
-  if (modelSetting && installedModels) {
+  if (setting.options) {
     return (
-      <ModelSelect
+      <Select
         value={draft}
-        models={installedModels}
-        inheritsClassifier={modelSetting.inheritsClassifier}
+        disabled={pending}
+        onValueChange={(next) => {
+          setDraft(next);
+          commit(next);
+        }}
+      >
+        <SelectTrigger className="w-48 bg-background sm:w-56" aria-label={setting.label}>
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {setting.options.map((option) => (
+            <SelectItem key={option} value={option}>
+              {OPTION_LABELS[option] ?? option}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    );
+  }
+
+  if (setting.key === 'LLM_MODEL') {
+    return (
+      <ModelPicker
+        value={draft}
+        models={modelLists.api.models ?? []}
+        label={setting.label}
+        describedBy={noteId}
         disabled={pending}
         onChange={(next) => {
           setDraft(next);
@@ -112,32 +154,74 @@ function SettingField({ setting, pending, installedModels, invalid, noteId, onSa
     );
   }
 
-  return (
+  const modelSetting = MODEL_SETTINGS[setting.key];
+  const { ollama } = modelLists;
+  // While the list loads, the saved model stands for it, so the control doesn't turn from a text field into a picker.
+  const ollamaModels = ollama.models ?? (ollama.loading ? [{ name: setting.value, sizeBytes: null }] : null);
+  if (modelSetting && ollamaModels) {
+    return (
+      <ModelSelect
+        value={draft}
+        models={ollamaModels}
+        inheritsClassifier={modelSetting.inheritsClassifier}
+        disabled={pending || ollama.models === null}
+        onChange={(next) => {
+          setDraft(next);
+          commit(next);
+        }}
+      />
+    );
+  }
+
+  const input = (
     <Input
       value={draft}
-      type={setting.type === 'string' ? 'text' : 'number'}
+      type={setting.secret ? 'password' : setting.type === 'string' ? 'text' : 'number'}
+      autoComplete={setting.secret ? 'new-password' : undefined}
+      placeholder={setting.secret && setting.value !== '' ? 'Saved' : undefined}
       step={setting.type === 'float' ? 'any' : undefined}
       min={setting.min}
       disabled={pending}
       aria-label={setting.label}
       aria-invalid={invalid || undefined}
       aria-describedby={noteId}
-      className="w-40 bg-background"
+      className={setting.type === 'string' ? 'w-48 bg-background sm:w-56' : 'w-40 bg-background'}
       onChange={(e) => {
         setDraft(e.target.value);
         onValidationChange(undefined);
       }}
       onBlur={() => {
-        const validationError = draft === setting.value ? undefined : clientValidationError(setting, draft);
+        const unchanged = draft === editableValue(setting, setting.value);
+        const validationError = unchanged ? undefined : clientValidationError(setting, draft);
         onValidationChange(validationError);
-        if (draft === setting.value || validationError) return;
+        if (unchanged || validationError) return;
         commit(draft);
       }}
     />
   );
+  if (!setting.secret || setting.value === '') return input;
+
+  return (
+    <div className="relative">
+      {input}
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-xs"
+        className="absolute top-1/2 right-1 -translate-y-1/2"
+        aria-label={`Remove the saved ${setting.label}`}
+        disabled={pending}
+        // Or a half-typed key would lose focus, be saved, and swallow the click.
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={() => commit('')}
+      >
+        <X />
+      </Button>
+    </div>
+  );
 }
 
-function SettingItem({ setting, pending, installedModels, onSave }: SettingItemProps) {
+function SettingItem({ setting, pending, modelLists, onSave }: SettingItemProps) {
   const [validationError, setValidationError] = useState<string | undefined>(undefined);
   const saveFailure = useSaveFailure(settingSaveKey(setting.key));
   const noteId = `${setting.key}-note`;
@@ -146,7 +230,12 @@ function SettingItem({ setting, pending, installedModels, onSave }: SettingItemP
     if (validationError) return <FieldNote tone="error" id={noteId}>{validationError}</FieldNote>;
     // The reason is in the save pill, which also offers the retry.
     if (saveFailure) return <FieldNote tone="error" id={noteId}>Not saved, so the previous value is back.</FieldNote>;
-    if (isModelMissing(setting, installedModels)) {
+    if (setting.key === 'LLM_MODEL' && setting.value === '') return <FieldNote tone="caution" id={noteId}>Pick a model, or the API can't be used.</FieldNote>;
+    if (setting.key === 'LLM_BASE_URL' && setting.value.trim() === '') return <FieldNote tone="caution" id={noteId}>Enter an address, or the API can't be used.</FieldNote>;
+    if (modelLists.api.error && setting.key === (KEY_REFUSED.test(modelLists.api.error) ? 'LLM_API_KEY' : 'LLM_BASE_URL')) {
+      return <FieldNote tone="caution" id={noteId}>{`Couldn't list this API's models: ${modelLists.api.error}`}</FieldNote>;
+    }
+    if (isModelMissing(setting, modelLists.ollama.models)) {
       return (
         <FieldNote tone="caution" id={noteId}>
           <MissingModelHint model={setting.value} />
@@ -165,7 +254,7 @@ function SettingItem({ setting, pending, installedModels, onSave }: SettingItemP
         <SettingField
           setting={setting}
           pending={pending}
-          installedModels={installedModels}
+          modelLists={modelLists}
           invalid={validationError !== undefined}
           noteId={noteId}
           onSave={onSave}
@@ -178,12 +267,18 @@ function SettingItem({ setting, pending, installedModels, onSave }: SettingItemP
 }
 
 export function SettingsPanel({ isDesktop }: SettingsPanelProps) {
-  const { settings, loading, error, pendingKeys, refresh, save } = useSettingsList();
-  const installedModels = useInstalledModels();
+  const { settings, loading, error, pendingKeys, secretSaves, refresh, save } = useSettingsList();
+  const valueOf = (key: string) => settings.find((setting) => setting.key === key)?.value ?? '';
+  const provider: LlmProvider = valueOf('LLM_PROVIDER') === 'openai' ? 'openai' : 'ollama';
+  const usesApi = provider === 'openai' && valueOf('LLM_BASE_URL') !== '';
+  const modelLists = {
+    ollama: useInstalledModels('ollama', valueOf('OLLAMA_HOST') || null),
+    api: useInstalledModels('api', usesApi ? [valueOf('LLM_BASE_URL'), valueOf('LLM_API_KEY'), secretSaves].join('\n') : null),
+  };
   const pushAlerts = usePushAlerts();
 
   function renderSection(section: Setting['section']) {
-    const sectionSettings = settings.filter((s) => s.section === section);
+    const sectionSettings = settings.filter((s) => s.section === section && (provider === 'openai' || !API_SETTINGS.includes(s.key)));
     if (sectionSettings.length === 0) return null;
     return (
       <section key={section}>
@@ -198,7 +293,7 @@ export function SettingsPanel({ isDesktop }: SettingsPanelProps) {
                   <Separator />
                 </>
               )}
-              <SettingItem setting={setting} pending={pendingKeys.has(setting.key)} installedModels={installedModels} onSave={save} />
+              <SettingItem setting={setting} pending={pendingKeys.has(setting.key)} modelLists={modelLists} onSave={save} />
             </Fragment>
           ))}
         </div>

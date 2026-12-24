@@ -72,3 +72,24 @@ export const WarningModelNotInstalled: Story = {
 export const OllamaUnreachable: Story = {
   decorators: [withMockApi(settingsRoutes(FIXTURE_SETTINGS, { status: 502, body: { error: 'fetch failed' } }))],
 };
+
+const REMOTE_SETTINGS = FIXTURE_SETTINGS.map((setting) => {
+  if (setting.key === 'LLM_PROVIDER') return { ...setting, value: 'openai' };
+  if (setting.key === 'LLM_BASE_URL') return { ...setting, value: 'https://llm.example/v1' };
+  if (setting.key === 'LLM_API_KEY') return { ...setting, value: '••••••••' };
+  if (setting.key === 'LLM_MODEL') return { ...setting, value: 'auto:smart' };
+  return setting;
+});
+
+export const RemoteProvider: Story = {
+  decorators: [
+    withMockApi([
+      { match: '/api/llm/models', body: { models: [{ name: 'auto', sizeBytes: null }, { name: 'openai/gpt-oss-120b', sizeBytes: null }] } },
+      ...settingsRoutes(REMOTE_SETTINGS),
+    ]),
+  ],
+};
+
+export const RemoteProviderRefusesKey: Story = {
+  decorators: [withMockApi([{ match: '/api/llm/models', status: 502, body: { error: 'LLM provider returned 401: Invalid API key' } }, ...settingsRoutes(REMOTE_SETTINGS)])],
+};
