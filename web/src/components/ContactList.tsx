@@ -107,7 +107,8 @@ export const ContactList = memo(function ContactList({ contacts, roster, strikeL
   // Neither the first load nor another search is a reorder: the whole list is new.
   const contentKey = initialLoadComplete ? `loaded:${debouncedQuery}` : 'loading';
 
-  const search = <ContactSearch query={query} onQueryChange={setQuery} />;
+  // On phones an open contact covers the list.
+  const search = <ContactSearch query={query} onQueryChange={setQuery} takesFindShortcut={isDesktop || selectedId === null} />;
 
   function renderItem(item: ListItem) {
     if (item.kind === 'heading') return <SectionHeading key={item.key} id={item.key} title={item.title} count={item.count} first={item.first} />;

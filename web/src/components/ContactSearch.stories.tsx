@@ -5,7 +5,7 @@ import { ContactSearch } from './ContactSearch';
 const meta = {
   title: 'Components/ContactSearch',
   component: ContactSearch,
-  args: { query: '', onQueryChange: fn() },
+  args: { query: '', onQueryChange: fn(), takesFindShortcut: false },
 } satisfies Meta<typeof ContactSearch>;
 
 export default meta;

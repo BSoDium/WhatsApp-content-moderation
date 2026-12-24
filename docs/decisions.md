@@ -2116,8 +2116,9 @@ the glass off on a laptop that draws it easily.
   must add up to it.
 - The row last focused stays in the page wherever the list is scrolled to, so the keyboard
   focus and an open Block menu survive.
-- The browser's own find in page only sees the rows that are drawn. The search field
-  covers every contact.
+- The browser's own find in page only sees the rows that are drawn, so on the Contacts
+  page Command/Control+F goes to the app's search field, which covers every contact. A
+  second press in the field still opens the browser's search. Other pages keep it.
 - `ContactList` is memoized with handlers that keep their identity, and a refresh keeps the
   objects of contacts that didn't change, so neither re-renders rows for nothing.
 - *Rejected: `content-visibility: auto` on every row.* It was enough at 750 contacts but not
