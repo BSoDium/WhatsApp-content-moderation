@@ -683,7 +683,7 @@ serving it.
 
 **Chosen: keep `tailscale serve` (and everything it implies about the auth
 model below), just advertise a named Service instead of the host's own
-name — `tailscale serve --service=svc:curtain --bg 4756` in
+name — `tailscale serve --service=svc:whatsapp-curtain --bg 4756` in
 place of `tailscale serve --bg 4756`.** Nothing about `network_mode: host`,
 the loopback bind, or `src/web/tailscale-auth.ts`'s header-trust check
 changes — this is still the same reverse-proxy mechanism the two entries
@@ -707,7 +707,7 @@ weren't, both about the *admin console* side, which the CLI's own output
 gives no hint of:
 
 - **The Service has to be defined in the console before a host can
-  advertise it, not after.** `tailscale serve --service=svc:curtain
+  advertise it, not after.** `tailscale serve --service=svc:whatsapp-curtain
   --bg 4756` run against an undefined Service reports "approval
   from an admin is required" and prints the eventual URL, but nothing
   shows up anywhere in the console to actually approve — not the Services
@@ -2152,13 +2152,13 @@ away (`PhoneTitleBar`). The desktop headings wrapped to a different height on ea
 there, which also moved whatever came below.
 
 **The app is called Curtain**, after the "digital curtain" it was described as from the
-start. "Moderation control" named the feature, not the app. The repository is
-`WhatsApp-curtain` and the image `whatsapp-curtain`, because "curtain" alone says nothing in a list of
-repositories, and the suggested Tailscale Service is `curtain`, which gives a short
-address. The image name follows the repository's (`container.yml`), so `compose.yml` must
-change with it. A deployment on the old image name keeps running but gets no new releases.
-The manifest's `id` stays `/`. `compose.yml` sets no project `name:`: Compose would then
-look for the Ollama models in a new, empty volume on every existing install.
+start. "Moderation control" named the feature, not the app. The repository
+(`WhatsApp-curtain`), the image and the suggested Tailscale Service (`whatsapp-curtain`)
+carry the longer name, because "curtain" alone says nothing in a list. The image name
+follows the repository's (`container.yml`), so `compose.yml` must change with it. A
+deployment on the old image name keeps running but gets no new releases. The manifest's
+`id` stays `/`. `compose.yml` sets no project `name:`: Compose would then look for the
+Ollama models in a new, empty volume on every existing install.
 
 **The KPI tiles that the Contacts and Activity pages share stay on the same pixel.** Both
 draw them with `StatGrid`, in the same order and columns, and Activity adds its own two

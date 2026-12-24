@@ -33,7 +33,7 @@ Every name, message and number in these is invented: they come from the [live de
 Requirements: [Docker Compose](https://docs.docker.com/compose/install/) and a phone with WhatsApp, to scan a QR code the first time you link the account. Nothing else — no repo clone, no config files to write first.
 
 ```sh
-mkdir curtain && cd curtain
+mkdir whatsapp-curtain && cd whatsapp-curtain
 curl -O https://raw.githubusercontent.com/BSoDium/WhatsApp-curtain/main/compose.yml
 ```
 
@@ -106,7 +106,7 @@ Add a grant in your tailnet's ACL policy so your login can reach the service (me
   "grants": [
     {
       "src": ["autogroup:member"],
-      "dst": ["svc:curtain"],
+      "dst": ["svc:whatsapp-curtain"],
       "ip": ["443"]
     }
   ]
@@ -115,19 +115,19 @@ Add a grant in your tailnet's ACL policy so your login can reach the service (me
 
 **Define the Service in the [Tailscale admin console](https://console.tailscale.com/admin/services) before advertising it from the host** — a `tailscale serve --service=...` advertisement with no matching Service already defined has nowhere to attach to, and never shows up anywhere to approve (see [`docs/decisions.md`](docs/decisions.md#restricting-access-with-a-tailscale-service-replacing-the-hosts-own-hostname) for what that looked like, and for the other gotcha below). Click **Define Service** and fill in:
 
-- **Service name**: `curtain` (must match the `svc:curtain` used everywhere else here)
-- **Ports**: `443` — this is the port *tailnet clients* connect to `svc:curtain` on, not the app's own port. Getting this wrong (e.g. entering `4756`, the backend port) is what actually causes the "needs configuration" warning on the host once approved, not the approval itself.
+- **Service name**: `whatsapp-curtain` (must match the `svc:whatsapp-curtain` used everywhere else here)
+- **Ports**: `443` — this is the port *tailnet clients* connect to `svc:whatsapp-curtain` on, not the app's own port. Getting this wrong (e.g. entering `4756`, the backend port) is what actually causes the "needs configuration" warning on the host once approved, not the approval itself.
 - **Service tags**: leave blank — it's for grouping Services in ACL grants by tag, unrelated to which host is allowed to serve this one (that's the approval step below)
 
 Then continue the quick start (`docker compose up -d`, pulling the model, scanning the QR code) and, once the app is running, advertise it as that Service:
 
 ```sh
-sudo tailscale serve --service=svc:curtain --bg 4756
+sudo tailscale serve --service=svc:whatsapp-curtain --bg 4756
 ```
 
-Back in the console, open the Service you defined — the host now shows up pending approval. Approve it there (not the Access Controls page). If a host was ever advertised *before* the Service existed and looks stuck, clear and re-advertise with a short delay so the daemon re-checks its approval status: `sudo tailscale serve clear svc:curtain`, wait a couple of seconds, then the `serve --service=...` command above again.
+Back in the console, open the Service you defined — the host now shows up pending approval. Approve it there (not the Access Controls page). If a host was ever advertised *before* the Service existed and looks stuck, clear and re-advertise with a short delay so the daemon re-checks its approval status: `sudo tailscale serve clear svc:whatsapp-curtain`, wait a couple of seconds, then the `serve --service=...` command above again.
 
-Open `https://curtain.<your-tailnet>.ts.net/` (the console's Services page shows the exact address) from a device signed in as the login the grant above allows. A visit from anyone else gets a 403 on every request. `src/web/control-server.ts` binds to `127.0.0.1` only in this mode, on purpose — it's reachable *only* through this proxy hop, now addressed by a stable service name instead of the host's own hostname, so the URL survives a host rename or a migration to different hardware. **This is deliberately single-factor**, accepted for a host where the operator is the only account with shell access to the machine — see [`docs/decisions.md`](docs/decisions.md#web-control-app-back-to-trusting-the-header-issue-29-twice-revisited) for what to do if that assumption doesn't hold for your setup (e.g. a shared or multi-user server).
+Open `https://whatsapp-curtain.<your-tailnet>.ts.net/` (the console's Services page shows the exact address) from a device signed in as the login the grant above allows. A visit from anyone else gets a 403 on every request. `src/web/control-server.ts` binds to `127.0.0.1` only in this mode, on purpose — it's reachable *only* through this proxy hop, now addressed by a stable service name instead of the host's own hostname, so the URL survives a host rename or a migration to different hardware. **This is deliberately single-factor**, accepted for a host where the operator is the only account with shell access to the machine — see [`docs/decisions.md`](docs/decisions.md#web-control-app-back-to-trusting-the-header-issue-29-twice-revisited) for what to do if that assumption doesn't hold for your setup (e.g. a shared or multi-user server).
 
 At that address the control app can also be installed: **Add to Dock** or **Add to Home Screen** in Safari, or the install button in Chrome's address bar. In Chrome and Edge, the arrow in the installed app's title bar moves the tabs up next to the window buttons. Once opened there, it explains what is wrong when it can't reach the server, for example because Tailscale is off, instead of showing the browser's error page. Only the app's own files are kept on the device, never contacts or messages.
 
