@@ -7,7 +7,7 @@ A localised, background-hosted "digital curtain" for a personal WhatsApp account
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/overview-dark.webp">
-    <img alt="The control app: moderated contacts with strike counters on the left, a contact's detailed controls on the right" src="docs/screenshots/overview-light.webp" width="900">
+    <img alt="The control app: summary counts above the moderated and other contacts, with one contact's detailed controls on the right" src="docs/screenshots/overview-light.webp" width="900">
   </picture>
 </p>
 
