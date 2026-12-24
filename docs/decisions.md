@@ -2105,6 +2105,16 @@ a contact going above them doesn't move them. The browser's own scroll anchoring
 off because it can follow the contact that moved, which threw the desktop list back
 to the top.
 
+**A long list must cost nothing while a page or a pane moves.** The panes animate their
+width, and with 750 contacts every frame laid out every row: about 10 frames in 0.9 s
+against 47 with the demo's 28 contacts, both on software rendering. The speed check in
+`solidGlass.ts` can't tell whose fault slow frames are, so it also turned the glass off
+on a laptop that draws it easily. Rows out of view are now skipped with
+`content-visibility: auto`, `ContactList` is memoized with handlers that keep their
+identity, and a refresh keeps the objects of contacts that didn't change. *Rejected: a
+virtualized list*, because the browser's own find in page and the reorder animation both
+need every row to exist.
+
 ## Settings, Policy and Activity as pages, not sheets
 
 The toolbar became tabs, but picking one still slid a modal sheet over the page and

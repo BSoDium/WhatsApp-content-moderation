@@ -35,6 +35,8 @@ const ACTIONS_OVERLAY =
 // Touch has no hover to reveal them with; there they are one tap away, on the contact's own page.
 const REVEALED_ON_HOVER =
   'opacity-0 transition-opacity duration-150 group-hover/row:opacity-100 group-has-[:focus-visible]/row:opacity-100 group-has-aria-expanded/row:opacity-100 [@media(hover:none)]:hidden';
+// The panes animate the list's width, which would otherwise lay out every contact on every frame. The height is a row's real one without its padding: any other moves the scroll position and the reorder animation.
+const SKIPPED_WHILE_OFFSCREEN = '[content-visibility:auto] [contain-intrinsic-height:2.75rem]';
 const SKELETON_ROW_COUNT = 8;
 // Inset to where the text starts: the row's padding, the avatar and the gap after it.
 const SEPARATOR = 'before:absolute before:top-0 before:right-0 before:left-17 before:h-px before:bg-border';
@@ -58,6 +60,7 @@ export const ContactRow = memo(function ContactRow({ contact, monitored, entry, 
       data-reorder-fill=""
       className={cn(
         ROW_LAYOUT,
+        SKIPPED_WHILE_OFFSCREEN,
         groupEdges(first, last),
         'group/row cursor-pointer has-[[data-row-title]:focus-visible]:z-10 has-[[data-row-title]:focus-visible]:ring-3 has-[[data-row-title]:focus-visible]:ring-ring/50 has-[[data-row-title]:focus-visible]:ring-inset',
         selected ? '[--row-fill:var(--group-selected)]' : 'hover:[--row-fill:var(--group-hover)] has-aria-expanded:[--row-fill:var(--group-hover)]',
