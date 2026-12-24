@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Loader2, SearchX } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Input } from '@/components/ui/input';
@@ -55,20 +56,25 @@ export function MessageExplorer({
   onSearchInputChange,
   onLoadMore,
 }: MessageExplorerProps) {
+  const [contactMenuOpen, setContactMenuOpen] = useState(false);
+  const contactName = contactId ? (contacts.find((contact) => contact.id === contactId)?.name ?? contactId) : 'All contacts';
+
   return (
     <div className="flex flex-col gap-3">
       <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
-        <Select value={contactId || ALL_CONTACTS} onValueChange={(value) => onContactIdChange(value === ALL_CONTACTS ? '' : value)}>
+        <Select value={contactId || ALL_CONTACTS} onOpenChange={setContactMenuOpen} onValueChange={(value) => onContactIdChange(value === ALL_CONTACTS ? '' : value)}>
           <SelectTrigger aria-label="Filter by contact" className="w-full sm:w-auto sm:min-w-36">
-            <SelectValue placeholder="All contacts" />
+            <SelectValue>{contactName}</SelectValue>
           </SelectTrigger>
           <SelectContent>
             <SelectItem value={ALL_CONTACTS}>All contacts</SelectItem>
-            {contacts.map((contact) => (
-              <SelectItem key={contact.id} value={contact.id}>
-                {contact.name}
-              </SelectItem>
-            ))}
+            {/* A closed menu still renders its items, which for thousands of contacts delays the whole page. */}
+            {contactMenuOpen &&
+              contacts.map((contact) => (
+                <SelectItem key={contact.id} value={contact.id}>
+                  {contact.name}
+                </SelectItem>
+              ))}
           </SelectContent>
         </Select>
 
