@@ -1,12 +1,12 @@
 import { act, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { FIXTURE_RULE_SUGGESTION } from '@/lib/fixtures';
+import { FIXTURE_RULE_SUGGESTION, FIXTURE_RULE_WRITING, fixtureRuleTesting } from '@/lib/fixtures';
 import type { RuleSuggestion } from '@/lib/types';
 import { SuggestRule } from './SuggestRule';
 
 const READY: RuleSuggestion = { scope: 'global', ...FIXTURE_RULE_SUGGESTION };
-const RUNNING: RuleSuggestion = { scope: 'global', status: 'running', checked: 2, total: 9 };
+const RUNNING: RuleSuggestion = { scope: 'global', ...fixtureRuleTesting(2) };
 const SAVED = FIXTURE_RULE_SUGGESTION.currentRule;
 const MINE = 'Flag insults and threats.';
 
@@ -24,7 +24,7 @@ class FakeEventSource {
   close() {}
 }
 
-const MOVED_TO: Record<string, RuleSuggestion | null> = { POST: { ...RUNNING, checked: 0, total: 0 }, DELETE: null };
+const MOVED_TO: Record<string, RuleSuggestion | null> = { POST: { scope: 'global', ...FIXTURE_RULE_WRITING }, DELETE: null };
 
 async function fakeFetch(_path: string, { method = 'GET' }: RequestInit = {}): Promise<Response> {
   requests.push(method);
@@ -117,6 +117,26 @@ test('a failed cancel is shown while the run goes on', async () => {
   await press('Cancel');
   expect(alertText()).toContain('Not cancelled.');
   expect(button('Cancel')).toBeDefined();
+});
+
+test('the rule can be read while it is tested, and the marks stay as the result', async () => {
+  await show({ scope: 'global', ...FIXTURE_RULE_WRITING });
+  expect(document.body.textContent).toContain('Writing a rule');
+  expect(document.querySelector('[role="progressbar"]')).toBeNull();
+
+  await serverMovesTo(RUNNING);
+  expect(document.body.textContent).toContain(`Added: ${FIXTURE_RULE_SUGGESTION.candidate.split('\n')[1]}`);
+  expect(document.body.textContent).toContain('Message 3 of 19');
+  expect(document.querySelector('[role="progressbar"]')?.getAttribute('aria-valuetext')).toBe('2 of 19');
+  const rule = document.querySelector('[aria-label="Changes to your rule"]');
+
+  await serverMovesTo({ scope: 'global', ...fixtureRuleTesting(6) });
+  expect(document.body.textContent).toContain('Message 7 of 19, about 2 minutes left');
+
+  await serverMovesTo(READY);
+  expect(document.querySelector('[aria-label="Changes to your rule"]')).toBe(rule);
+  expect(document.body.textContent).toContain('This rule6 right');
+  expect(document.body.textContent).toContain('Would change2');
 });
 
 test('retrying a failed load only loads again, since where the messages go is not known yet', async () => {

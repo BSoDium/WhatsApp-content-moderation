@@ -28,5 +28,5 @@ export const ClassifierFailedOnSome: Story = {
 };
 
 export const ClassifierFailedOnAll: Story = {
-  args: { backtest: { stillWrong: [], flips: [], summary: { labelled: 7, correctBefore: 0, correctNow: 0, failed: 7, checkedUnlabelled: 0 } } },
+  args: { backtest: { ratedOutcomes: Array.from({ length: 7 }, () => null), otherOutcomes: [null, null], stillWrong: [], flips: [], summary: { labelled: 7, correctBefore: 0, correctNow: 0, failed: 7, checkedUnlabelled: 0 } } },
 };

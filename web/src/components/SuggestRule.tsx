@@ -1,11 +1,11 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { Loader2 } from 'lucide-react';
 import type { RuleSuggestion } from '@/lib/types';
+import { useFollowIntoView } from '@/lib/useFollowIntoView';
 import { useRuleSuggestion } from '@/lib/useRuleSuggestion';
 import { FieldNote } from './FieldNote';
+import { GlideHeight } from './GlideHeight';
 import { PillButton } from './PillButton';
-import { RuleBacktestSummary } from './RuleBacktestSummary';
-import { RuleDiff } from './RuleDiff';
+import { SuggestedRule } from './SuggestedRule';
 
 const GLOBAL_SCOPE = 'global';
 
@@ -23,8 +23,6 @@ interface SuggestRuleProps {
   contactName?: (contactId: string) => string | undefined;
 }
 
-type Running = Extract<RuleSuggestion, { status: 'running' }>;
-
 interface UsedRule {
   rule: string;
   // The unsaved text it took the place of in the editor.
@@ -35,8 +33,13 @@ const RULE_IN_EDITOR = 'The suggestion is in the editor. It applies once you sav
 const EDITS_RESTORED = 'Your own edits are back in the editor.';
 
 function phaseAnnouncement(suggestion: RuleSuggestion | null): string {
-  if (suggestion?.status === 'running') return suggestion.total === 0 ? 'Writing a rule' : 'Testing the rule';
+  if (suggestion?.status === 'running') return suggestion.rule ? 'Testing the rule' : 'Writing a rule';
   return suggestion?.status === 'ready' ? 'The suggested rule is ready' : '';
+}
+
+function titleOf(suggestion: RuleSuggestion | null): string {
+  if (suggestion?.status === 'running') return suggestion.rule ? 'Testing this rule' : 'Writing a rule';
+  return suggestion?.status === 'ready' ? 'Suggested rule' : 'Suggest a rule';
 }
 
 /** The note under a used suggestion, and the text to swap it for. Null once either text is edited further, since a swap would then lose what was typed. */
@@ -54,6 +57,7 @@ export function SuggestRule({ scope, savedRule, draft, onDraft, disabled, contac
   const elsewhere = suggestion ? null : (status?.suggestion ?? null);
   const elsewhereName = elsewhere && (elsewhere.scope === GLOBAL_SCOPE ? 'the policy' : (contactName?.(elsewhere.scope) ?? 'another contact'));
   const phase = suggestion?.status;
+  const active = suggestion?.status === 'running' || suggestion?.status === 'ready' ? suggestion : null;
 
   // The focused button can go away with its state, which would drop a keyboard user back at the top of the page.
   const rootRef = useRef<HTMLElement>(null);
@@ -74,6 +78,8 @@ export function SuggestRule({ scope, savedRule, draft, onDraft, disabled, contac
     void discard();
   }
 
+  const { follow, showWhole } = useFollowIntoView(rootRef);
+
   const elsewhereId = useId();
   const failure = loadError ?? actionError ?? (suggestion?.status === 'failed' ? suggestion.error : null);
 
@@ -86,60 +92,65 @@ export function SuggestRule({ scope, savedRule, draft, onDraft, disabled, contac
       aria-label={phase === 'ready' ? 'Suggested rule' : 'Suggest a rule'}
       onFocus={() => (hasFocus.current = true)}
       onBlur={() => (hasFocus.current = false)}
-      className="flex flex-col gap-3 outline-none"
+      className="flex scroll-mt-20 scroll-mb-[calc(6rem+var(--safe-bottom))] flex-col gap-3 outline-none lg:scroll-mb-8"
     >
       <span role="status" className="sr-only">
         {phaseAnnouncement(suggestion) || swap?.note}
       </span>
 
-      {suggestion?.status === 'ready' ? (
-        <>
-          <Ready suggestion={suggestion} savedRule={savedRule} draft={draft} disabled={disabled} onUse={() => handleUse(suggestion.candidate)} onDiscard={discard} />
-          {failureNote}
-        </>
-      ) : (
-        <div className="flex items-start justify-between gap-4">
-          <div className="min-w-0 text-sm text-pretty text-muted-foreground">
-            <p className="text-base leading-6 font-medium text-foreground">Suggest a rule</p>
-            {suggestion?.status === 'running' ? (
-              <>
-                <Progress suggestion={suggestion} />
-                {failureNote && <div className="mt-1">{failureNote}</div>}
-              </>
-            ) : (
-              <>
-                {/* In place of the description: below it, a phone's tab bar would cover the answer to the press. */}
-                {failureNote ? (
-                  <div className="mt-0.5">{failureNote}</div>
-                ) : (
-                  <p className="mt-0.5">
-                    Learns from the verdicts you rated{scope === GLOBAL_SCOPE ? '' : ' for this contact'} and is tested on them before you decide. Nothing changes until you save.
-                  </p>
-                )}
-                {status?.apiHost && (
-                  <p className="mt-1 wrap-break-word">Sends your rules, the messages you rated with your notes, some other recent ones and the conversation around each to {status.apiHost}.</p>
-                )}
-              </>
-            )}
-          </div>
-          <div className="flex shrink-0 flex-col items-end gap-4">
-            <PillButton
-              disabled={!loadError && phase !== 'running' && (disabled || !status || elsewhere?.status === 'running')}
-              aria-describedby={elsewhere ? elsewhereId : undefined}
-              onClick={(event) => {
-                // The button changes under the pointer, so the second half of a double click would undo the first.
-                if (event.detail > 1) return;
-                if (loadError) void refresh();
-                else if (phase === 'running') void cancel();
-                else void start(scope);
-              }}
-            >
-              {phase === 'running' ? 'Cancel' : loadError || phase === 'failed' ? 'Retry' : 'Suggest'}
-            </PillButton>
-            {phase === 'failed' && <PillButton onClick={discard}>Dismiss</PillButton>}
-          </div>
+      <div>
+        <div className="flex min-h-7 items-center justify-between gap-4">
+          <p className="leading-6 font-medium">{titleOf(suggestion)}</p>
+          {phase !== 'ready' && (
+            <div className="flex shrink-0 gap-4">
+              {phase === 'failed' && <PillButton onClick={discard}>Dismiss</PillButton>}
+              <PillButton
+                disabled={!loadError && phase !== 'running' && (disabled || !status || elsewhere?.status === 'running')}
+                aria-describedby={elsewhere ? elsewhereId : undefined}
+                onClick={(event) => {
+                  // The button changes under the pointer, so the second half of a double click would undo the first.
+                  if (event.detail > 1) return;
+                  if (loadError) void refresh();
+                  else if (phase === 'running') void cancel();
+                  else {
+                    follow();
+                    void start(scope);
+                  }
+                }}
+              >
+                {phase === 'running' ? 'Cancel' : loadError || phase === 'failed' ? 'Retry' : 'Suggest'}
+              </PillButton>
+            </div>
+          )}
         </div>
-      )}
+
+        <GlideHeight phase={active ? 'active' : 'idle'} onSettled={showWhole}>
+          {active ? (
+            <SuggestedRule
+              suggestion={active}
+              savedRule={savedRule}
+              draft={draft}
+              disabled={disabled}
+              failureNote={failureNote}
+              onUse={handleUse}
+              onDiscard={discard}
+              onSettled={showWhole}
+            />
+          ) : (
+            <div className="max-w-prose pt-0.5 text-sm text-pretty text-muted-foreground">
+              {/* In place of the description: below it, a phone's tab bar would cover the answer to the press. */}
+              {failureNote || (
+                <p>
+                  Learns from the verdicts you rated{scope === GLOBAL_SCOPE ? '' : ' for this contact'} and is tested on them before you decide. Nothing changes until you save.
+                </p>
+              )}
+              {status?.apiHost && (
+                <p className="mt-1 wrap-break-word">Sends your rules, the messages you rated with your notes, some other recent ones and the conversation around each to {status.apiHost}.</p>
+              )}
+            </div>
+          )}
+        </GlideHeight>
+      </div>
 
       {elsewhere && elsewhere.status !== 'failed' && (
         <p id={elsewhereId} className="text-sm wrap-break-word text-muted-foreground">
@@ -159,47 +170,5 @@ export function SuggestRule({ scope, savedRule, draft, onDraft, disabled, contac
         </div>
       )}
     </section>
-  );
-}
-
-interface ReadyProps extends Pick<SuggestRuleProps, 'savedRule' | 'draft' | 'disabled'> {
-  suggestion: Extract<RuleSuggestion, { status: 'ready' }>;
-  onUse: () => void;
-  onDiscard: () => void;
-}
-
-function Ready({ suggestion: { currentRule, candidate, rationale, backtest }, savedRule, draft, disabled, onUse, onDiscard }: ReadyProps) {
-  const ruleChanged = savedRule !== null && savedRule.trim() !== currentRule.trim();
-  const inEditor = (draft ?? savedRule) === candidate;
-
-  return (
-    <>
-      <div className="wrap-break-word">
-        <p className="leading-6 font-medium">Suggested rule</p>
-        {rationale && <p className="mt-0.5 text-sm text-muted-foreground">{rationale}</p>}
-      </div>
-      {ruleChanged && <FieldNote tone="caution">Your rule has changed since this was written. The lines below compare with the rule saved now, the scores with the earlier one.</FieldNote>}
-      <RuleDiff saved={savedRule ?? currentRule} suggested={candidate} />
-      <RuleBacktestSummary backtest={backtest} comparedWith={ruleChanged ? 'Earlier rule' : 'Saved rule'} />
-      {draft !== null && !inEditor && <FieldNote tone="caution">Using it replaces your unsaved edits. You can bring them back right after.</FieldNote>}
-      <div className="flex justify-end gap-4">
-        <PillButton onClick={onDiscard}>Discard</PillButton>
-        <PillButton disabled={disabled || savedRule === null || inEditor} onClick={onUse}>
-          Use as draft
-        </PillButton>
-      </div>
-    </>
-  );
-}
-
-function Progress({ suggestion: { checked, total } }: { suggestion: Running }) {
-  return (
-    <>
-      <p className="mt-0.5 flex items-center gap-1.5 text-foreground tabular-nums">
-        <Loader2 className="size-3.5 shrink-0 animate-spin" aria-hidden="true" />
-        {total === 0 ? 'Writing a rule…' : `Testing it on message ${Math.min(checked + 1, total)} of ${total}…`}
-      </p>
-      <p className="mt-0.5">This can take several minutes, and pauses while new messages are judged. You can leave this page.</p>
-    </>
   );
 }
