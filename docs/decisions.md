@@ -2574,3 +2574,17 @@ behind a verdict, shown from the message's row in Activity.
   of acting on the verdict.
 - **A message that repeats a corrected one word for word is settled in code**, after the
   model's verdict and without a second call. Only the reason in the activity log shows it.
+
+## Showing which model judged a message
+
+With an API, a local fallback and routers that pick a model themselves, two verdicts in a row
+can come from very different models. Each verdict in Activity says where it came from.
+
+- **The label only says what Settings doesn't.** A model named in Settings would repeat on
+  every row, so its rows show the service: Ollama, FreeLLMAPI or API. The model is named when
+  a router picked it (`auto`), and a fallback says so. The exact model, its provider and the
+  API's error are one tap away.
+- **Saved with the message** (`audit_log.judged_by`), not read from the current settings, which
+  would relabel old verdicts after every change. Older messages have no label.
+- **FreeLLMAPI is recognised by its `X-Routed-Via` header**, since its address says nothing. The
+  header also names the provider it used.

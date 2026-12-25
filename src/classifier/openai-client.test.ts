@@ -55,7 +55,10 @@ test('posts the chat to /chat/completions with the key, mapped options and a JSO
     options: { temperature: 0.2, num_predict: 50, repeat_penalty: 1.1 },
   });
 
-  assert.deepEqual(result, { message: { content: '{"flagged":false}' } });
+  assert.deepEqual(result, {
+    message: { content: '{"flagged":false}' },
+    source: { backend: 'api', model: 'm', answeredBy: null, host: `127.0.0.1:${port}`, router: null, fallbackError: null },
+  });
   assert.equal(seen[0].method, 'POST');
   assert.equal(seen[0].url, '/v1/chat/completions');
   assert.equal(seen[0].authorization, 'Bearer sk-test');
@@ -307,4 +310,20 @@ test('onExchange hears about a request that never got a reply', async () => {
   assert.equal(heard.length, 1);
   assert.equal(heard[0].reply, null);
   assert.match(heard[0].error, /timeout|aborted/i);
+});
+
+test('says which model and provider FreeLLMAPI routed the request to', async () => {
+  const routedVia = async (header: string) => {
+    responder = (_seen, res) => {
+      res.setHeader('X-Routed-Via', header);
+      reply(res, 200, { model: 'openai/gpt-oss-120b', choices: [{ message: { content: 'ok' } }] });
+    };
+    return (await client().chat({ model: 'auto', messages: [] })).source;
+  };
+
+  const routed = await routedVia('groq/openai/gpt-oss-120b');
+  assert.equal(routed?.model, 'auto');
+  assert.equal(routed?.answeredBy, 'openai/gpt-oss-120b');
+  assert.deepEqual(routed?.router, { name: 'FreeLLMAPI', provider: 'groq' });
+  assert.deepEqual((await routedVia('cache'))?.router, { name: 'FreeLLMAPI', provider: null });
 });

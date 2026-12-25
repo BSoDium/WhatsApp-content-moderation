@@ -120,6 +120,18 @@ export interface Feedback {
   undo: FeedbackUndo | null;
 }
 
+// Matches src/types.ts.
+export interface ModelSource {
+  backend: 'ollama' | 'api';
+  // What the settings asked for, which a router such as FreeLLMAPI may answer with another model.
+  model: string;
+  answeredBy: string | null;
+  host: string | null;
+  router: { name: string; provider: string | null } | null;
+  // Set when the local model stood in for the API.
+  fallbackError: string | null;
+}
+
 // Matches ClassifierExchange in src/types.ts. What else a request holds depends on the backend.
 export interface ClassifierExchange {
   purpose: 'verdict' | 'feedback';
@@ -145,6 +157,8 @@ export interface AuditLogEntry {
   error: string | null;
   action: AuditAction;
   createdAt: number;
+  // Null when no model judged it, or it is older than this record.
+  judgedBy?: ModelSource | null;
   feedback?: Feedback | null;
   // Recorded in debug mode, and dropped after a while.
   hasTrace?: boolean;

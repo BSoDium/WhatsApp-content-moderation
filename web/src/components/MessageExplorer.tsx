@@ -112,7 +112,7 @@ export function MessageExplorer({
             <TableRow>
               <TableHead className={cn('hidden w-44 px-4', WIDE_COLUMNS_SHOWN)}>When</TableHead>
               <TableHead className={cn('hidden w-36 px-4', WIDE_COLUMNS_SHOWN)}>Contact</TableHead>
-              <TableHead className="w-40 px-4">Action</TableHead>
+              <TableHead className="w-40 px-4 @[44rem]:w-44">Action</TableHead>
               <TableHead className="px-4">Message</TableHead>
             </TableRow>
           </TableHeader>

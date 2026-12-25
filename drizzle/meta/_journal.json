@@ -57,6 +57,13 @@
       "when": 1798191717058,
       "tag": "0007_classifier_traces",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1798195422813,
+      "tag": "0008_judged_by",
+      "breakpoints": true
     }
   ]
 }

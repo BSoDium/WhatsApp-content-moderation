@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { TableCell, TableRow } from '@/components/ui/table';
 import { ActionBadge } from './ActionBadge';
 import { ClassifierTraceSheet } from './ClassifierTraceSheet';
+import { ModelSourceLabel } from './ModelSourceLabel';
 import { FeedbackButtons, type FeedbackActions } from './FeedbackButtons';
 import { formatCategory, formatTimestamp } from '@/lib/activity';
 import { useExpandableText } from '@/lib/useExpandableText';
@@ -60,6 +61,7 @@ export function ActivityRow({ entry, ...feedbackActions }: FeedbackActions & { e
       </AnchoredCell>
       <AnchoredCell height={anchorHeight}>
         <ActionBadge action={entry.action} flagged={entry.flagged} undo={entry.feedback?.undo} />
+        {entry.judgedBy && <ModelSourceLabel source={entry.judgedBy} className="mt-1.5" />}
         {/* A narrow table has no room for these beside the message. */}
         <div className={cn('mt-1.5 -ml-1.5 flex gap-1 empty:hidden pointer-coarse:gap-4', WIDE_COLUMNS_HIDDEN)}>
           <FeedbackButtons entry={entry} {...feedbackActions} />

@@ -1,5 +1,5 @@
 // Sample data for Storybook stories only; nothing under src/ imports this at runtime.
-import type { AuditLogEntry, Contact, Feedback, RosterEntry, RuleSuggestion, ServerStatus, SignedInUser, Setting, Stats, ClassifierExchange } from './types';
+import type { AuditLogEntry, Contact, Feedback, RosterEntry, RuleSuggestion, ServerStatus, SignedInUser, Setting, Stats, ClassifierExchange, ModelSource } from './types';
 
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
@@ -152,6 +152,21 @@ export const FIXTURE_TRACE: ClassifierExchange[] = [
   },
 ];
 
+export const FIXTURE_SOURCE_LOCAL: ModelSource = { backend: 'ollama', model: 'llama3.2:3b', answeredBy: 'llama3.2:3b', host: null, router: null, fallbackError: null };
+
+export const FIXTURE_SOURCE_NAMED: ModelSource = {
+  backend: 'api',
+  model: 'gpt-oss-120b',
+  answeredBy: 'openai/gpt-oss-120b',
+  host: '127.0.0.1:3001',
+  router: { name: 'FreeLLMAPI', provider: 'groq' },
+  fallbackError: null,
+};
+
+export const FIXTURE_SOURCE_ROUTED: ModelSource = { ...FIXTURE_SOURCE_NAMED, model: 'auto', answeredBy: 'gemini-3.5-flash-lite', router: { name: 'FreeLLMAPI', provider: 'google' } };
+
+export const FIXTURE_SOURCE_FALLBACK: ModelSource = { ...FIXTURE_SOURCE_LOCAL, fallbackError: 'LLM provider returned 429: All models exhausted' };
+
 export const FIXTURE_AUDIT_LOG: AuditLogEntry[] = [
   {
     id: 7,
@@ -166,6 +181,7 @@ export const FIXTURE_AUDIT_LOG: AuditLogEntry[] = [
     reason: 'Repeated demands after being asked to stop, with an explicit threat to keep contacting the recipient daily',
     error: null,
     action: 'shadow',
+    judgedBy: FIXTURE_SOURCE_LOCAL,
     createdAt: Date.now() - 2 * MINUTE_MS,
     hasTrace: true,
   },
@@ -181,6 +197,7 @@ export const FIXTURE_AUDIT_LOG: AuditLogEntry[] = [
     reason: 'Ordinary scheduling message',
     error: null,
     action: 'shadow',
+    judgedBy: FIXTURE_SOURCE_ROUTED,
     createdAt: Date.now() - 6 * MINUTE_MS,
   },
   {
@@ -195,6 +212,7 @@ export const FIXTURE_AUDIT_LOG: AuditLogEntry[] = [
     reason: 'Unsolicited investment link',
     error: null,
     action: 'delete+warn',
+    judgedBy: FIXTURE_SOURCE_NAMED,
     createdAt: Date.now() - 10 * MINUTE_MS,
   },
   {
@@ -209,6 +227,7 @@ export const FIXTURE_AUDIT_LOG: AuditLogEntry[] = [
     reason: null,
     error: null,
     action: 'none',
+    judgedBy: FIXTURE_SOURCE_FALLBACK,
     createdAt: Date.now() - 3 * HOUR_MS,
   },
   {
@@ -251,6 +270,7 @@ export const FIXTURE_AUDIT_LOG: AuditLogEntry[] = [
     reason: null,
     error: null,
     action: 'none',
+    judgedBy: FIXTURE_SOURCE_NAMED,
     createdAt: Date.now() - 48 * HOUR_MS,
   },
 ];

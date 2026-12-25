@@ -70,6 +70,7 @@ export function logMessage({ contactId, direction, message, classification, acti
       action,
       created_at: createdAt,
       wa_message_id: waMessageId,
+      judged_by: classification.ok ? (classification.judgedBy ?? null) : null,
     })
     .run();
   emitControlEvent('audit-log');
