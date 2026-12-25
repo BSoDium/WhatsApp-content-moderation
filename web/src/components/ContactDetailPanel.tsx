@@ -12,6 +12,7 @@ import { OverlayScrollArea } from './OverlayScrollArea';
 import { SaveButton } from './SaveButton';
 import { SelfModerationNotice } from './SelfModerationNotice';
 import { SettingRow } from './SettingRow';
+import { SuggestRule } from './SuggestRule';
 import { moderationState } from '@/lib/contact';
 import { blockCapSaveKey, callThresholdSaveKey } from '@/lib/contactSaveKeys';
 import type { SaveResult } from '@/lib/saveFeedback';
@@ -433,6 +434,17 @@ export const ContactDetailPanel = forwardRef<ContactDetailPanelHandle, ContactDe
                 </div>
                 <SaveButton state={contextSave.state} canSave={contextDirty} onClick={saveContext} />
               </div>
+              <Separator className="my-3.5" />
+              <SuggestRule
+                scope={contact.id}
+                savedRule={savedContext}
+                disabled={contextSave.state === 'saving'}
+                hasUnsavedEdits={contextDirty}
+                onUse={(rule) => {
+                  contextSave.reset();
+                  setContextDraft(rule);
+                }}
+              />
             </section>
           )}
         </div>

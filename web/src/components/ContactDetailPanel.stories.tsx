@@ -1,5 +1,6 @@
 import { fn } from 'storybook/test';
 import type { Meta, StoryObj } from '@storybook/react-vite';
+import { withMockApi } from '../../.storybook/withMockApi';
 import { FIXTURE_CONTACTS, FIXTURE_ROSTER } from '@/lib/fixtures';
 import { DEFAULT_STRIKE_LIMITS } from '@/lib/strikeLimits';
 import { ContactDetailPanel } from './ContactDetailPanel';
@@ -13,6 +14,7 @@ const meta = {
         <Story />
       </div>
     ),
+    withMockApi([{ match: '/api/rules/suggestion', body: { apiHost: null, suggestion: null } }]),
   ],
   args: {
     strikeLimits: DEFAULT_STRIKE_LIMITS,

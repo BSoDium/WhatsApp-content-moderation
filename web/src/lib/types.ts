@@ -157,3 +157,28 @@ export interface ServerStatus {
   serverTime: number;
   whatsapp: { status: WhatsAppStatus; since: number; statusCode: number | null; outage: WhatsAppOutage | null };
 }
+
+export interface JudgedMessage {
+  auditLogId: number;
+  message: string;
+  nowFlagged: boolean;
+}
+
+export interface RuleBacktest {
+  stillWrong: JudgedMessage[];
+  flips: JudgedMessage[];
+  summary: { labelled: number; correctBefore: number; correctNow: number; failed: number; checkedUnlabelled: number };
+}
+
+// Matches RuleSuggestionState in src/classifier/rule-suggestions.ts. `total` is 0 while the rule is being written.
+export type RuleSuggestion = { scope: string } & (
+  | { status: 'running'; checked: number; total: number }
+  | { status: 'failed'; error: string }
+  | { status: 'ready'; currentRule: string; candidate: string; rationale: string; backtest: RuleBacktest }
+);
+
+export interface RuleSuggestionStatus {
+  // Where the messages go when an API does the work, or null when it stays on the local Ollama.
+  apiHost: string | null;
+  suggestion: RuleSuggestion | null;
+}

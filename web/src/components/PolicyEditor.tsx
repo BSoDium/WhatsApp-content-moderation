@@ -4,6 +4,7 @@ import { ErrorBanner } from './ErrorBanner';
 import { FieldNote } from './FieldNote';
 import { Page } from './Page';
 import { SaveButton } from './SaveButton';
+import { SuggestRule } from './SuggestRule';
 import { useSaveButton } from '@/lib/useSaveButton';
 import { usePolicy } from '@/lib/useSettings';
 
@@ -44,6 +45,16 @@ export function PolicyEditor({ isDesktop, draft, onDraftChange }: PolicyEditorPr
         {saveButton.reason ? <FieldNote tone="error">Not saved. {saveButton.reason}</FieldNote> : dirty && saveButton.state !== 'saving' && <p className="text-sm text-muted-foreground">Unsaved changes</p>}
         <SaveButton state={saveButton.state} canSave={dirty && draft.trim().length > 0} onClick={handleSave} />
       </div>
+      <SuggestRule
+        scope="global"
+        savedRule={text}
+        disabled={loading}
+        hasUnsavedEdits={dirty}
+        onUse={(rule) => {
+          saveButton.reset();
+          onDraftChange(rule);
+        }}
+      />
     </Page>
   );
 }
