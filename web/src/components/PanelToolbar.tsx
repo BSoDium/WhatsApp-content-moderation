@@ -3,6 +3,7 @@ import { Tabs } from 'radix-ui';
 import { GlassPill } from '@/components/GlassPill';
 import { GlassLens } from '@/components/liquid-glass/glass-lens';
 import { useSolidGlass, watchGlassAnimation } from '@/lib/solidGlass';
+import { useElementSize } from '@/lib/useElementSize';
 import { cn } from '@/lib/utils';
 import type { PanelName } from '@/lib/urlState';
 
@@ -47,13 +48,15 @@ function keepLensDown(pointerId: number): void {
 export function PanelToolbar({ placement, openPanel, onSelect }: PanelToolbarProps) {
   const solid = useSolidGlass();
   const selected = openPanel ?? CONTACTS;
+  const [barRef, barSize] = useElementSize();
 
   return (
     <Tabs.Root value={selected} activationMode="manual">
-      <Tabs.List asChild aria-label="Control panels">
+      <Tabs.List ref={barRef} asChild aria-label="Control panels">
         {/* The second canvas is the lens. It takes no optics, and the kit's shading makes it darker than the bar it slides over. The kit measures from the bar's outer edge but places the lens inside its border: the margin takes that pixel back, or the lens would land off the flat highlight that replaces it. */}
         <GlassPill placement={placement === 'floating' ? 'floating' : 'resting'} className={cn(placement === 'title-bar' ? 'p-0.5' : 'p-1', 'isolate gap-0.5 [&>canvas~canvas]:-m-px [&>canvas~canvas]:transition-[filter] [&>canvas~canvas]:duration-200 data-glass-traveling:[&>canvas~canvas]:brightness-110 dark:data-glass-traveling:[&>canvas~canvas]:brightness-110')}>
-          <GlassLens value={selected} orientation="horizontal" disabled={solid} />
+          {/* The tabs gain or lose their icons while the pane around them is still moving, and a lens already on its way only looks up its destination again when its value changes. */}
+          <GlassLens value={`${selected} ${barSize?.width}`} orientation="horizontal" disabled={solid} />
           {TABS.map(({ name, label, icon: Icon }) => (
             <Tabs.Trigger
               key={name}
