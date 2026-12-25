@@ -10,7 +10,8 @@ function errorMessage(error: unknown): string {
 }
 
 /** The server's one rule suggestion, live over SSE. It runs there, so leaving the page or locking the phone doesn't stop it. */
-export function useRuleSuggestion() {
+export function useRuleSuggestion(scope: string) {
+  const path = `${PATH}?scope=${encodeURIComponent(scope)}`;
   const [status, setStatus] = useState<RuleSuggestionStatus | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -21,11 +22,11 @@ export function useRuleSuggestion() {
 
   const request = useCallback(async function request(init?: Parameters<typeof apiFetch>[1]): Promise<void> {
     const id = ++latest.current;
-    const next = await apiFetch<RuleSuggestionStatus>(PATH, init);
+    const next = await apiFetch<RuleSuggestionStatus>(path, init);
     if (id !== latest.current) return;
     setStatus(next);
     setLoadError(null);
-  }, []);
+  }, [path]);
 
   const refresh = useCallback(
     async function refresh(): Promise<void> {
@@ -69,7 +70,7 @@ export function useRuleSuggestion() {
     loadError: status ? null : loadError,
     actionError,
     refresh,
-    start: (scope: string) => act('Not started.', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ scope }) }),
+    start: () => act('Not started.', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ scope }) }),
     cancel: () => act('Not cancelled.', { method: 'DELETE' }),
     discard: () => act('Not discarded.', { method: 'DELETE' }),
   };

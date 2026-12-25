@@ -124,7 +124,7 @@ export function handleDemoRequest(backend: DemoBackend, method: string, url: URL
       if (!ruleSuggestions.start(body.scope)) return { status: 409, body: { error: 'another rule suggestion is still running' } };
     }
     if (method === 'DELETE') ruleSuggestions.discard();
-    return { status: 200, body: ruleSuggestions.status() };
+    return { status: 200, body: ruleSuggestions.status(url.searchParams.get('scope')) };
   }
 
   if (method === 'POST' && segments.length === 1 && segments[0] === 'policy') {

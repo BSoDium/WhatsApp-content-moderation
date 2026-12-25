@@ -237,5 +237,7 @@ export type RuleSuggestion = { scope: string } & (
 export interface RuleSuggestionStatus {
   // Where the messages go when an API does the work, or null when it stays on the local Ollama.
   apiHost: string | null;
+  // Roughly what a suggestion for the asked scope would use of the API's quota. Null without an API or without feedback.
+  estimate: { requests: number; tokens: number } | null;
   suggestion: RuleSuggestion | null;
 }

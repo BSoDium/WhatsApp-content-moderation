@@ -2,7 +2,7 @@ import { act, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { FIXTURE_RULE_SUGGESTION, FIXTURE_RULE_WRITING, fixtureRuleTesting } from '@/lib/fixtures';
-import type { RuleSuggestion } from '@/lib/types';
+import type { RuleSuggestion, RuleSuggestionStatus } from '@/lib/types';
 import { SuggestRule } from './SuggestRule';
 
 const READY: RuleSuggestion = { scope: 'global', ...FIXTURE_RULE_SUGGESTION };
@@ -13,6 +13,7 @@ const MINE = 'Flag insults and threats.';
 let root: Root;
 let suggestion: RuleSuggestion | null;
 let failing: string | null;
+let estimate: RuleSuggestionStatus['estimate'];
 let requests: string[];
 let announce: (topic: string) => void;
 
@@ -30,7 +31,7 @@ async function fakeFetch(_path: string, { method = 'GET' }: RequestInit = {}): P
   requests.push(method);
   if (failing === method) return Response.json({ error: 'the server said no' }, { status: 500 });
   if (method !== 'GET') suggestion = MOVED_TO[method];
-  return Response.json({ apiHost: null, suggestion });
+  return Response.json({ apiHost: estimate && 'llm.example.com', estimate, suggestion });
 }
 
 function Editor({ initialDraft, savedRule }: { initialDraft: string | null; savedRule: string }) {
@@ -71,6 +72,7 @@ const alertText = () => document.querySelector('[role="alert"]')?.textContent;
 beforeEach(() => {
   requests = [];
   failing = null;
+  estimate = null;
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
   vi.stubGlobal('EventSource', FakeEventSource);
@@ -163,6 +165,15 @@ test('the changes shown are against the rule saved now, so newer lines show as r
   expect(document.body.textContent).toContain('Removed: Flag threats.');
   expect(document.body.textContent).toContain('Your rule has changed since this was written');
   expect(document.body.textContent).toContain('Earlier rule');
+});
+
+test('what a suggestion uses of an API quota is said before it starts, and only then', async () => {
+  estimate = { requests: 27, tokens: 53_822 };
+  await show(null);
+  expect(document.body.textContent).toContain('about 54,000 tokens, as much as checking 27 new messages');
+
+  await press('Suggest');
+  expect(document.body.textContent).not.toContain('54,000');
 });
 
 test('the keyboard focus stays in the section when the focused button goes away', async () => {

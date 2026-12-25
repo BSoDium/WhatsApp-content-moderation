@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import type { RuleSuggestion } from '@/lib/types';
+import type { RuleSuggestion, RuleSuggestionStatus } from '@/lib/types';
 import { useFollowIntoView } from '@/lib/useFollowIntoView';
 import { useRuleSuggestion } from '@/lib/useRuleSuggestion';
 import { FieldNote } from './FieldNote';
@@ -29,12 +29,17 @@ interface UsedRule {
   replaced: string | null;
 }
 
+const ABOUT = new Intl.NumberFormat('en-US', { maximumSignificantDigits: 2 });
 const RULE_IN_EDITOR = 'The suggestion is in the editor. It applies once you save.';
 const EDITS_RESTORED = 'Your own edits are back in the editor.';
 
 function phaseAnnouncement(suggestion: RuleSuggestion | null): string {
   if (suggestion?.status === 'running') return suggestion.rule ? 'Testing the rule' : 'Writing a rule';
   return suggestion?.status === 'ready' ? 'The suggested rule is ready' : '';
+}
+
+function usageWarning({ requests, tokens }: NonNullable<RuleSuggestionStatus['estimate']>): string {
+  return `This uses a lot of your API quota: about ${ABOUT.format(tokens)} tokens, as much as checking ${requests} new messages.`;
 }
 
 function titleOf(suggestion: RuleSuggestion | null): string {
@@ -52,7 +57,7 @@ function draftSwap({ rule, replaced }: UsedRule, draft: string | null): { note: 
 
 /** Has the model write a rule from the verdicts the operator rated, and shows how it does on real messages before it is used. */
 export function SuggestRule({ scope, savedRule, draft, onDraft, disabled, contactName }: SuggestRuleProps) {
-  const { status, loadError, actionError, refresh, start, cancel, discard } = useRuleSuggestion();
+  const { status, loadError, actionError, refresh, start, cancel, discard } = useRuleSuggestion(scope);
   const suggestion = status?.suggestion?.scope === scope ? status.suggestion : null;
   const elsewhere = suggestion ? null : (status?.suggestion ?? null);
   const elsewhereName = elsewhere && (elsewhere.scope === GLOBAL_SCOPE ? 'the policy' : (contactName?.(elsewhere.scope) ?? 'another contact'));
@@ -114,7 +119,7 @@ export function SuggestRule({ scope, savedRule, draft, onDraft, disabled, contac
                   else if (phase === 'running') void cancel();
                   else {
                     follow();
-                    void start(scope);
+                    void start();
                   }
                 }}
               >
@@ -146,6 +151,11 @@ export function SuggestRule({ scope, savedRule, draft, onDraft, disabled, contac
               )}
               {status?.apiHost && (
                 <p className="mt-1 wrap-break-word">Sends your rules, the messages you rated with your notes, some other recent ones and the conversation around each to {status.apiHost}.</p>
+              )}
+              {status?.estimate && (
+                <div className="mt-2">
+                  <FieldNote tone="caution">{usageWarning(status.estimate)}</FieldNote>
+                </div>
               )}
             </div>
           )}

@@ -12,9 +12,9 @@ const READY: RuleSuggestion = { scope: 'global', ...FIXTURE_RULE_SUGGESTION };
 const { backtest } = FIXTURE_RULE_SUGGESTION;
 const LONG_RULE = Array.from({ length: 40 }, (_, i) => `Flag a message when the contact asks me for favour number ${i + 1}, or for the money I am said to owe since the last one.`).join('\n');
 
-function withStatus({ apiHost = null, suggestion }: Partial<RuleSuggestionStatus>) {
+function withStatus({ apiHost = null, estimate = null, suggestion }: Partial<RuleSuggestionStatus>) {
   let current = suggestion ?? null;
-  const body = () => ({ apiHost, suggestion: current });
+  const body = () => ({ apiHost, estimate, suggestion: current });
   return withMockApi([
     { match: PATH, bodyFn: body },
     {
@@ -66,7 +66,7 @@ export const Idle: Story = {
 };
 
 export const SentToAnApi: Story = {
-  decorators: [withStatus({ apiHost: 'llm.example.com' })],
+  decorators: [withStatus({ apiHost: 'llm.example.com', estimate: { requests: 27, tokens: 53_800 } })],
 };
 
 export const Writing: Story = {
@@ -96,7 +96,7 @@ export const CouldNotLoad: Story = {
 export const DiscardFails: Story = {
   decorators: [
     withMockApi([
-      { match: PATH, body: { apiHost: null, suggestion: READY } },
+      { match: PATH, body: { apiHost: null, estimate: null, suggestion: READY } },
       { method: 'DELETE', match: PATH, status: 500, body: { error: 'Request failed (500)' } },
     ]),
   ],

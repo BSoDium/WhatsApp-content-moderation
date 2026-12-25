@@ -7,6 +7,8 @@ export interface LabelledExample {
   contactId: string;
   message: string;
   createdAt: number;
+  // The verdict from when the message arrived. null = the classifier failed.
+  savedFlagged: boolean | null;
   // What the operator decided, whatever the classifier said.
   acceptable: boolean;
   note: string | null;
@@ -25,5 +27,5 @@ export function loadLabelledExamples(contactId?: string): LabelledExample[] {
   const mistakes = reviewed.filter(isMistake);
   const confirmations = reviewed.filter((entry) => !isMistake(entry));
   const picked = [...mistakes.slice(0, Math.max(MAX_MISTAKES, MAX_EXAMPLES - confirmations.length)), ...confirmations].slice(0, MAX_EXAMPLES);
-  return picked.map(({ kind, ...entry }) => ({ ...entry, acceptable: ACCEPTABLE_KINDS.includes(kind) }));
+  return picked.map(({ kind, flagged, ...entry }) => ({ ...entry, savedFlagged: flagged === null ? null : flagged === 1, acceptable: ACCEPTABLE_KINDS.includes(kind) }));
 }

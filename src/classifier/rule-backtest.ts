@@ -57,7 +57,7 @@ export interface BacktestProgress {
 
 const logger = createLogger('rule-backtest');
 
-export type Replayable = Pick<LabelledExample, 'auditLogId' | 'contactId' | 'message' | 'createdAt'>;
+export type Replayable = Pick<LabelledExample, 'auditLogId' | 'contactId' | 'message' | 'createdAt' | 'savedFlagged'>;
 
 // Bounds how long a backtest can run at CPU decode speeds, where each classification takes seconds.
 const MAX_CONTACTS_CHECKED_FOR_FLIPS = 4;
@@ -66,7 +66,7 @@ const UNLABELLED_LOOKBACK_ROWS = 60;
 const MIN_MESSAGES_FOR_PACE = 3;
 const CHECKABLE_ACTIONS = ['none', 'shadow', 'delete+warn', 'delete'];
 
-/** Recent unreviewed messages of the contacts the reviewed ones came from. */
+/** Other recent messages of the same contacts, to see what a rule would change beyond the reviewed ones. */
 export function unlabelledSample(examples: LabelledExample[]): Replayable[] {
   const contacts = [...new Set(examples.map(({ contactId }) => contactId))].slice(0, MAX_CONTACTS_CHECKED_FOR_FLIPS);
   return contacts.flatMap((contactId) => {
@@ -75,14 +75,19 @@ export function unlabelledSample(examples: LabelledExample[]): Replayable[] {
     return recent
       .filter((row) => row.direction === 'them' && row.classification_ok === 1 && CHECKABLE_ACTIONS.includes(row.action) && !reviewed.has(row.id))
       .slice(0, Math.floor(MAX_UNLABELLED / contacts.length))
-      .map((row) => ({ auditLogId: row.id, contactId, message: row.message, createdAt: row.created_at }));
+      .map((row) => ({ auditLogId: row.id, contactId, message: row.message, createdAt: row.created_at, savedFlagged: row.flagged === 1 }));
   });
 }
 
 /**
- * Judges every reviewed message with both today's rule and the candidate,
- * plus a sample of the same contacts' other recent messages, so the operator
- * sees what accepting the candidate would change before it changes anything.
+ * Judges every reviewed message with the candidate, plus a sample of the same
+ * contacts' other recent messages, so the operator sees what accepting it
+ * would change before it changes anything. Today's rule is only asked where
+ * the candidate disagrees with the saved verdict or gets a reviewed message
+ * wrong, since every call counts against an API's quota. The price: a change
+ * goes unnoticed on an unreviewed message if today's rule would no longer give
+ * the saved verdict and the candidate would.
+ *
  * Both sides leave out the feedback the live classifier also gets, or a
  * reviewed message would be judged by its own answer.
  *
@@ -96,6 +101,14 @@ export async function backtestRule({ scope, currentRule, candidate, examples, cl
     if (result.ok) return result.flagged;
     if (!signal?.aborted) logger.warn({ auditLogId: row.auditLogId, error: result.error }, 'backtest classification failed');
     return null;
+  }
+
+  async function compare(row: Replayable, shouldFlag?: boolean): Promise<{ before: boolean; now: boolean } | null> {
+    const now = await flaggedUnder(candidate, row);
+    if (now === null) return null;
+    const isWrong = shouldFlag !== undefined && now !== shouldFlag;
+    const before = now === row.savedFlagged && !isWrong ? now : await flaggedUnder(currentRule, row);
+    return before === null ? null : { before, now };
   }
 
   const queue = [...examples, ...others];
@@ -122,12 +135,12 @@ export async function backtestRule({ scope, currentRule, candidate, examples, cl
 
   for (const example of examples) {
     if (signal?.aborted) break;
-    const before = await flaggedUnder(currentRule, example);
-    const now = before === null ? null : await flaggedUnder(candidate, example);
-    if (before === null || now === null) {
+    const verdicts = await compare(example, !example.acceptable);
+    if (verdicts === null) {
       summary.failed += 1;
       ratedOutcomes.push(null);
     } else {
+      const { before, now } = verdicts;
       const outcome = { before: before !== example.acceptable, now: now !== example.acceptable };
       if (outcome.before) summary.correctBefore += 1;
       if (outcome.now) summary.correctNow += 1;
@@ -139,14 +152,13 @@ export async function backtestRule({ scope, currentRule, candidate, examples, cl
 
   for (const row of others) {
     if (signal?.aborted) break;
-    // Both rules are asked, because the recorded verdict may date from an older rule or model.
-    const before = await flaggedUnder(currentRule, row);
-    const now = before === null ? null : await flaggedUnder(candidate, row);
-    if (now !== null) {
+    const verdicts = await compare(row);
+    if (verdicts !== null) {
+      const { before, now } = verdicts;
       summary.checkedUnlabelled += 1;
       if (now !== before) flips.push({ auditLogId: row.auditLogId, message: row.message, nowFlagged: now });
     }
-    otherOutcomes.push(now === null ? null : now !== before);
+    otherOutcomes.push(verdicts && verdicts.now !== verdicts.before);
     report();
   }
 

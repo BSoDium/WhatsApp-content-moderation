@@ -5,6 +5,7 @@ const GLOBAL_SCOPE = 'global';
 const WRITING_MS = 4500;
 const CHECK_MS = 900;
 const OTHER_MESSAGES_CHECKED = 12;
+const TOKENS_PER_REQUEST = 2000;
 const MIN_MESSAGES_FOR_PACE = 3;
 // From this many rated messages on, the first stays wrong: a rule that gets everything right would look staged.
 const ENOUGH_TO_MISS_ONE = 5;
@@ -31,10 +32,21 @@ export class DemoRuleSuggestions {
     this.backend = backend;
   }
 
-  status(): RuleSuggestionStatus {
+  status(scope: string | null = null): RuleSuggestionStatus {
     const baseUrl = this.backend.settingValue('LLM_BASE_URL');
     const usesApi = this.backend.settingValue('LLM_PROVIDER') === 'openai';
-    return { apiHost: usesApi ? (URL.canParse(baseUrl) ? new URL(baseUrl).host : baseUrl) : null, suggestion: this.state };
+    return {
+      apiHost: usesApi ? (URL.canParse(baseUrl) ? new URL(baseUrl).host : baseUrl) : null,
+      estimate: usesApi && scope && this.state?.status !== 'running' ? this.estimate(scope) : null,
+      suggestion: this.state,
+    };
+  }
+
+  private estimate(scope: string): RuleSuggestionStatus['estimate'] {
+    const rated = this.backend.ratedMessages(scope === GLOBAL_SCOPE ? undefined : scope);
+    if (rated.length === 0) return null;
+    const requests = 1 + rated.length + OTHER_MESSAGES_CHECKED + rated.filter(isMistake).length;
+    return { requests, tokens: requests * TOKENS_PER_REQUEST };
   }
 
   start(scope: string): boolean {
