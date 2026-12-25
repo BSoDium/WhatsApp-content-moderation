@@ -12,8 +12,8 @@ export interface ReviewedMessage {
 
 const MAX_REVIEWED = 200;
 
-const MISTAKE_KINDS: CorrectionKind[] = ['false_positive', 'false_negative'];
-const ACCEPTABLE_KINDS: CorrectionKind[] = ['false_positive', 'confirmed_pass'];
+export const MISTAKE_KINDS: CorrectionKind[] = ['false_positive', 'false_negative'];
+export const ACCEPTABLE_KINDS: CorrectionKind[] = ['false_positive', 'confirmed_pass'];
 
 /** The contact's messages the operator has given feedback on, newest first. The newest feedback on a text wins. */
 export function loadFeedbackExamples(contactId: string): ReviewedMessage[] {

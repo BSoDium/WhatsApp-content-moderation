@@ -123,6 +123,24 @@ export const SETTINGS: readonly SettingDef[] = [
     default: 'llama3.2:3b',
   },
   {
+    key: 'RULE_PROPOSER_MODEL',
+    section: 'classifier',
+    label: 'Rule suggestion model',
+    description:
+      'Ollama model that writes a rule from the messages you reviewed. It only runs when you ask, so a larger, slower one is fine. Leave blank to use the classifier model. An API writes rules with its own model, and this one stands in when it fails.',
+    type: 'string',
+    default: '',
+  },
+  {
+    key: 'RULE_PROPOSER_TIMEOUT_MS',
+    section: 'classifier',
+    label: 'Rule suggestion timeout (ms)',
+    description: 'How long to wait for the model, local or API, to write a rule before giving up.',
+    type: 'int',
+    default: '300000',
+    min: 1,
+  },
+  {
     key: 'CLASSIFIER_TIMEOUT_MS',
     section: 'classifier',
     label: 'Classifier timeout (ms)',

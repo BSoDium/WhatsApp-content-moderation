@@ -1,0 +1,111 @@
+import { createLogger } from '../cli/logger.ts';
+import { classifyMessage } from './classifier.ts';
+import { conversationBefore } from './example-context.ts';
+import type { LabelledExample } from './labelled-examples.ts';
+import type { LlmClient } from './llm-client.ts';
+import { getAuditLog } from '../store/audit-log.ts';
+import { getCorrectionsByAuditLogId } from '../store/corrections.ts';
+import { getMonitored } from '../store/monitored-contacts.ts';
+
+export type RuleKind = 'global' | 'contact';
+
+export interface BacktestInput {
+  scope: RuleKind;
+  currentRule: string;
+  candidate: string;
+  examples: LabelledExample[];
+  client?: LlmClient;
+  classify?: typeof classifyMessage;
+  signal?: AbortSignal;
+  onProgress?: (checked: number, total: number) => void;
+}
+
+export interface Flip {
+  auditLogId: number;
+  message: string;
+  nowFlagged: boolean;
+}
+
+export interface BacktestResult {
+  // Reviewed messages the candidate would still get wrong.
+  stillWrong: Flip[];
+  // Unreviewed messages the candidate judges differently from today's rule.
+  flips: Flip[];
+  summary: { labelled: number; correctBefore: number; correctNow: number; failed: number; checkedUnlabelled: number };
+}
+
+const logger = createLogger('rule-backtest');
+
+type Replayable = Pick<LabelledExample, 'auditLogId' | 'contactId' | 'message' | 'createdAt'>;
+
+// Bounds how long a backtest can run at CPU decode speeds, where each classification takes seconds.
+const MAX_CONTACTS_CHECKED_FOR_FLIPS = 4;
+const MAX_UNLABELLED = 12;
+const UNLABELLED_LOOKBACK_ROWS = 60;
+const CHECKABLE_ACTIONS = ['none', 'shadow', 'delete+warn', 'delete'];
+
+function unlabelledSample(examples: LabelledExample[]): (Replayable & { flagged: boolean })[] {
+  const contacts = [...new Set(examples.map(({ contactId }) => contactId))].slice(0, MAX_CONTACTS_CHECKED_FOR_FLIPS);
+  return contacts.flatMap((contactId) => {
+    const recent = getAuditLog(contactId, UNLABELLED_LOOKBACK_ROWS);
+    const reviewed = getCorrectionsByAuditLogId(recent.map((row) => row.id));
+    return recent
+      .filter((row) => row.direction === 'them' && row.classification_ok === 1 && CHECKABLE_ACTIONS.includes(row.action) && !reviewed.has(row.id))
+      .slice(0, Math.floor(MAX_UNLABELLED / contacts.length))
+      .map((row) => ({ auditLogId: row.id, contactId, message: row.message, createdAt: row.created_at, flagged: row.flagged === 1 }));
+  });
+}
+
+/**
+ * Judges every reviewed message with both today's rule and the candidate,
+ * plus a sample of the same contacts' other recent messages, so the operator
+ * sees what accepting the candidate would change before it changes anything.
+ * Both sides leave out the feedback the live classifier also gets, or a
+ * reviewed message would be judged by its own answer.
+ *
+ * A message the classifier fails on is counted, never guessed: it is left out
+ * of both scores and is never a flip.
+ */
+export async function backtestRule({ scope, currentRule, candidate, examples, client, classify = classifyMessage, signal, onProgress }: BacktestInput): Promise<BacktestResult> {
+  async function flaggedUnder(rule: string, row: Replayable): Promise<boolean | null> {
+    const contactContext = scope === 'contact' ? rule : (getMonitored(row.contactId)?.context ?? undefined);
+    const result = await classify({ message: row.message, history: conversationBefore(row), contactContext }, { client, policy: scope === 'global' ? rule : undefined });
+    if (result.ok) return result.flagged;
+    if (!signal?.aborted) logger.warn({ auditLogId: row.auditLogId, error: result.error }, 'backtest classification failed');
+    return null;
+  }
+
+  const unlabelled = unlabelledSample(examples);
+  const total = examples.length + unlabelled.length;
+  const summary = { labelled: examples.length, correctBefore: 0, correctNow: 0, failed: 0, checkedUnlabelled: 0 };
+  const stillWrong: Flip[] = [];
+  const flips: Flip[] = [];
+  onProgress?.(0, total);
+
+  for (const [index, example] of examples.entries()) {
+    if (signal?.aborted) break;
+    const before = await flaggedUnder(currentRule, example);
+    const now = before === null ? null : await flaggedUnder(candidate, example);
+    if (before === null || now === null) {
+      summary.failed += 1;
+    } else {
+      if (before !== example.acceptable) summary.correctBefore += 1;
+      if (now !== example.acceptable) summary.correctNow += 1;
+      else stillWrong.push({ auditLogId: example.auditLogId, message: example.message, nowFlagged: now });
+    }
+    onProgress?.(index + 1, total);
+  }
+
+  for (const [index, row] of unlabelled.entries()) {
+    if (signal?.aborted) break;
+    const now = await flaggedUnder(candidate, row);
+    if (now !== null) summary.checkedUnlabelled += 1;
+    // What the classifier recorded may date from an older rule or model, so a difference only counts once today's rule disagrees too.
+    if (now !== null && now !== row.flagged && (await flaggedUnder(currentRule, row)) === !now) {
+      flips.push({ auditLogId: row.auditLogId, message: row.message, nowFlagged: now });
+    }
+    onProgress?.(examples.length + index + 1, total);
+  }
+
+  return { stillWrong, flips, summary };
+}

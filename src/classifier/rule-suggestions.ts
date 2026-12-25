@@ -1,0 +1,70 @@
+import { createLogger } from '../cli/logger.ts';
+import { emitControlEvent } from '../store/events.ts';
+import { suggestRule } from './rule-suggestion.ts';
+import type { RuleSuggestion } from './rule-suggestion.ts';
+
+export type RuleSuggestionState = { scope: string } & (
+  // `total` is 0 until the rule is written and the backtest starts.
+  | { status: 'running'; checked: number; total: number }
+  | { status: 'failed'; error: string }
+  | ({ status: 'ready' } & RuleSuggestion)
+);
+
+export type RuleSuggestions = ReturnType<typeof createRuleSuggestions>;
+
+const logger = createLogger('rule-suggestions');
+
+/**
+ * Holds the one rule suggestion in progress or waiting for the operator. It
+ * runs apart from any request, because on a CPU it outlasts what a browser or
+ * a proxy waits for, and a phone drops the connection when its screen locks.
+ * Kept in memory only: a restart loses it and changes nothing else.
+ */
+export function createRuleSuggestions({ suggest = suggestRule }: { suggest?: typeof suggestRule } = {}) {
+  let state: RuleSuggestionState | null = null;
+  let run: AbortController | null = null;
+
+  function update(next: RuleSuggestionState | null): void {
+    state = next;
+    emitControlEvent('rule-suggestion');
+  }
+
+  async function execute(scope: string, thisRun: AbortController): Promise<void> {
+    const { signal } = thisRun;
+    const outcome = await suggest(scope, {
+      signal,
+      onProgress: (checked, total) => {
+        if (!signal.aborted) update({ scope, status: 'running', checked, total });
+      },
+    }).catch((err: unknown) => ({ ok: false as const, error: err instanceof Error ? err.message : String(err) }));
+    if (signal.aborted) return;
+    run = null;
+    if (outcome.ok) {
+      logger.info({ scope, summary: outcome.suggestion.backtest.summary }, 'rule suggestion ready');
+      update({ scope, status: 'ready', ...outcome.suggestion });
+    } else {
+      logger.warn({ scope, error: outcome.error }, 'rule suggestion failed');
+      update({ scope, status: 'failed', error: outcome.error });
+    }
+  }
+
+  return {
+    current: (): RuleSuggestionState | null => state,
+
+    /** Starts a suggestion, replacing a finished one. False while another is running. */
+    start(scope: string): boolean {
+      if (run) return false;
+      run = new AbortController();
+      update({ scope, status: 'running', checked: 0, total: 0 });
+      void execute(scope, run);
+      return true;
+    },
+
+    /** Cancels a running suggestion, or dismisses a finished one. */
+    discard(): void {
+      run?.abort();
+      run = null;
+      if (state) update(null);
+    },
+  };
+}

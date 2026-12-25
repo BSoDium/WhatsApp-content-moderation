@@ -41,6 +41,7 @@ import { getAuditLogPage, getAuditLogStats } from './src/store/audit-log.ts';
 import { removeCorrection } from './src/store/corrections.ts';
 import { createFeedback } from './src/override/feedback.ts';
 import { viewFeedback } from './src/override/feedback-view.ts';
+import { createRuleSuggestions } from './src/classifier/rule-suggestions.ts';
 import { countActiveBlocks } from './src/store/blocks.ts';
 import { deleteForEveryone, deleteForMe, sendToSelf, sendWarning, block, unblock, rejectCall } from './src/whatsapp/actions.ts';
 import type { WASocket } from '@whiskeysockets/baileys';
@@ -129,6 +130,7 @@ const manualOverride = createManualOverride({
   syncBlock: syncBlockState,
 });
 const contactDirectory = createContactDirectory();
+const ruleSuggestions = createRuleSuggestions();
 const feedback = createFeedback({
   sendToSelf: (text) => sendToSelf(currentSocket(), text),
   deleteForEveryone: (jid, waMessageId) => deleteForEveryone(currentSocket(), jid, waMessageId),
@@ -212,6 +214,7 @@ async function start() {
     monitoredContacts,
     auditLog: { getPage: getAuditLogPage, getStats: getAuditLogStats },
     feedback: { view: viewFeedback, give: feedback.give, remove: removeCorrection },
+    ruleSuggestions,
     blocks: { countActive: countActiveBlocks },
     allowedLogin: ALLOWED_TAILSCALE_LOGIN,
     getSelfId: selfContactId,
@@ -312,6 +315,7 @@ async function shutdown(signal: string, exitCode = 0): Promise<void> {
   logger.info({ signal }, 'shutting down');
   clearInterval(outageCheck);
   await controlServer?.close();
+  ruleSuggestions.discard();
   await unblockScheduler?.stop();
   await buffer.flushAll();
   await Promise.allSettled([...pendingBursts(), ...pendingCallEvents(), ...feedback.pendingUndos()]);
