@@ -1,22 +1,21 @@
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody } from '@/components/ui/table';
+import { outlineSettings } from '@/lib/settingsLayout';
 import { cn } from '@/lib/utils';
 import { ActivityRowSkeletons } from './ActivityRowSkeletons';
 
 const FILL = 'bg-foreground/10';
-// Rows per group and groups per column, about as the settings fall on the page.
-const SETTINGS_COLUMNS = [
-  [3, 5],
-  [3, 2, 2],
-];
+const SETTINGS_COLUMNS = outlineSettings();
 const RULE_LINE_WIDTHS = ['w-2/5', 'w-3/5', 'w-1/2', 'w-1/4', 'w-3/5', 'w-2/5', 'w-1/2'];
 
-function SettingGhost() {
+// Most descriptions wrap once at the page's final width.
+function SettingGhost({ lines = 2 }: { lines?: 1 | 2 }) {
   return (
     <div className="flex items-start justify-between gap-6 border-t py-3.5 first:border-t-0">
       <div className="min-w-0 flex-1">
         <Skeleton className={cn('my-1 h-4 w-2/5', FILL)} />
         <Skeleton className={cn('mt-2.5 h-3 w-4/5', FILL)} />
+        {lines === 2 && <Skeleton className={cn('my-2 h-3 w-1/2', FILL)} />}
       </div>
       <Skeleton className={cn('h-6 w-14 shrink-0 rounded-full', FILL)} />
     </div>
@@ -53,10 +52,16 @@ export function SettingsGhost() {
 
 export function PolicyGhost() {
   return (
-    <div className="flex min-h-[50vh] flex-col gap-3 rounded-2xl bg-group p-4">
-      {RULE_LINE_WIDTHS.map((width, i) => (
-        <Skeleton key={i} className={cn('h-3.5', width, FILL)} />
-      ))}
+    <div className="flex flex-col gap-6">
+      <div className="flex h-96 min-h-[50vh] flex-col gap-3 rounded-2xl bg-group p-4">
+        {RULE_LINE_WIDTHS.map((width, i) => (
+          <Skeleton key={i} className={cn('h-3.5', width, FILL)} />
+        ))}
+      </div>
+      <Skeleton className="h-9 w-18 self-end rounded-full bg-group" />
+      <div className="rounded-2xl bg-group px-4">
+        <SettingGhost lines={1} />
+      </div>
     </div>
   );
 }

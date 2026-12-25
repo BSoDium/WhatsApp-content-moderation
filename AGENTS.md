@@ -85,6 +85,12 @@ diff in this repo.
   into a panel) and main actions on `GlassActionPill`. Looks live in
   `web/src/lib/glassLook.ts`: one hairline and no kit lighting, which turns grey
   on white and draws several edges on black.
+- Settings, Policy and Activity have ghosts (`PageGhosts.tsx`), shown while an open
+  contact closes. When you add, remove or move something on one of these pages, update
+  its ghost in the same change and compare the two: with a contact open, go to the
+  page and look at the frames around the swap. Build a ghost from the page's own
+  layout where you can: the Settings ghost takes its groups and rows from
+  `settingsLayout.ts`, and Activity's rows are the ones it shows while loading.
 - `web/src/demo/` is the fake backend behind the Vercel live demo
   (`web/demo.html`). Nothing in `main.tsx` or the real components may import
   from it, so it never reaches `web/dist/`; keep `web/src/demo/settings.ts` in
