@@ -16,14 +16,27 @@ export interface Incident {
   removed: AuditLogRecord[];
 }
 
+// A strike whose warning was never logged must not take the one of the next strike.
 function findWarningAfter(opener: AuditLogRecord): AuditLogRecord | undefined {
-  return getOrm()
+  const next = getOrm()
     .select()
     .from(auditLog)
-    .where(and(eq(auditLog.contact_id, opener.contact_id), inArray(auditLog.action, WARNING_ACTIONS), gt(auditLog.id, opener.id)))
+    .where(and(eq(auditLog.contact_id, opener.contact_id), inArray(auditLog.action, [...WARNING_ACTIONS, STRIKE_OPENER_ACTION]), gt(auditLog.id, opener.id)))
     .orderBy(asc(auditLog.id))
     .limit(1)
     .get();
+  return next?.action === STRIKE_OPENER_ACTION ? undefined : next;
+}
+
+/** When each strike that has not been undone was recorded, oldest first: its warning is logged with it. */
+export function listStandingStrikeTimes(contactId: string, since: number): number[] {
+  return getOrm()
+    .select({ time: auditLog.created_at })
+    .from(auditLog)
+    .where(and(eq(auditLog.contact_id, contactId), eq(auditLog.action, WARNING_SENT_ACTION), gte(auditLog.created_at, since)))
+    .orderBy(asc(auditLog.id))
+    .all()
+    .map(({ time }) => time);
 }
 
 /**

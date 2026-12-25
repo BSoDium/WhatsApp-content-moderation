@@ -1,12 +1,13 @@
 import { and, count, desc, eq, gt, gte, inArray, or } from 'drizzle-orm';
 import { createLogger } from '../cli/logger.ts';
+import { atomically } from './atomically.ts';
 import { getOrm } from './db.ts';
 import { setLoggedAction } from './audit-log.ts';
 import { emitControlEvent } from './events.ts';
-import { findIncident, WARNING_WITHDRAWN_ACTION } from './incidents.ts';
+import { findIncident, listStandingStrikeTimes, WARNING_WITHDRAWN_ACTION } from './incidents.ts';
 import type { Incident } from './incidents.ts';
 import { auditLog, corrections } from './schema.ts';
-import { getStrikeCount, getStrikeResetAt, removeStrike } from './strikes.ts';
+import { getStrikeCount, getStrikeResetAt, recountStrikes } from './strikes.ts';
 import type { AuditLogRecord, CorrectionKind, CorrectionRecord } from '../types.ts';
 
 const logger = createLogger('corrections');
@@ -23,7 +24,7 @@ const FLAGGED_ACTIONS = [...REMOVED_ACTIONS, 'delete_failed', 'shadow'];
 const UNFLAGGED_ACTIONS = ['none', 'shadow'];
 const FLAGGED_KINDS: CorrectionKind[] = ['false_positive', 'confirmed_flag'];
 const UNFLAGGED_KINDS: CorrectionKind[] = ['false_negative', 'confirmed_pass'];
-const NOTHING_TO_UNDO: UndoSteps = { message_restored: null, warning_withdrawn: null, contact_unblocked: null };
+const NOTHING_UNDONE = { strike_reverted: 0, warning_withdrawn: null, contact_unblocked: null };
 
 const NOT_FOUND: Refusal = { ok: false, reason: 'not-found', error: 'audit log entry not found' };
 const ALREADY_UNDONE: Refusal = { ok: false, reason: 'already-marked', error: 'this message was already restored' };
@@ -48,6 +49,23 @@ function strikeStillCounts({ opener, warning }: Incident): boolean {
   const resetAt = getStrikeResetAt(opener.contact_id);
   if (resetAt !== null && resetAt >= warning.created_at) return false;
   return getStrikeCount(opener.contact_id) > strikesRecordedSince(opener);
+}
+
+function giveStrikeBack(incident: Incident): boolean {
+  const { contact_id } = incident.opener;
+  const count = getStrikeCount(contact_id);
+  const standing = listStandingStrikeTimes(contact_id, getStrikeResetAt(contact_id) ?? 0);
+  return recountStrikes(contact_id, standing, strikeStillCounts(incident) ? count - 1 : count) < count;
+}
+
+// Withdrawing the warning also ends the cooldown it opened, or the next real violation would be removed without a strike.
+function undoIncident(incident: Incident): Pick<CorrectionRecord, 'strike_reverted' | 'warning_withdrawn' | 'contact_unblocked'> {
+  setLoggedAction(incident.warning.id, WARNING_WITHDRAWN_ACTION);
+  return {
+    strike_reverted: Number(giveStrikeBack(incident)),
+    warning_withdrawn: incident.warning.wa_message_id ? 'pending' : null,
+    contact_unblocked: 'pending',
+  };
 }
 
 function eligibleKinds(row: AuditLogRecord): CorrectionKind[] {
@@ -91,7 +109,12 @@ export function countKeepingStrike(incident: Incident, exceptId: number): number
  * something, so a strike can never be handed back twice.
  */
 export function markCorrection(auditLogId: number, kind: CorrectionKind, note?: string): CorrectionResult {
-  const orm = getOrm();
+  const result = atomically(() => recordCorrection(auditLogId, kind, note));
+  if (result.ok) logger.info({ contactId: result.entry.contact_id, auditLogId, kind, strikeReverted: result.correction.strike_reverted === 1 }, 'feedback on a verdict recorded');
+  return result;
+}
+
+function recordCorrection(auditLogId: number, kind: CorrectionKind, note?: string): CorrectionResult {
   const entry = findEntry(auditLogId);
   if (!entry) return NOT_FOUND;
   if (isUndone(entry, findCorrection(auditLogId))) return ALREADY_UNDONE;
@@ -100,25 +123,31 @@ export function markCorrection(auditLogId: number, kind: CorrectionKind, note?: 
   const undoing = kind === 'false_positive' && REMOVED_ACTIONS.includes(entry.action);
   const incident = undoing ? findIncident(entry) : null;
   const incidentUndone = incident !== null && countKeepingStrike(incident, entry.id) === 0;
-  const strikeReverted = incidentUndone && strikeStillCounts(incident);
-  const steps: UndoSteps = undoing
-    ? { message_restored: 'pending', warning_withdrawn: incidentUndone && incident.warning.wa_message_id ? 'pending' : null, contact_unblocked: incidentUndone ? 'pending' : null }
-    : NOTHING_TO_UNDO;
+  const undone = incidentUndone ? undoIncident(incident) : NOTHING_UNDONE;
 
-  if (strikeReverted) removeStrike(entry.contact_id);
-  // Also ends the cooldown the warning opened, or the next real violation would be removed without a strike.
-  if (incidentUndone) setLoggedAction(incident.warning.id, WARNING_WITHDRAWN_ACTION);
-
-  const values = { kind, note: note || null, strike_reverted: Number(strikeReverted), ...steps, created_at: Date.now() };
-  const correction = orm
+  const values = { kind, note: note || null, ...undone, message_restored: undoing ? ('pending' as const) : null, created_at: Date.now() };
+  const correction = getOrm()
     .insert(corrections)
     .values({ audit_log_id: auditLogId, contact_id: entry.contact_id, ...values })
     .onConflictDoUpdate({ target: corrections.audit_log_id, set: values })
     .returning()
     .get();
-  logger.info({ contactId: entry.contact_id, auditLogId, kind, strikeReverted }, 'feedback on a verdict recorded');
   emitControlEvent('audit-log');
   return { ok: true, correction, entry, incident: incidentUndone ? incident : null };
+}
+
+/**
+ * Undoes the strike and the warning of messages that were all marked as
+ * mistakes before that strike was recorded, which the feedback itself had
+ * nothing to find of. Returns whether there was one to undo.
+ */
+export function undoStrikeRecordedLate(openerId: number): boolean {
+  return atomically(() => {
+    const incident = loadUndo(openerId)?.incident;
+    if (!incident || incident.warning.action === WARNING_WITHDRAWN_ACTION) return false;
+    getOrm().update(corrections).set(undoIncident(incident)).where(eq(corrections.audit_log_id, openerId)).run();
+    return true;
+  });
 }
 
 /** Takes feedback back. Refused once it has restored a message: the strike and the warning are already gone. */

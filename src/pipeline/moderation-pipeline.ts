@@ -5,7 +5,8 @@ import { generateWarningMessage } from '../classifier/warning-message.ts';
 import type { WarningReason } from '../classifier/warning-message.ts';
 import { getStrikeCount, recordStrike } from '../store/strikes.ts';
 import { logMessage, getAuditLog, getLastActionAt, setLoggedAction } from '../store/audit-log.ts';
-import { getCorrectionsByAuditLogId } from '../store/corrections.ts';
+import { atomically } from '../store/atomically.ts';
+import { getCorrectionsByAuditLogId, undoStrikeRecordedLate } from '../store/corrections.ts';
 import { loadFeedbackExamples } from '../classifier/feedback-examples.ts';
 import { getMonitored } from '../store/monitored-contacts.ts';
 import { getRawSetting, getNumberSetting, getBoolSetting } from '../store/settings.ts';
@@ -224,16 +225,23 @@ async function runBurst(
     if (warning === null) {
       setLoggedAction(openerRowId, 'warn_failed');
     } else {
-      strikeCount = recordStrike(contactId);
-      setLoggedAction(openerRowId, 'delete+warn');
-      logMessage({
-        contactId,
-        direction: 'me',
-        message: warning.text,
-        classification: { ok: true, flagged: false, category: 'warning', reason: `automated warning sent (${warning.detail})` },
-        action: WARNING_SENT_ACTION,
-        waMessageId: warning.waMessageId,
+      strikeCount = atomically(() => {
+        setLoggedAction(openerRowId, 'delete+warn');
+        logMessage({
+          contactId,
+          direction: 'me',
+          message: warning.text,
+          classification: { ok: true, flagged: false, category: 'warning', reason: `automated warning sent (${warning.detail})` },
+          action: WARNING_SENT_ACTION,
+          waMessageId: warning.waMessageId,
+        });
+        return recordStrike(contactId);
       });
+      // Sending can hang for a minute on a dropped connection, and feedback given meanwhile found no strike and no warning to undo.
+      if (undoStrikeRecordedLate(openerRowId)) {
+        logger.info({ contactId }, 'removed messages were restored while the warning was being sent; strike and warning undone');
+        return { strikeCount: getStrikeCount(contactId) };
+      }
       await maybeBlockContact(contactId, strikeCount, strikeThreshold, block, syncBlock, openerRowId);
     }
   }

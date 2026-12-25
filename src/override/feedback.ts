@@ -57,13 +57,14 @@ export function createFeedback({ sendToSelf, deleteForEveryone, unblock, contact
     }
   }
 
-  // Only a block set off by this incident's strike or a later one that needed it. One made by hand, by calls or from the phone stays.
+  // Only a block set off by a strike since undone, or by a later one that needed this incident's. One made by hand, by calls or from the phone stays.
   function liftBlock(entry: AuditLogRecord, incident: Incident, strikeReverted: boolean): Promise<UndoStep | null> {
     return withContactLock(entry.contact_id, async () => {
       const active = getActiveBlock(entry.contact_id);
       const cause = active?.cause_audit_log_id;
       if (!active || cause == null) return null;
-      const restsOnStrike = cause === incident.opener.id || (strikeReverted && cause > incident.opener.id);
+      const causeUndone = Boolean(loadUndo(cause)?.incident);
+      const restsOnStrike = causeUndone || (strikeReverted && cause > incident.opener.id);
       if (!restsOnStrike || getStrikeCount(entry.contact_id) >= getNumberSetting('STRIKE_THRESHOLD')) return null;
       return attempt('unblock', entry, async () => {
         const outcome = await resolveUnblock(entry.contact_id, active.id, unblock);
@@ -122,7 +123,11 @@ export function createFeedback({ sendToSelf, deleteForEveryone, unblock, contact
 
   /** Finishes what a dropped connection or a block held up. */
   async function retryPending(now = Date.now()): Promise<void> {
-    for (const { audit_log_id } of listPendingUndos(now - RETRY_WINDOW_MS)) await undo(audit_log_id);
+    for (const { audit_log_id } of listPendingUndos(now - RETRY_WINDOW_MS)) {
+      // One already running may have read its steps before the one that is pending now was added.
+      await inFlight.get(audit_log_id);
+      await undo(audit_log_id);
+    }
   }
 
   /** For a shutdown to wait on. */

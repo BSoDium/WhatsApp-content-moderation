@@ -7,7 +7,7 @@ process.env.DB_PATH = 'data/test-corrections.test.sqlite';
 const { markCorrection, removeCorrection, getCorrectionsByAuditLogId } = await import('./corrections.ts');
 const { getAuditLog, getLastActionAt, logMessage } = await import('./audit-log.ts');
 const { getStrikeCount, recordStrike, resetStrikes } = await import('./strikes.ts');
-const { getOrm } = await import('./db.ts');
+const { getDb, getOrm } = await import('./db.ts');
 const { strikes } = await import('./schema.ts');
 const { eq } = await import('drizzle-orm');
 
@@ -250,4 +250,70 @@ test('a false positive when the contact has no strikes left records no revert', 
 
   assert.ok(result.ok);
   assert.equal(result.correction.strike_reverted, 0);
+});
+
+const HOUR_MS = 60 * 60 * 1000;
+
+// Strikes as the pipeline would have left them, one at each of these times.
+function strikesAt(contactId: string, times: number[], count: number): number[] {
+  const openers = times.map((time) => {
+    const id = log(contactId, FLAGGED, 'delete+warn', 'them', time);
+    log(contactId, { ok: true, flagged: false, category: 'warning', reason: '' }, 'warning_sent', 'me', time);
+    return id;
+  });
+  getOrm().insert(strikes).values({ contact_id: contactId, count, updated_at: times[times.length - 1] }).run();
+  return openers;
+}
+
+test('undoing a strike also undoes the decay it held up for the older ones', () => {
+  const contact = 'timer@s.whatsapp.net';
+  const now = Date.now();
+  const first = now - 25 * HOUR_MS;
+  const [, mistake] = strikesAt(contact, [first, now - 2 * HOUR_MS], 2);
+
+  assert.ok(markCorrection(mistake, 'false_positive').ok);
+
+  assert.equal(getStrikeCount(contact), 0, 'the first strike would have been forgiven an hour ago');
+});
+
+test('the strike left after an undo keeps its own decay timer', () => {
+  const contact = 'own-timer@s.whatsapp.net';
+  const now = Date.now();
+  const first = now - 23 * HOUR_MS;
+  const [, mistake] = strikesAt(contact, [first, now - 2 * HOUR_MS], 2);
+
+  assert.ok(markCorrection(mistake, 'false_positive').ok);
+
+  assert.equal(getStrikeCount(contact), 1);
+  assert.equal(getOrm().select().from(strikes).where(eq(strikes.contact_id, contact)).get()?.updated_at, first);
+});
+
+test('a correction that fails to save gives nothing back, so trying again cannot give a strike back twice', () => {
+  const contact = 'atomic@s.whatsapp.net';
+  incident(contact);
+  const id = incident(contact);
+  getDb().exec("CREATE TRIGGER fail_corrections BEFORE INSERT ON corrections BEGIN SELECT RAISE(ABORT, 'disk full'); END");
+  try {
+    assert.throws(() => markCorrection(id, 'false_positive'));
+  } finally {
+    getDb().exec('DROP TRIGGER fail_corrections');
+  }
+
+  assert.equal(getStrikeCount(contact), 2);
+  assert.equal(getAuditLog(contact).filter((row) => row.action === 'warning_sent').length, 2);
+  assert.ok(markCorrection(id, 'false_positive').ok);
+  assert.equal(getStrikeCount(contact), 1);
+});
+
+test('a strike whose warning was never logged does not borrow the warning of the next one', () => {
+  const contact = 'no-warning@s.whatsapp.net';
+  const orphan = log(contact, FLAGGED, 'delete+warn');
+  recordStrike(contact);
+  const next = incident(contact);
+  assert.ok(markCorrection(next, 'false_positive').ok);
+
+  const result = markCorrection(orphan, 'false_positive');
+
+  assert.equal(result.ok && result.incident, null);
+  assert.equal(result.ok && result.correction.warning_withdrawn, null);
 });
