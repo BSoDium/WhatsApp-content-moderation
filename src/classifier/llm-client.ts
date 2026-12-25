@@ -1,5 +1,6 @@
 import type { Ollama } from 'ollama';
 import { createOllamaClient } from './ollama-client.ts';
+import { ollamaFormat } from './ollama-format.ts';
 import { createOpenAiClient } from './openai-client.ts';
 import { extractJsonReply } from './json-reply.ts';
 import { createLogger } from '../cli/logger.ts';
@@ -110,9 +111,11 @@ export function withFallback(primary: LlmClient, createFallback: () => LlmClient
 export function ollamaLlmClient(ollama: Ollama): LlmClient {
   return {
     chat: async ({ model, messages, format, options, requiredKeys }) => {
-      const reply = await ollama.chat({ model, messages, format, options });
-      const json = format && extractJsonReply(reply.message.content, { format, requiredKeys });
-      return json ? { ...reply, message: { content: json } } : reply;
+      if (!format) return ollama.chat({ model, messages, options });
+      const ordered = ollamaFormat(format);
+      const reply = await ollama.chat({ model, messages, format: ordered.format, options });
+      const json = extractJsonReply(reply.message.content, { format: ordered.format, requiredKeys: requiredKeys?.map(ordered.rename) });
+      return json ? { ...reply, message: { content: ordered.restore(json) } } : reply;
     },
     listModels: async () => (await ollama.list()).models.map(({ name, size }) => ({ name, sizeBytes: size })),
   };

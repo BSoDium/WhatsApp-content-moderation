@@ -2433,7 +2433,7 @@ by hand. Feedback on a verdict (`src/override/feedback.ts`,
 - **Feedback stays with its contact**, because what is fine from one person may not be
   from another.
 - **Paraphrases stay weak on a small model.** `llama3.2:3b`, with the field order fix for
-  Ollama (PR 156), went from 7 to 9 out of 14 on subjects it was not tuned on, with no new
+  Ollama, went from 7 to 9 out of 14 on subjects it was not tuned on, with no new
   wrong flags and half a second more per message. The 54 regression cases stayed at 50
   right. If all six reviewed messages there count as corrections, it is 48.
 - **A comparison doesn't see the conversation**, so nothing is compared once the model has
@@ -2499,3 +2499,23 @@ The local target is a small CPU-only machine, where `llama3.2:3b` is about the l
 - **`classifier:eval` never uses the fallback**, which would credit one model with
   another's answers. It counts missed violations apart from wrong flags, because they cost
   different things.
+
+## Keeping the answer's fields in order on Ollama
+
+The classifier's schema asks who a message is aimed at, and why, before `flagged`, so a small
+model reaches its verdict through those questions. Recent Ollama versions
+([ollama#18717](https://github.com/ollama/ollama/issues/18717), reported from 0.33.2 and seen
+here on 0.40.25) have the model fill the fields in alphabetical order instead, which put
+`flagged` second and the reasoning after it.
+
+- **`ollamaFormat` numbers the field names on the way out** and removes the numbers from the
+  reply, so the order holds whichever way a version of Ollama sorts. Only the Ollama client
+  does this; an API gets the schema as written.
+- **Free text is limited to 300 characters.** Nothing else stops a small model from explaining
+  itself until the 90-second timeout, which loses the verdict and lets the message through.
+- **Measured** with `classifier:eval` on 124 cases (`EVAL_HARD=1 EVAL_HELD_OUT=1`, a
+  plain harassment policy, 4 CPU cores), `llama3.2:3b` went from 96 to 111 right: 10 to 4
+  missed, 18 to 9 wrongly flagged, and a median of 7.1 s to 6.0 s.
+- **It doesn't help every model.** `qwen3:4b` (4b-instruct-2507) went from 110 to 105 right,
+  with 4 to 14 wrongly flagged, though 4 of its earlier replies had timed out. The prompt and
+  its order were tuned on the default model, so measure again before changing it.
