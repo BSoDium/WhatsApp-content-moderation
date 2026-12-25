@@ -56,7 +56,7 @@ export function ClassifierTraceSheet({ entry, className }: { entry: AuditLogEntr
           <ScanSearch aria-hidden="true" />
         </Button>
       </SheetTrigger>
-      <SheetContent className="gap-0 data-[side=right]:w-full data-[side=right]:sm:max-w-xl">
+      <SheetContent className="gap-0 bg-background data-[side=right]:w-full data-[side=right]:sm:max-w-xl">
         <SheetHeader className="pt-[max(1rem,env(safe-area-inset-top))] pr-12">
           <SheetTitle>What the model saw</SheetTitle>
           <SheetDescription>Every request behind this verdict, exactly as sent.</SheetDescription>
