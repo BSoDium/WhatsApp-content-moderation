@@ -23,7 +23,7 @@ export function OverlayScrollArea({ viewportRef, desktopOnly = false, className,
       <ScrollArea.Viewport
         ref={viewportRef}
         className={cn(
-          'relative size-full outline-none [overflow-anchor:none] focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset',
+          'relative size-full scroll-pb-(--keyboard-height) outline-none [overflow-anchor:none] focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset',
           // Radix lays the contents out as a table, which grows instead of letting long names truncate.
           '[&>div]:block! [&>div]:h-full',
           desktopOnly && 'max-lg:overflow-visible!',

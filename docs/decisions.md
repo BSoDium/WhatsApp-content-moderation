@@ -2332,6 +2332,26 @@ keeps its own title bar.
   the insets depend on where the list pane is, which is also computed there.
 - The live demo links the manifest too, so a preview can be installed to try this.
 
+## Keyboard and updates on phones
+
+- **The keyboard slides over the page (`keyboardOverlay.ts`).** On a phone, Chrome
+  shrank the page as soon as the keyboard was asked for, before it had slid in, and
+  the window's white background showed in between. With the VirtualKeyboard API's
+  `overlaysContent` the page keeps its size, so nothing shows through. The page then
+  has to keep the focused field in view itself: `--keyboard-height` gives it room to
+  scroll and the field is scrolled up as the keyboard opens. A pop-over is moved by
+  scrolling the page its button is on. Safari and Firefox lack the API and keep
+  their own behaviour.
+- **Pulling down no longer reloads the app** (`overscroll-behavior-y: none`). It was
+  easy to do by accident and lost the place in the list. The live connection keeps
+  the data current, so the only use left was getting a new version.
+- **A notice offers a new version instead.** `appUpdate.ts` fetches the page when the
+  live connection opens, which it does after a server update restarts it, and when
+  the app comes back to the front, and compares the built files it names with those
+  running. The service worker's own update event was not used: it does not exist
+  without HTTPS, and it also fires for a page that is already new. The app never
+  reloads by itself, which could throw away an unsaved edit.
+
 ## System bars of the installed app on Android
 
 In dark mode the bar with the gesture handle stayed white. Chrome fills that bar with
