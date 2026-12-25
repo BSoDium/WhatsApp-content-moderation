@@ -28,6 +28,7 @@ import type { AuditLogRecord, CorrectionKind } from '../types.ts';
 import { getPolicyText, setPolicyText } from '../classifier/policy.ts';
 import { getNumberSetting, listSettings, setSetting } from '../store/settings.ts';
 import { listInstalledModels } from '../classifier/installed-models.ts';
+import type { LlmProvider } from '../classifier/llm-client.ts';
 
 interface ControlServerDependencies {
   manualOverride: ReturnType<typeof createManualOverride>;
@@ -79,6 +80,10 @@ const logger = createLogger('control-server');
 const STARTED_AT = Date.now();
 const INTERNAL_ERROR = 500;
 const BAD_GATEWAY = 502;
+const MODEL_PROVIDERS = new Map<string, LlmProvider>([
+  ['ollama', 'ollama'],
+  ['llm', 'openai'],
+]);
 // The latest time a JavaScript Date can hold.
 const MAX_DATE_MS = 8.64e15;
 
@@ -465,8 +470,9 @@ async function handleApi(
     return true;
   }
 
-  if (req.method === 'GET' && segments.length === 2 && segments[0] === 'ollama' && segments[1] === 'models') {
-    const result = await (deps.listModels ?? listInstalledModels)();
+  const modelsProvider = segments.length === 2 && segments[1] === 'models' ? MODEL_PROVIDERS.get(segments[0]) : undefined;
+  if (req.method === 'GET' && modelsProvider) {
+    const result = await (deps.listModels ?? listInstalledModels)(modelsProvider);
     if (!result.ok) {
       sendJson(res, BAD_GATEWAY, { error: result.error });
       return true;
@@ -493,7 +499,7 @@ async function handleApi(
       sendJson(res, 400, { error: result.error });
       return true;
     }
-    sendJson(res, 200, { key: segments[1], value: body.value });
+    sendJson(res, 200, { key: segments[1], value: listSettings().find(({ key }) => key === segments[1])?.value });
     return true;
   }
 

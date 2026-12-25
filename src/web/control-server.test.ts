@@ -1050,6 +1050,15 @@ test('GET /api/ollama/models lists the installed models', async () => {
   });
 });
 
+test('GET /api/llm/models lists the models of the API, not those of Ollama', async () => {
+  const listModels = async (provider) => ({ ok: true, models: [{ name: provider, sizeBytes: null }] });
+  await withServer({ listModels }, async (base) => {
+    const namesAt = async (path) => (await (await fetch(`${base}${path}`, { headers: authHeaders() })).json()).models.map((model) => model.name);
+    assert.deepEqual(await namesAt('/api/llm/models'), ['openai']);
+    assert.deepEqual(await namesAt('/api/ollama/models'), ['ollama']);
+  });
+});
+
 test('GET /api/ollama/models answers 502 when Ollama is unreachable', async () => {
   const listModels = async () => ({ ok: false, error: 'fetch failed' });
   await withServer({ listModels }, async (base) => {

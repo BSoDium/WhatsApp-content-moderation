@@ -88,6 +88,10 @@ export function handleDemoRequest(backend: DemoBackend, method: string, url: URL
     }
   }
 
+  if (method === 'GET' && segments.length === 2 && segments[0] === 'llm' && segments[1] === 'models') {
+    return { status: 200, body: { models: ['auto', 'gpt-oss-120b', 'qwen3-235b'].map((name) => ({ name, sizeBytes: null })) } };
+  }
+
   if (method === 'GET' && segments.length === 2 && segments[0] === 'ollama' && segments[1] === 'models') {
     return {
       status: 200,

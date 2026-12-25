@@ -139,6 +139,14 @@ At that address the control app can also be installed: **Add to Dock** or **Add 
 
 Uses a local [Ollama](https://ollama.com) model, bundled as a Compose service — no per-message API cost, runs entirely on the self-hosted machine. `llama3.2:3b` is the default (`docker compose exec ollama ollama pull llama3.2:3b`); change it, and the Ollama host, in the Settings page. It was chosen over the cheaper `llama3.2:1b` after the smaller model proved unreliable under JSON-schema-constrained output — see [`docs/decisions.md`](docs/decisions.md) for the comparison.
 
+For a stronger model than the machine can run, set the **LLM provider** to an OpenAI-compatible API (FreeLLMAPI, OpenRouter, vLLM, OpenAI...) and fill in its base URL, key and model. With FreeLLMAPI, `auto:smart` favours the most capable models available; when it runs on the same machine, its address is `http://127.0.0.1:3001/v1`, with no need to go through Tailscale. Turn off, on its Keys page, any provider you don't want reading these chats, and leave its response cache and compression off. Every classified message and its recent conversation then leave the machine for that service, so it is opt-in. When the API fails, is rate limited or answers something unusable, the message is judged by the local Ollama model instead (**Local fallback**), so an outage does not leave the chat unmoderated.
+
+To pick a model on evidence, run the labelled test messages against several, using the provider, key and policy already saved in the app (write your policy first: until then, the model is told to flag nothing):
+
+```sh
+docker compose exec -u node -e EVAL_HARD=1 -e EVAL_MODELS=auto:smart,auto:fast app npm run classifier:eval
+```
+
 Each verdict is structured JSON: who the message targets, whether it's mutual banter, and the flag itself. Mutual banter (the user teased first and the contact answered in kind) is let through, except for real threats, sexually explicit messages, pressure after a clear refusal, and any continuation of a message moderation already removed. The last few messages (**History limit**, 10 by default) are sent as context, including the user's own and earlier warnings.
 
 **Fails open**: any Ollama error, timeout, or malformed response returns `{ ok: false }` rather than a guessed verdict — the message is left alone, never deleted, warned, or struck.
@@ -225,8 +233,8 @@ Runtime knobs outside the Settings page are environment variables: `CONTROL_PORT
 Sending real WhatsApp messages back and forth for every change is slow and, for block/unblock, requires a second WhatsApp account. Each layer can be exercised on its own instead:
 
 - **Generated warnings** (experimental, Ollama only): `npm run warnings:eval` runs `src/classifier/eval-warning-cases.ts` through the `WARNING_GENERATED` path and prints each warning with its latency (`OLLAMA_MODEL` and `WARNING_MODEL` pick the models); read the output, it is the go/no-go evidence
-- **Classifier** (Ollama only, no WhatsApp): `npm run classifier:test`; `npm run classifier:eval` runs the labelled cases in `src/classifier/eval-cases.ts` against a real model (`EVAL_POLICY_FILE`, `EVAL_CONTEXT_FILE` and `EVAL_HELD_OUT=1` tune it); `npm run feedback:eval` measures what feedback changes (`EVAL_HELD_OUT=1` and `EVAL_REGRESSION=1` add cases)
-- **Real conversations** (Ollama only): `npm run classifier:replay` classifies every message a contact sent in a JSON dump of `audit_log` rows, with the history the pipeline would have built, and lists where the verdict differs from what production recorded. `REPLAY_LOG`, `REPLAY_CONTACT`, `REPLAY_POLICY_FILE`, `REPLAY_CONTEXT_FILE`, `REPLAY_FROM_ID`, `OLLAMA_MODEL` and `OLLAMA_HOST` tune it; keep dumps under `data/replay/` (gitignored), they are real chats
+- **Classifier** (no WhatsApp): `npm run classifier:test`; `npm run classifier:eval` runs the labelled cases in `src/classifier/eval-cases.ts` against the configured model, or each of `EVAL_MODELS` (comma-separated), and compares missed violations, wrong flags, errors and latency (`EVAL_POLICY_FILE`, `EVAL_CONTEXT_FILE` `EVAL_HELD_OUT=1` and `EVAL_HARD=1` tune it, the last adding harder cases that tell strong models apart; `LLM_BASE_URL`, `LLM_API_KEY` and `LLM_MODEL` point it at an API without saving anything); `npm run feedback:eval` measures what feedback changes (`EVAL_HELD_OUT=1` and `EVAL_REGRESSION=1` add cases)
+- **Real conversations**: `npm run classifier:replay` classifies every message a contact sent in a JSON dump of `audit_log` rows, with the history the pipeline would have built, and lists where the verdict differs from what production recorded. `REPLAY_LOG`, `REPLAY_CONTACT`, `REPLAY_POLICY_FILE`, `REPLAY_CONTEXT_FILE`, `REPLAY_FROM_ID`, `OLLAMA_MODEL`, `OLLAMA_HOST`, `LLM_BASE_URL`, `LLM_API_KEY` and `LLM_MODEL` tune it; keep dumps under `data/replay/` (gitignored), they are real chats
 - **Buffer** (pure timers): `npm run buffer:test`
 - **Store** (SQLite, no WhatsApp): `npm run store:test`
 - **Moderation pipeline** (classifier + buffer + store, actions stubbed to console output): `npm run pipeline:test`

@@ -1,7 +1,7 @@
-import type { Ollama } from 'ollama';
+import type { LlmClient } from './llm-client.ts';
 import { loadPolicy } from './policy.ts';
-import { createOllamaClient } from './ollama-client.ts';
-import { getRawSetting, getNumberSetting } from '../store/settings.ts';
+import { classifierModel, createLlmClient } from './llm-client.ts';
+import { getNumberSetting } from '../store/settings.ts';
 import { reviewedLike } from './feedback-examples.ts';
 import type { ReviewedMessage } from './feedback-examples.ts';
 import type { Classification } from '../types.ts';
@@ -26,7 +26,7 @@ interface ClassifierInput {
 }
 
 interface ClassifierDependencies {
-  client?: Ollama;
+  client?: LlmClient;
   policy?: string;
 }
 
@@ -54,6 +54,9 @@ function responseSchema(userHasSpoken: boolean) {
   const properties = userHasSpoken ? { ...BANTER_PROPERTIES, ...VERDICT_PROPERTIES } : VERDICT_PROPERTIES;
   return { type: 'object', properties, required: Object.keys(properties) };
 }
+
+// A flagged verdict stands without a category: dropping it would let the message through over a missing label.
+const UNNAMED_CATEGORY = 'other';
 
 function userHasSpoken(history: ConversationMessage[]): boolean {
   return history.some((m) => m.from === 'me' && !m.automated);
@@ -176,21 +179,20 @@ function formatHistory(history: ConversationMessage[]): string {
  * must never delete/block on ok: false — see AGENTS.md's "Error handling".
  *
  * @param {{ message: string, history?: { from: 'me'|'them', text: string }[], model?: string, contactContext?: string, reviewed?: { text: string, acceptable: boolean, note?: string }[] }} input
- * @param {{ client?: Ollama, policy?: string }} [deps] - injectable for
- *   tests: `client` in place of a real Ollama connection, `policy` in place
+ * @param {{ client?: LlmClient, policy?: string }} [deps] - injectable for
+ *   tests: `client` in place of a real LLM connection, `policy` in place
  *   of reading the configured policy (which may not exist yet on a fresh
  *   install with no policy entered).
  * @returns {Promise<{ ok: true, flagged: boolean, category: string, reason: string } | { ok: false, error: string }>}
  */
 export async function classifyMessage(
-  { message, history = [], model = getRawSetting('OLLAMA_MODEL'), contactContext, reviewed = [] }: ClassifierInput,
+  { message, history = [], model = classifierModel(), contactContext, reviewed = [] }: ClassifierInput,
   { client, policy }: ClassifierDependencies = {},
 ): Promise<Classification> {
-  const ollama = client ?? createOllamaClient(getNumberSetting('CLASSIFIER_TIMEOUT_MS'));
-
   const userSpoke = userHasSpoken(history);
 
   try {
+    const ollama = client ?? createLlmClient(getNumberSetting('CLASSIFIER_TIMEOUT_MS'));
     const response = await ollama.chat({
       model,
       messages: [
@@ -201,22 +203,24 @@ export async function classifyMessage(
         },
       ],
       format: responseSchema(userSpoke),
+      requiredKeys: ['flagged'],
       options: { temperature: 0 },
     });
 
+    if (response.done_reason === 'length') throw new Error('classifier response was cut off');
     const parsed: unknown = JSON.parse(response.message.content);
     if (typeof parsed !== 'object' || parsed === null) {
       throw new Error(`malformed classifier response: ${response.message.content}`);
     }
     const result = parsed as Record<string, unknown>;
-    if (typeof result.flagged !== 'boolean' || typeof result.category !== 'string') {
+    if (typeof result.flagged !== 'boolean') {
       throw new Error(`malformed classifier response: ${response.message.content}`);
     }
 
     return {
       ok: true,
       flagged: result.flagged,
-      category: result.category,
+      category: typeof result.category === 'string' && result.category.trim() !== '' ? result.category : result.flagged ? UNNAMED_CATEGORY : 'none',
       reason: typeof result.reason === 'string' ? result.reason : '',
     };
   } catch (err) {
