@@ -11,21 +11,19 @@ import { SettingRow } from './SettingRow';
 
 interface BlockSectionProps {
   block: BlockState | null;
-  // Whether strikes can block this contact without the operator.
-  automatic: boolean;
   // False for the operator's own account, which WhatsApp can't block.
   canBlock: boolean;
   onBlock: (unblockAt: number | null) => Promise<void>;
   onUnblock: () => Promise<void>;
 }
 
-function describe(block: BlockState | null, automatic: boolean): string {
+function describe(block: BlockState | null): string {
   if (block) return block.unblockAt === null ? 'No end date. Lasts until you unblock.' : `Until ${formatTimestamp(block.unblockAt)}`;
-  return automatic ? 'Happens by itself when either strike counter reaches its limit. To block now, choose for how long.' : 'Strikes never block this contact. To block now, choose for how long.';
+  return 'Choose for how long.';
 }
 
 /** Whether a contact is blocked, and one-tap ways to change that. */
-export function BlockSection({ block, automatic, canBlock, onBlock, onUnblock }: BlockSectionProps) {
+export function BlockSection({ block, canBlock, onBlock, onUnblock }: BlockSectionProps) {
   const [pending, setPending] = useState(false);
   const [dateOpen, setDateOpen] = useState(false);
 
@@ -41,18 +39,16 @@ export function BlockSection({ block, automatic, canBlock, onBlock, onUnblock }:
   const blockUntil = (unblockAt: number | null) => run(() => onBlock(unblockAt));
 
   return (
-    <section aria-label="Block" className="rounded-xl border border-border bg-card px-4">
+    <section aria-label="Block" className="rounded-2xl bg-group px-4">
       <SettingRow
-        title={block ? 'Blocked' : 'Block'}
-        description={describe(block, automatic)}
+        title={block ? 'Blocked' : 'Block now'}
+        description={describe(block)}
         control={
           block ? (
             <GlassActionPill disabled={pending} onClick={() => run(onUnblock)}>
               Unblock
             </GlassActionPill>
-          ) : (
-            <span className="text-muted-foreground">Not blocked</span>
-          )
+          ) : null
         }
       />
       {canBlock && (

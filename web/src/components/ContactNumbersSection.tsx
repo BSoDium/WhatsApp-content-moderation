@@ -35,7 +35,7 @@ export function ContactNumbersSection({ contact, contacts, onMerge, onSeparate }
   }
 
   return (
-    <section aria-label="Numbers" className="rounded-xl border border-border bg-card px-4">
+    <section aria-label="Numbers" className="rounded-2xl bg-group px-4">
       <SettingRow
         title={numbers.length > 1 ? 'Numbers' : 'Number'}
         description={describe(contact, candidates)}

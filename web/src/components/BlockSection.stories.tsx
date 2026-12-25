@@ -15,15 +15,13 @@ const meta = {
       </div>
     ),
   ],
-  args: { block: null, automatic: true, canBlock: true, onBlock: fn(async () => {}), onUnblock: fn(async () => {}) },
+  args: { block: null, canBlock: true, onBlock: fn(async () => {}), onUnblock: fn(async () => {}) },
 } satisfies Meta<typeof BlockSection>;
 
 export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const NotBlocked: Story = {};
-
-export const NeverAutomatic: Story = { args: { automatic: false } };
 
 export const BlockedUntil: Story = { args: { block: { unblockAt: Date.now() + 20 * HOUR_MS } } };
 
