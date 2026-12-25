@@ -2202,6 +2202,18 @@ placeholders on the way. On phones Activity opens as far scrolled as the contact
 long as the tiles are in view. If something above the tiles differs, such as an error
 banner, `useTileGlide` slides them.
 
+**Activity's own cards continue that grid.** Its two tiles used to be twice as wide as the
+ones above, which put each number far from its label, and the categories hung beside them
+under a heading of their own, out of line. The second row now has the same columns, with
+the categories across two of them, titled inside the card and as tall as a tile.
+
+- The categories are a ring, because bars for five of them can't fit in a tile's height.
+  Its legend prints every count, so nobody has to compare the arcs by eye. It shows four
+  slices at most, the last one summing the rest.
+- The slices are greys: orange and red already mean a warning and an error on this page.
+- Spellings of one category are merged for display (`topCategories`). The classifier picks
+  the label freely, and "guilt-tripping" and "guilt_tripping" were counted apart.
+
 ## Settings, Policy and Activity as pages, not sheets
 
 The toolbar became tabs, but picking one still slid a modal sheet over the page and
@@ -2233,8 +2245,7 @@ more height for rows. Below 1400 px nothing changed.
   the narrowest window where that fits.
 - **Content stops at 1760 px**, where a row is as wide as it was in the old column.
 - **The other tabs share the width**, or the tab bar would jump on every switch.
-  Settings splits into two fixed columns, Activity puts its categories beside its own
-  two tiles, and the policy text keeps a readable line length inside a full-width field.
+  Settings splits into two fixed columns, and the policy text keeps a readable line length inside a full-width field.
 
 **Scroll bars float over the contents (`OverlayScrollArea`).** With a mouse plugged
 in, macOS draws classic bars: a pale strip beside every scrolling area, white even in
