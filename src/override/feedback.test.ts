@@ -242,5 +242,78 @@ test('the next message is not judged as a follow-up of a restored one, and comes
 
   assert.equal(input?.history.length, 1, 'the withdrawn warning is left out');
   assert.equal(input?.history[0].removedAs, undefined);
-  assert.deepEqual(input?.reviewed, [{ text: 'gros bisous', acceptable: true, note: 'just friendly' }]);
+  assert.deepEqual(input?.reviewed, [{ text: 'gros bisous', acceptable: true, mistake: true, note: 'just friendly' }]);
+});
+
+test('messages restored while the warning is being sent get the warning withdrawn, no strike and no block', async () => {
+  const contact = 'mid-send@s.whatsapp.net';
+  await burst(contact, ['first']);
+  const { calls, feedback } = whatsApp();
+  let blocked = 0;
+
+  const [id] = await burst(contact, ['second'], {
+    sendWarning: async () => {
+      const row = getAuditLog(contact).find((entry) => entry.message === 'second');
+      await feedback.give(row?.id ?? -1, 'false_positive');
+      return { key: { id: `W${++warningCount}`, fromMe: true } };
+    },
+    block: async () => blocked++,
+  });
+  assert.equal(getStrikeCount(contact), 1);
+  assert.equal(blocked, 0);
+
+  await feedback.retryPending();
+  assert.deepEqual(calls, ['restore second', `withdraw W${warningCount}`]);
+  assert.deepEqual(undoOf(contact, id), { strikeReverted: true, messageRestored: 'done', warningWithdrawn: 'done', contactUnblocked: null, keepingStrike: 0 });
+});
+
+test('a warning that became withdrawable while an undo was running is withdrawn by the same retry', async () => {
+  const contact = 'mid-restore@s.whatsapp.net';
+  let finishRestore = () => {};
+  const withdrawn: string[] = [];
+  const feedback = createFeedback({
+    sendToSelf: () => new Promise<void>((resolve) => (finishRestore = resolve)),
+    deleteForEveryone: async (_contactId, id) => withdrawn.push(id),
+    unblock: async () => {},
+    contactName: () => 'Alice',
+    answerWaitMs: 5,
+  });
+  await burst(contact, ['one'], {
+    sendWarning: async () => {
+      await feedback.give(getAuditLog(contact)[0].id, 'false_positive');
+      return { key: { id: `W${++warningCount}`, fromMe: true } };
+    },
+  });
+
+  const retried = feedback.retryPending();
+  finishRestore();
+  await retried;
+
+  assert.deepEqual(withdrawn, [`W${warningCount}`]);
+});
+
+test('a block goes once its own strike and the one that kept it in place are both undone', async () => {
+  const contact = 'two-mistakes@s.whatsapp.net';
+  await burst(contact, ['first']);
+  const [cause] = await burst(contact, ['second']);
+  const [later] = await burst(contact, ['third']);
+  const { feedback } = whatsApp();
+
+  await feedback.give(cause, 'false_positive');
+  assert.ok(getActiveBlock(contact), 'two strikes still count');
+  await feedback.give(later, 'false_positive');
+
+  assert.equal(getActiveBlock(contact), undefined);
+});
+
+test('undoing a strike that came after the block leaves the block alone', async () => {
+  const contact = 'after-block@s.whatsapp.net';
+  await burst(contact, ['first']);
+  await burst(contact, ['second']);
+  const [later] = await burst(contact, ['third']);
+  const { feedback } = whatsApp();
+
+  await feedback.give(later, 'false_positive');
+
+  assert.ok(getActiveBlock(contact));
 });
