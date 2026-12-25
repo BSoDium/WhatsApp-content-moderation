@@ -13,7 +13,7 @@ interface CategoriesCardProps {
 }
 
 // As tall as the text beside it: four legend rows in a narrow card, two in a wide one. The narrowest phones need the width for the names.
-const RING_SIZE = 'size-18 text-base @min-[18rem]:size-26 @min-[18rem]:text-xl @min-[24rem]:size-16 @min-[24rem]:text-sm';
+const RING_SIZE = 'size-18 text-base @min-[19rem]:size-26 @min-[19rem]:text-xl @min-[26rem]:size-16 @min-[26rem]:text-sm';
 
 // In a wide card the legend starts and ends where the content of the tile above its right half does.
 const LEGEND_WIDTH = '@min-[42rem]:w-[calc(50cqw-1.375rem)]';
@@ -25,12 +25,12 @@ export function CategoriesCard({ byCategory, className }: CategoriesCardProps) {
 
   return (
     <section className={cn('@container rounded-2xl bg-group p-3', className)} aria-busy={!byCategory}>
-      <div className="flex items-center justify-between gap-5 pr-1">
+      <div className="flex items-center justify-between gap-3 pr-1 @min-[19rem]:gap-5">
         {byCategory ? <CategoryDonut slices={slices} highlighted={highlighted} onHighlight={setHighlighted} className={RING_SIZE} /> : <Skeleton className={cn('shrink-0 rounded-full bg-foreground/10', RING_SIZE)} />}
         <div className={cn('min-w-0', LEGEND_WIDTH)}>
           <h2 className="truncate text-[0.9375rem] leading-5 font-medium text-muted-foreground">Most flagged categories</h2>
           {byCategory && slices.length === 0 && <p className="mt-1 text-sm">Nothing flagged yet</p>}
-          <ul className="mt-1 grid gap-x-6 text-sm leading-5 @min-[24rem]:grid-flow-col @min-[24rem]:grid-cols-[repeat(2,auto)] @min-[24rem]:grid-rows-2">
+          <ul className="mt-1 grid gap-x-6 text-sm leading-5 @min-[26rem]:grid-flow-col @min-[26rem]:grid-cols-[repeat(2,auto)] @min-[26rem]:grid-rows-2">
             {!byCategory &&
               SLICE_TONES.map((tone) => (
                 <li key={tone} className="flex h-5 items-center">
