@@ -1,6 +1,6 @@
 import { reportConnectionTrouble } from './serverReachability';
 
-const TOPICS = ['contacts', 'roster', 'settings', 'policy', 'audit-log', 'whatsapp'] as const;
+const TOPICS = ['contacts', 'roster', 'settings', 'policy', 'audit-log', 'rule-suggestion', 'whatsapp'] as const;
 const REOPEN_DELAY_MS = 5000;
 // EventSource.CLOSED, spelled out because the demo and Storybook replace the global with a stub.
 const CLOSED = 2;

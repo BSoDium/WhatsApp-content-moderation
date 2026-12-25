@@ -1,12 +1,13 @@
 import type { AuditLogEntry, AuditLogPage, BlockState, Contact, FeedbackKind, FeedbackUndo, OverrideCommand, RosterEntry, ServerStatus, Setting, Stats } from '@/lib/types';
 import { feedbackKinds, isRemoved } from '@/lib/feedback';
 import { DEMO_PEOPLE, SELF_ID, SELF_NAME, type DemoPerson } from './people';
+import { DemoRuleSuggestions } from './ruleSuggestions';
 import { demoTrace } from './trace';
 import { DEMO_POLICY_TEXT, DEMO_SETTINGS, validateSettingValue } from './settings';
 
 const SECRET_MASK = '••••••••';
 
-export type ControlTopic = 'contacts' | 'roster' | 'settings' | 'policy' | 'audit-log';
+export type ControlTopic = 'contacts' | 'roster' | 'settings' | 'policy' | 'audit-log' | 'rule-suggestion';
 
 export interface ContactState {
   person: DemoPerson;
@@ -60,6 +61,7 @@ export class DemoBackend {
   private settings: Setting[] = DEMO_SETTINGS.map((definition) => ({ ...definition }));
   private policy = DEMO_POLICY_TEXT;
   private nextId = 1;
+  readonly ruleSuggestions = new DemoRuleSuggestions(this);
 
   constructor(now: number, people: DemoPerson[] = DEMO_PEOPLE) {
     this.startedAt = now - (9 * 24 + 6) * 60 * 60 * 1000;
@@ -205,6 +207,10 @@ export class DemoBackend {
       totalClassifierErrors: classifierErrors,
       byCategory: [...categories].map(([category, count]) => ({ category, count })).sort((a, b) => b.count - a.count),
     };
+  }
+
+  ratedMessages(contactId?: string): AuditLogEntry[] {
+    return this.audit.filter((entry) => entry.feedback && (contactId === undefined || entry.contactId === contactId));
   }
 
   auditPage(params: URLSearchParams): AuditLogPage {

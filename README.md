@@ -160,6 +160,7 @@ A small model like `llama3.2:3b` matches concrete criteria and misses abstract o
 - Name the topics, words and requests to flag, including the words the contact would actually use (`mom, maman, mère`).
 - Describe what the message *does* ("asks me to call her", "asks for moral support") rather than what it is *related to* or *feels like*.
 - Keep each criterion separate, and say what to leave alone if a neighbouring topic keeps false-flagging.
+- Let the app write a first version: rate some verdicts in the activity list, then press **Suggest** under the policy or a contact's moderation context (see [Rule suggestions](#rule-suggestions)).
 - Test in shadow mode: send or replay real messages and read the Activity page's verdict and reason before turning real actions on.
 - When a verdict makes no sense, turn on **Debug mode** in Settings. Each new message in Activity then gets a button that shows exactly what the model was sent and what it answered.
 
@@ -202,6 +203,12 @@ Reacting 👎 to a warning from your own phone does all of this for every messag
 A step that fails, for instance because WhatsApp is disconnected, is tried again on each reconnect for two days. Feedback that restored a message is final; any other can be changed or taken back. Marking a message the classifier missed records the mistake but removes nothing and warns nobody.
 
 The classifier also learns from it, per contact (`src/classifier/feedback-match.ts`). The same text again gets your verdict without asking the model, except that a single word is never removed this way. Other wordings are compared with up to four of the verdicts you corrected, and adding a flag takes two comparisons that agree. `llama3.2:3b` still misses most paraphrases on new subjects. For something every contact should follow, write it in the policy.
+
+### Rule suggestions
+
+**Suggest**, on the Policy page or under a contact's moderation context, has the model write a rule from up to 20 messages you rated: every contact's for the policy, that contact's own otherwise. The real classifier then judges those messages with your saved rule and with the new one, plus up to 12 other recent messages, and you see both scores, what is still wrong and what else would change. **Use as draft** puts the rule in the editor; only **Save** changes anything.
+
+A suggestion runs on the server, so you can close the page. On a CPU it takes several minutes, and it always gives way: a message that needs judging cuts off the call in progress, which starts over once moderation has been quiet for three seconds. The **Rule suggestion model** setting picks a larger Ollama model for the writing, which is worth it: in tests `qwen2.5:7b` wrote relevant rules, though not always better scoring ones, and `llama3.2:3b` mostly poor ones. With an API as LLM provider, your rules, the rated messages with your notes, some other recent ones and the conversation around each go to that API, and the page names the host before you press the button. For the policy that covers every contact you rated, including ones no longer moderated. Calls to an API start at least four seconds apart, which leaves its rate limit to live moderation.
 
 ### Moderation pipeline and block/unblock scheduler
 
@@ -289,5 +296,5 @@ Designed to run comfortably on a mid-range machine — not as low as a Raspberry
 
 - [`docs/decisions.md`](docs/decisions.md) — durable design rationale and the full history behind decisions summarized above.
 - [`docs/roadmap.md`](docs/roadmap.md) — a one-time snapshot of the original build order, and the checklist for trusting this with a real contact.
-- [`docs/feedback-learning.md`](docs/feedback-learning.md) — a spec for learning moderation rules from labelled messages; a proposal, nothing built.
+- [`docs/feedback-learning.md`](docs/feedback-learning.md) — how rules are learned from labelled messages: what is built, and the original spec.
 - [`AGENTS.md`](AGENTS.md) — conventions for anyone (human or agent) contributing code to this repo.

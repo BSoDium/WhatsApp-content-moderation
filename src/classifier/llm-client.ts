@@ -3,6 +3,7 @@ import { createOllamaClient } from './ollama-client.ts';
 import { ollamaFormat } from './ollama-format.ts';
 import { createOpenAiClient } from './openai-client.ts';
 import { extractJsonReply } from './json-reply.ts';
+import { asLive, createBackgroundClient } from './background-client.ts';
 import { createLogger } from '../cli/logger.ts';
 import { getBoolSetting, getNumberSetting, getRawSetting } from '../store/settings.ts';
 import type { ModelExchange } from '../types.ts';
@@ -46,6 +47,9 @@ export type LlmProvider = 'ollama' | 'openai';
 
 const logger = createLogger('llm-client');
 
+// About 15 requests a minute, half of what free API plans commonly allow.
+const BACKGROUND_API_GAP_MS = 4000;
+
 export function configuredProvider(): LlmProvider {
   return getRawSetting('LLM_PROVIDER') === 'openai' ? 'openai' : 'ollama';
 }
@@ -54,10 +58,31 @@ export function classifierModel(): string {
   return getRawSetting(configuredProvider() === 'openai' ? 'LLM_MODEL' : 'OLLAMA_MODEL');
 }
 
-/** One provider's client with no fallback, every request bounded by `timeoutMs`. */
-export function createProviderClient(provider: LlmProvider, timeoutMs: number): LlmClient {
-  if (provider === 'ollama') return ollamaLlmClient(createOllamaClient(timeoutMs));
-  return createOpenAiClient({ baseUrl: getRawSetting('LLM_BASE_URL'), apiKey: getRawSetting('LLM_API_KEY'), timeoutMs });
+/** The host that messages are sent to when an API judges them, or null while everything stays on the local Ollama. */
+export function apiHost(): string | null {
+  if (configuredProvider() === 'ollama') return null;
+  const baseUrl = getRawSetting('LLM_BASE_URL').trim();
+  return URL.canParse(baseUrl) ? new URL(baseUrl).host : baseUrl;
+}
+
+/** One provider's client with no fallback, every request bounded by `timeoutMs` and ended early by `signal`. */
+export function createProviderClient(provider: LlmProvider, timeoutMs: number, signal?: AbortSignal): LlmClient {
+  if (provider === 'ollama') return ollamaLlmClient(createOllamaClient(timeoutMs, signal));
+  return createOpenAiClient({ baseUrl: getRawSetting('LLM_BASE_URL'), apiKey: getRawSetting('LLM_API_KEY'), timeoutMs, signal });
+}
+
+interface ConfiguredClientOptions {
+  timeoutMs: number;
+  apiTimeoutMs?: number;
+  fallbackModel?: string;
+  signal?: AbortSignal;
+}
+
+function createConfiguredClient({ timeoutMs, apiTimeoutMs = getNumberSetting('LLM_TIMEOUT_MS'), fallbackModel = getRawSetting('OLLAMA_MODEL'), signal }: ConfiguredClientOptions): LlmClient {
+  if (configuredProvider() === 'ollama') return createProviderClient('ollama', timeoutMs, signal);
+  const api = createProviderClient('openai', apiTimeoutMs, signal);
+  if (!getBoolSetting('LLM_FALLBACK')) return api;
+  return withFallback(api, () => createProviderClient('ollama', timeoutMs, signal), fallbackModel);
 }
 
 /**
@@ -67,11 +92,15 @@ export function createProviderClient(provider: LlmProvider, timeoutMs: number): 
  * is answered by `fallbackModel` on the local Ollama. `timeoutMs` bounds
  * Ollama; the API has the shorter LLM_TIMEOUT_MS.
  */
-export function createLlmClient(timeoutMs: number, fallbackModel = getRawSetting('OLLAMA_MODEL')): LlmClient {
-  if (configuredProvider() === 'ollama') return createProviderClient('ollama', timeoutMs);
-  const api = createProviderClient('openai', getNumberSetting('LLM_TIMEOUT_MS'));
-  if (!getBoolSetting('LLM_FALLBACK')) return api;
-  return withFallback(api, () => createProviderClient('ollama', timeoutMs), fallbackModel);
+export function createLlmClient(timeoutMs: number, fallbackModel?: string): LlmClient {
+  return asLive(createConfiguredClient({ timeoutMs, fallbackModel }));
+}
+
+/** The configured client for work that must never hold up live moderation, until `cancelled`. */
+export function createBackgroundLlmClient(options: Omit<ConfiguredClientOptions, 'signal'>, cancelled: AbortSignal): LlmClient {
+  const gapMs = configuredProvider() === 'openai' ? BACKGROUND_API_GAP_MS : 0;
+  const { chat } = createBackgroundClient((signal) => createConfiguredClient({ ...options, signal }), cancelled, { gapMs });
+  return { chat, listModels: () => createConfiguredClient(options).listModels() };
 }
 
 function errorMessage(err: unknown): string {

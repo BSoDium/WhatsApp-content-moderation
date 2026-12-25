@@ -117,6 +117,16 @@ export function handleDemoRequest(backend: DemoBackend, method: string, url: URL
     }
   }
 
+  if (segments.length === 2 && segments[0] === 'rules' && segments[1] === 'suggestion') {
+    const { ruleSuggestions } = backend;
+    if (method === 'POST') {
+      if (typeof body.scope !== 'string' || body.scope === '') return badRequest("scope must be 'global' or a contact id");
+      if (!ruleSuggestions.start(body.scope)) return { status: 409, body: { error: 'another rule suggestion is still running' } };
+    }
+    if (method === 'DELETE') ruleSuggestions.discard();
+    return { status: 200, body: ruleSuggestions.status() };
+  }
+
   if (method === 'POST' && segments.length === 1 && segments[0] === 'policy') {
     return typeof body.text === 'string' ? fromResult(backend.setPolicy(body.text)) : badRequest('text must be a string');
   }

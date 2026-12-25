@@ -1,5 +1,5 @@
 // Sample data for Storybook stories only; nothing under src/ imports this at runtime.
-import type { AuditLogEntry, ClassifierExchange, Contact, Feedback, RosterEntry, ServerStatus, SignedInUser, Setting, Stats } from './types';
+import type { AuditLogEntry, Contact, Feedback, RosterEntry, RuleSuggestion, ServerStatus, SignedInUser, Setting, Stats, ClassifierExchange } from './types';
 
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
@@ -267,4 +267,19 @@ export const FIXTURE_STATUS: ServerStatus = {
   serverTime: Date.now(),
   startedAt: Date.now() - (26 * HOUR_MS + 14 * MINUTE_MS),
   whatsapp: { status: 'open', since: Date.now() - 3 * HOUR_MS, statusCode: null, outage: null },
+};
+
+export const FIXTURE_RULE_SUGGESTION: Omit<Extract<RuleSuggestion, { status: 'ready' }>, 'scope'> = {
+  status: 'ready',
+  currentRule: 'Flag insults.',
+  candidate: 'Flag insults.\nFlag a message when the contact demands that I call back or answer right now ("call me", "réponds-moi").',
+  rationale: 'Adds the demands to answer that the messages you rated have in common.',
+  backtest: {
+    stillWrong: [{ auditLogId: 7, message: 'Still waiting for you to pick up…', nowFlagged: false }],
+    flips: [
+      { auditLogId: 12, message: 'Can you call me when you get a minute?', nowFlagged: true },
+      { auditLogId: 9, message: 'merci pour hier, bonne soirée', nowFlagged: false },
+    ],
+    summary: { labelled: 7, correctBefore: 3, correctNow: 6, failed: 0, checkedUnlabelled: 12 },
+  },
 };

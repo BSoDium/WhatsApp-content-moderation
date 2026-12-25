@@ -12,6 +12,7 @@ import { OverlayScrollArea } from './OverlayScrollArea';
 import { SaveButton } from './SaveButton';
 import { SelfModerationNotice } from './SelfModerationNotice';
 import { SettingRow } from './SettingRow';
+import { SuggestRule } from './SuggestRule';
 import { moderationState } from '@/lib/contact';
 import { blockCapSaveKey, callThresholdSaveKey } from '@/lib/contactSaveKeys';
 import type { SaveResult } from '@/lib/saveFeedback';
@@ -34,6 +35,7 @@ interface ContactDetailPanelProps {
   onSetCallNuisanceThreshold: (contactId: string, threshold: number | null) => Promise<boolean>;
   onSetBlockBackoffMax: (contactId: string, maxDurationMs: number | null) => Promise<boolean>;
   onViewHistory: (contactId: string) => void;
+  contactName?: (contactId: string) => string | undefined;
 }
 
 // Lets App.tsx check for unsaved state before a remount would silently lose the moderation-context draft.
@@ -207,7 +209,7 @@ function BlockBackoffMaxField({ contactId, maxDurationOverrideMs, effectiveMaxDu
 
 // Mounted with `key={contact.id}` so `message` resets on a new selection.
 export const ContactDetailPanel = forwardRef<ContactDetailPanelHandle, ContactDetailPanelProps>(function ContactDetailPanel(
-  { contact, entry, strikeLimits, onClose, onToggleMonitor, onRunCommand, onBlock, onSetEscalation, onSetContext, onSetCallNuisanceThreshold, onSetBlockBackoffMax, onViewHistory },
+  { contact, entry, strikeLimits, onClose, onToggleMonitor, onRunCommand, onBlock, onSetEscalation, onSetContext, onSetCallNuisanceThreshold, onSetBlockBackoffMax, onViewHistory, contactName },
   ref,
 ) {
   const [message, setMessage] = useState('');
@@ -433,6 +435,18 @@ export const ContactDetailPanel = forwardRef<ContactDetailPanelHandle, ContactDe
                 </div>
                 <SaveButton state={contextSave.state} canSave={contextDirty} onClick={saveContext} />
               </div>
+              <Separator className="my-3.5" />
+              <SuggestRule
+                scope={contact.id}
+                savedRule={savedContext}
+                disabled={contextSave.state === 'saving'}
+                draft={contextDirty ? contextDraft : null}
+                contactName={contactName}
+                onDraft={(rule) => {
+                  contextSave.reset();
+                  setContextDraft(rule);
+                }}
+              />
             </section>
           )}
         </div>

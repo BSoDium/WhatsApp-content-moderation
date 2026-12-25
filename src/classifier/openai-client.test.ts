@@ -262,6 +262,25 @@ test('a server that quotes the key back does not get it into the error', async (
   await assert.rejects(client({ apiKey: 'sk/a+b' }).chat({ model: 'm', messages: [] }), (err: Error) => !/a\+b|a%2Bb/.test(err.message));
 });
 
+test('what a background call learns about a model never changes how live calls ask it', async () => {
+  const ignoresSchema: Responder = ({ body }, res) => {
+    const isPlainJson = (body.response_format as { type: string }).type === 'json_object';
+    reply(res, 200, { choices: [{ message: { content: isPlainJson ? '{"flagged":true}' : 'Sure!' } }] });
+  };
+  const request = { model: 'shared-model', messages: [], format: SCHEMA };
+  const formats = () => seen.map(({ body }) => (body.response_format as { type: string }).type);
+  const background = () => client({ signal: new AbortController().signal });
+
+  responder = ignoresSchema;
+  await background().chat(request);
+  await background().chat(request);
+  assert.deepEqual(formats(), ['json_object'], 'a background call still remembers for the next one');
+
+  responder = (_seen, res) => reply(res, 200, { choices: [{ message: { content: '{"flagged":true}' } }] });
+  await client().chat(request);
+  assert.deepEqual(formats(), ['json_schema']);
+});
+
 test('onExchange hears about every request sent, with the body as sent and the raw reply', async () => {
   const heard = [];
   const rawReply = '```json\n{"flagged":true}\n```';

@@ -9,6 +9,7 @@ export const API_SETTINGS = ['LLM_BASE_URL', 'LLM_API_KEY', 'LLM_MODEL', 'LLM_TI
 export const MODEL_SETTINGS: Record<string, { inheritsClassifier: boolean }> = {
   OLLAMA_MODEL: { inheritsClassifier: false },
   WARNING_MODEL: { inheritsClassifier: true },
+  RULE_PROPOSER_MODEL: { inheritsClassifier: true },
 };
 
 export function pullCommand(model: string): string {

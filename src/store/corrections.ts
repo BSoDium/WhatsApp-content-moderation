@@ -196,13 +196,22 @@ export function getCorrectionsByAuditLogId(auditLogIds: number[]): Map<number, C
   return new Map(rows.map((row) => [row.audit_log_id, row]));
 }
 
-/** A contact's reviewed messages with their correction, newest feedback first. */
-export function listReviewedMessages(contactId: string, limit: number): { message: string; kind: CorrectionKind; note: string | null }[] {
+export interface ReviewedEntry {
+  auditLogId: number;
+  contactId: string;
+  message: string;
+  createdAt: number;
+  kind: CorrectionKind;
+  note: string | null;
+}
+
+/** Reviewed messages with their correction, newest feedback first, for one contact or, with undefined, all of them. */
+export function listReviewedMessages(contactId: string | undefined, limit: number): ReviewedEntry[] {
   return getOrm()
-    .select({ message: auditLog.message, kind: corrections.kind, note: corrections.note })
+    .select({ auditLogId: auditLog.id, contactId: auditLog.contact_id, message: auditLog.message, createdAt: auditLog.created_at, kind: corrections.kind, note: corrections.note })
     .from(corrections)
     .innerJoin(auditLog, eq(auditLog.id, corrections.audit_log_id))
-    .where(eq(corrections.contact_id, contactId))
+    .where(contactId === undefined ? undefined : eq(corrections.contact_id, contactId))
     .orderBy(desc(corrections.created_at), desc(corrections.id))
     .limit(limit)
     .all();
