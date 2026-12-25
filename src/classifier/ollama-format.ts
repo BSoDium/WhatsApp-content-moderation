@@ -16,11 +16,14 @@ function prefixed(name: string, position: number): string {
  * alphabetical order rather than the schema's own (ollama/ollama#18717). Left
  * alone, the classifier's "flagged" comes before the answers meant to lead to
  * it. Numbering the names keeps the order on any version; `restore` takes the
- * numbers off a reply. Free text gets a length limit.
+ * numbers off a reply. A lone field keeps its name, since it has no order to
+ * keep and a number can change a small model's answer. Free text gets a length
+ * limit.
  */
 export function ollamaFormat(format: object) {
   const { properties = {}, required = [] } = format as ObjectFormat;
-  const numbered = new Map(Object.keys(properties).map((name, i) => [name, prefixed(name, i)]));
+  const names = Object.keys(properties);
+  const numbered = new Map(names.length > 1 ? names.map((name, i) => [name, prefixed(name, i)]) : []);
   const originals = new Map([...numbered].map(([name, number]) => [number, name]));
   const rename = (name: string) => numbered.get(name) ?? name;
 

@@ -27,6 +27,14 @@ test('alphabetical order matches the order of the schema, past nine fields too',
   assert.deepEqual(format.required, sent);
 });
 
+test('a lone field keeps its name', () => {
+  const { format, restore } = ollamaFormat({ properties: { unwanted: { type: 'boolean' } }, required: ['unwanted'] });
+
+  assert.deepEqual(Object.keys(format.properties), ['unwanted']);
+  assert.deepEqual(format.required, ['unwanted']);
+  assert.equal(restore('{"unwanted":true}'), '{"unwanted":true}');
+});
+
 test('limits free text only, and keeps a limit the schema sets', () => {
   const { properties } = ollamaFormat(SCHEMA).format as { properties: Record<string, { maxLength?: number }> };
 
