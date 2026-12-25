@@ -88,10 +88,15 @@ for (const scenario of RUN_HELD_OUT ? HELD_OUT_SCENARIOS : SCENARIOS) {
 }
 
 if (RUN_REGRESSION) {
+  const corrected: ReviewedMessage[] = [];
+  for (const feedback of REGRESSION_REVIEWED) corrected.push(await asReviewed(feedback));
   // The worst case: every one of them counts as a correction, so all of them are compared.
-  const reviewed = REGRESSION_REVIEWED.map((feedback) => ({ ...feedback, mistake: true }));
+  const allMistakes = REGRESSION_REVIEWED.map((feedback) => ({ ...feedback, mistake: true }));
   const everyday = CONTACT_CONTEXT_EVAL_CASES.filter(({ expectFlagged }) => !expectFlagged);
-  for (const { message, expectFlagged, history } of [...EVAL_CASES, ...everyday]) await judge('regression', reviewed, message, expectFlagged, history);
+  for (const { message, expectFlagged, history } of [...EVAL_CASES, ...everyday]) {
+    await judge('regression', corrected, message, expectFlagged, history);
+    await judge('regression, all mistakes', allMistakes, message, expectFlagged, history);
+  }
 }
 
 console.log(`\n${model}`);
