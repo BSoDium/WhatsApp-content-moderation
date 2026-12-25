@@ -66,20 +66,25 @@ export function PolicyGhost() {
   );
 }
 
+/** The rows choose between a table and stacked lines by their container, so that is as wide as the page ends up, and they don't switch halfway. */
 export function MessagesGhost() {
   return (
-    <div className="flex flex-col gap-3">
+    <div className="@container flex flex-col gap-3">
       <div className="flex gap-2">
         <Skeleton className="h-8 w-36 bg-group" />
         <Skeleton className="h-8 w-32 bg-group" />
         <Skeleton className="h-8 flex-1 bg-group" />
       </div>
-      <div className="@container overflow-hidden rounded-2xl bg-group">
-        <Table className="table-fixed">
-          <TableBody>
-            <ActivityRowSkeletons />
-          </TableBody>
-        </Table>
+      <div className="[--ghost-width:100cqw]">
+        <div className="@container w-[calc(var(--page-width,100cqw+4rem)-4rem)]">
+          <div className="w-(--ghost-width) overflow-hidden rounded-2xl bg-group">
+            <Table className="table-fixed">
+              <TableBody>
+                <ActivityRowSkeletons />
+              </TableBody>
+            </Table>
+          </div>
+        </div>
       </div>
     </div>
   );
