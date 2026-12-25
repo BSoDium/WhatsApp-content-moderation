@@ -19,8 +19,8 @@ interface EntryFields {
   action: AuditAction;
 }
 
-function log(backend: DemoBackend, contactId: string, at: number, fields: EntryFields): void {
-  backend.record({
+function log(backend: DemoBackend, contactId: string, at: number, fields: EntryFields): AuditLogEntry {
+  return backend.record({
     contactId,
     direction: fields.direction ?? 'them',
     message: fields.message,
@@ -71,13 +71,14 @@ function baseBlockDuration(backend: DemoBackend, state: ContactState, at: number
   return Math.min(escalated, state.blockBackoffMaxOverrideMs ?? backend.settingNumber('BLOCK_BACKOFF_MAX_MS'));
 }
 
-function startBlock(backend: DemoBackend, state: ContactState, at: number, random: Random): void {
+function startBlock(backend: DemoBackend, state: ContactState, at: number, random: Random, causeEntryId?: number): void {
   const base = baseBlockDuration(backend, state, at);
   const jitterCap = backend.settingBool('BLOCK_BACKOFF') ? base * MAX_JITTER_SHARE : base;
   const jitter = Math.min(backend.settingNumber('BLOCK_JITTER_MS'), jitterCap);
   const duration = base + Math.round((random.next() * 2 - 1) * jitter);
   const unblockAt = at + Math.max(duration, 1);
   state.block = { unblockAt };
+  state.blockCause = causeEntryId === undefined ? null : { entryId: causeEntryId, strikeCount: state.strikeCount };
   state.blockHistory.push({ startedAt: at, endsAt: unblockAt });
   state.strikeCount = 0;
   state.lastStrikeAt = null;
@@ -135,9 +136,9 @@ export function ingestFlagged(backend: DemoBackend, contactId: string, template:
       state.strikeCount++;
       state.lastStrikeAt = at;
       state.lastWarnAt = at;
-      log(backend, contactId, at, { ...verdict, action: 'delete+warn' });
+      const opener = log(backend, contactId, at, { ...verdict, action: 'delete+warn' });
       log(backend, contactId, at + WARNING_DELAY_MS, { direction: 'me', message: random.pick(ENGLISH_HINT.test(template.message) ? GENERATED_WARNINGS.en : GENERATED_WARNINGS.fr), action: 'warning_sent' });
-      if (state.strikeCount >= backend.settingNumber('STRIKE_THRESHOLD')) startBlock(backend, state, at, random);
+      if (state.strikeCount >= backend.settingNumber('STRIKE_THRESHOLD')) startBlock(backend, state, at, random, opener.id);
     }
   }
   backend.emit('audit-log');

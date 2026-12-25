@@ -1,3 +1,4 @@
+import { jidNormalizedUser } from '@whiskeysockets/baileys';
 import type { WAMessageKey, WASocket } from '@whiskeysockets/baileys';
 
 // Split out of index.ts so test-actions.js can exercise these directly, without booting the classifier/buffer/pipeline.
@@ -14,6 +15,17 @@ export function deleteForMe(sock: WASocket, jid: string, key: WAMessageKey, time
 
 export function sendWarning(sock: WASocket, jid: string, text: string) {
   return sock.sendMessage(jid, { text });
+}
+
+/** Deletes a message this account sent, for everyone in the chat. */
+export function deleteForEveryone(sock: WASocket, jid: string, waMessageId: string) {
+  return sock.sendMessage(jid, { delete: { remoteJid: jid, fromMe: true, id: waMessageId } });
+}
+
+/** Without a link preview, which would have the server open whatever link the text carries. */
+export function sendToSelf(sock: WASocket, text: string) {
+  if (!sock.user) throw new Error('WhatsApp has not said which account this is yet');
+  return sock.sendMessage(jidNormalizedUser(sock.user.id), { text, linkPreview: null });
 }
 
 export function block(sock: WASocket, jid: string) {

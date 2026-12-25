@@ -5,6 +5,9 @@ import { generateWarningMessage } from '../classifier/warning-message.ts';
 import type { WarningReason } from '../classifier/warning-message.ts';
 import { getStrikeCount, recordStrike } from '../store/strikes.ts';
 import { logMessage, getAuditLog, getLastActionAt, setLoggedAction } from '../store/audit-log.ts';
+import { atomically } from '../store/atomically.ts';
+import { getCorrectionsByAuditLogId, undoStrikeRecordedLate } from '../store/corrections.ts';
+import { loadFeedbackExamples } from '../classifier/feedback-examples.ts';
 import { getMonitored } from '../store/monitored-contacts.ts';
 import { getRawSetting, getNumberSetting, getBoolSetting } from '../store/settings.ts';
 import { toConversationHistory } from './history.ts';
@@ -42,7 +45,7 @@ const MAX_DETAIL_ERROR_LENGTH = 120;
 interface Incident {
   texts: string[];
   reasons: WarningReason[];
-  openerRowId: number;
+  rowIds: number[];
 }
 
 /**
@@ -53,7 +56,9 @@ interface Incident {
  */
 function loadHistory(contactId: string, burstStart: number): ConversationMessage[] {
   const rows = getAuditLog(contactId, getNumberSetting('CLASSIFIER_HISTORY_LIMIT'), burstStart);
-  return toConversationHistory(rows, burstStart - getNumberSetting('REMOVED_CONTEXT_WINDOW_MS'));
+  const corrections = [...getCorrectionsByAuditLogId(rows.map((row) => row.id)).values()];
+  const wronglyRemoved = new Set(corrections.filter(({ kind }) => kind === 'false_positive').map((correction) => correction.audit_log_id));
+  return toConversationHistory(rows, burstStart - getNumberSetting('REMOVED_CONTEXT_WINDOW_MS'), wronglyRemoved);
 }
 
 // Per-contact promise chain so two bursts for the same contact never run handleBurst concurrently (see handleBurst's own JSDoc below).
@@ -146,6 +151,7 @@ async function runBurst(
   // Read once per burst, not once per message — a contact's context can't
   // change mid-burst since edits go through the roster, not this loop.
   const contactContext = getMonitored(contactId)?.context ?? undefined;
+  const reviewed = loadFeedbackExamples(contactId);
   // Same reasoning: read once so the warning text ("N strikes remain") and
   // the actual block decision below always agree, even if this setting is
   // edited mid-burst.
@@ -167,7 +173,7 @@ async function runBurst(
     const logIncoming = (classification: Classification, action: string): number =>
       logMessage({ contactId, direction: 'them', message: text, classification, action, createdAt: timestamp });
 
-    const classification = await classify({ message: text, history, contactContext });
+    const classification = await classify({ message: text, history, contactContext, reviewed });
     history.push({ from: 'them', text, removedAs: classification.ok && classification.flagged && !getBoolSetting('SHADOW_MODE') ? classification.category : undefined });
 
     if (!classification.ok) {
@@ -194,39 +200,53 @@ async function runBurst(
       continue;
     }
 
+    const rowId = logIncoming(classification, 'delete');
     if (incident) {
       incident.texts.push(text);
       incident.reasons.push({ category: classification.category, reason: classification.reason });
+      incident.rowIds.push(rowId);
     }
-    if (incidentOpen) {
-      logIncoming(classification, 'delete');
-      continue;
-    }
+    if (incidentOpen) continue;
 
     incidentOpen = true;
     incident = {
       texts: [text],
       reasons: [{ category: classification.category, reason: classification.reason }],
-      openerRowId: logIncoming(classification, 'delete'),
+      rowIds: [rowId],
     };
   }
 
   if (incident) {
     await refreshStaleBlock(contactId, strikeCount + 1, strikeThreshold, syncBlock);
-    const warning = await warnAboutIncident(contactId, incident, strikeCount + 1, strikeThreshold, recentContactTexts(history), { sendWarning, generateWarning });
+    const [openerRowId] = incident.rowIds;
+    const composed = await composeWarning(contactId, incident, strikeCount + 1, strikeThreshold, recentContactTexts(history), generateWarning);
+    // Writing a warning can take a minute on a CPU, long enough for the operator to have restored the messages from the control app.
+    if (isIncidentUndone(incident)) {
+      logger.info({ contactId }, 'removed messages were restored before the warning went out; no warning, no strike');
+      return { strikeCount };
+    }
+    const warning = await sendComposedWarning(contactId, composed, sendWarning);
     if (warning === null) {
-      setLoggedAction(incident.openerRowId, 'warn_failed');
+      setLoggedAction(openerRowId, 'warn_failed');
     } else {
-      strikeCount = recordStrike(contactId);
-      setLoggedAction(incident.openerRowId, 'delete+warn');
-      logMessage({
-        contactId,
-        direction: 'me',
-        message: warning.text,
-        classification: { ok: true, flagged: false, category: 'warning', reason: `automated warning sent (${warning.detail})` },
-        action: WARNING_SENT_ACTION,
+      strikeCount = atomically(() => {
+        setLoggedAction(openerRowId, 'delete+warn');
+        logMessage({
+          contactId,
+          direction: 'me',
+          message: warning.text,
+          classification: { ok: true, flagged: false, category: 'warning', reason: `automated warning sent (${warning.detail})` },
+          action: WARNING_SENT_ACTION,
+          waMessageId: warning.waMessageId,
+        });
+        return recordStrike(contactId);
       });
-      await maybeBlockContact(contactId, strikeCount, strikeThreshold, block, syncBlock);
+      // Sending can hang for a minute on a dropped connection, and feedback given meanwhile found no strike and no warning to undo.
+      if (undoStrikeRecordedLate(openerRowId)) {
+        logger.info({ contactId }, 'removed messages were restored while the warning was being sent; strike and warning undone');
+        return { strikeCount: getStrikeCount(contactId) };
+      }
+      await maybeBlockContact(contactId, strikeCount, strikeThreshold, block, syncBlock, openerRowId);
     }
   }
 
@@ -241,15 +261,20 @@ function recentContactTexts(history: ConversationMessage[]): string[] {
     .slice(0, LANGUAGE_FALLBACK_MESSAGES);
 }
 
-// Returns the text that went out, or null when the contact was never told; the fallback is used only when generation fails open, because the contact still has to learn their messages were removed.
-async function warnAboutIncident(
+function isIncidentUndone({ rowIds }: Incident): boolean {
+  const corrections = getCorrectionsByAuditLogId(rowIds);
+  return rowIds.every((id) => corrections.get(id)?.kind === 'false_positive');
+}
+
+// The fallback is used only when generation fails open, because the contact still has to learn their messages were removed.
+async function composeWarning(
   contactId: string,
   { texts, reasons }: Incident,
   strikeCount: number,
   strikeThreshold: number,
   recentMessages: string[],
-  { sendWarning, generateWarning }: Pick<Required<BurstActions>, 'sendWarning' | 'generateWarning'>,
-): Promise<{ text: string; detail: string } | null> {
+  generateWarning: Required<BurstActions>['generateWarning'],
+): Promise<{ text: string; detail: string }> {
   const warningResult = await generateWarning({
     message: texts.slice(0, LANGUAGE_SAMPLE_MESSAGES).join('\n'),
     recentMessages,
@@ -264,14 +289,30 @@ async function warnAboutIncident(
   }
   const warningText = warningResult.ok ? warningResult.text : getRawSetting('WARNING_MESSAGE');
   const detail = warningResult.ok ? (warningResult.detail ?? 'sent') : `fallback message; ${warningResult.error.slice(0, MAX_DETAIL_ERROR_LENGTH)}`;
+  return { text: warningText, detail };
+}
 
+// Null when the contact was never told.
+async function sendComposedWarning(
+  contactId: string,
+  { text, detail }: { text: string; detail: string },
+  sendWarning: BurstActions['sendWarning'],
+): Promise<{ text: string; detail: string; waMessageId: string | null } | null> {
+  let sent: unknown;
   try {
-    await sendWarning(contactId, warningText);
+    sent = await sendWarning(contactId, text);
   } catch (err) {
     logger.error({ contactId, warnError: String(err) }, 'sendWarning failed');
     return null;
   }
-  return { text: warningText, detail };
+  return { text, detail, waMessageId: sentMessageId(sent) };
+}
+
+// Baileys' sendMessage resolves to the sent message, whose key id is what a later reaction to the warning points at.
+function sentMessageId(sent: unknown): string | null {
+  if (typeof sent !== 'object' || sent === null || !('key' in sent)) return null;
+  const { key } = sent as { key?: { id?: unknown } };
+  return typeof key?.id === 'string' ? key.id : null;
 }
 
 function isWithinStrikeCooldown(contactId: string): boolean {

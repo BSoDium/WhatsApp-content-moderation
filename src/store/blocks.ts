@@ -6,12 +6,13 @@ import type { BlockRecord } from '../types.ts';
 /**
  * Opens a block record for a contact, due to expire at `unblockAt`
  * (a jittered timestamp — see docs/decisions.md "The block/unblock cycle is
- * itself a ban signal"), or never when it is null.
+ * itself a ban signal"), or never when it is null. `causeAuditLogId` is the
+ * message whose strike set it off, so undoing that strike can lift it.
  */
-export function createBlock(contactId: string, unblockAt: number | null): number {
+export function createBlock(contactId: string, unblockAt: number | null, causeAuditLogId: number | null = null): number {
   const { lastInsertRowid } = getOrm()
     .insert(blocks)
-    .values({ contact_id: contactId, blocked_at: Date.now(), unblock_at: unblockAt })
+    .values({ contact_id: contactId, blocked_at: Date.now(), unblock_at: unblockAt, cause_audit_log_id: causeAuditLogId })
     .run();
   return Number(lastInsertRowid);
 }
@@ -53,12 +54,14 @@ export function countActiveBlocks(): number {
 }
 
 /**
- * Moves the end of a block that is still active. Returns whether it was.
+ * Moves the end of a block that is still active. Returns whether it was. The
+ * block is the operator's own decision from then on, so it no longer ends with
+ * the strike that caused it.
  */
 export function setUnblockAt(blockId: number, unblockAt: number | null): boolean {
   const { changes } = getOrm()
     .update(blocks)
-    .set({ unblock_at: unblockAt })
+    .set({ unblock_at: unblockAt, cause_audit_log_id: null })
     .where(and(eq(blocks.id, blockId), isNull(blocks.unblocked_at)))
     .run();
   return changes > 0;

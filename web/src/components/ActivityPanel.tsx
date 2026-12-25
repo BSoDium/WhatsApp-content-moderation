@@ -16,7 +16,7 @@ interface ActivityPanelProps {
 
 // Remounted via a `key` in App.tsx so asking for another contact's history starts from fresh filters.
 export function ActivityPanel({ initialContactId, contacts, isDesktop, stats, statsError, onRefreshStats }: ActivityPanelProps) {
-  const { entries, nextBefore, loading, loadingMore, error, contactId, setContactId, action, setAction, searchInput, setSearchInput, refresh, loadMore } =
+  const { entries, nextBefore, loading, loadingMore, error, contactId, setContactId, action, setAction, searchInput, setSearchInput, refresh, loadMore, giveFeedback, removeFeedback } =
     useActivityData({ initialContactId });
 
   const loadError = error ?? statsError;
@@ -44,6 +44,8 @@ export function ActivityPanel({ initialContactId, contacts, isDesktop, stats, st
           searchInput={searchInput}
           onSearchInputChange={setSearchInput}
           onLoadMore={loadMore}
+          onGiveFeedback={giveFeedback}
+          onRemoveFeedback={removeFeedback}
         />
       </div>
     </Page>

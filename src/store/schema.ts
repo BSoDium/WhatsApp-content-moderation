@@ -1,4 +1,5 @@
-import { index, integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
+import type { CorrectionKind, UndoStep } from '../types.ts';
+import { index, integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 
 // Keys mirror the snake_case column names so selected rows already have src/types.ts's *Record shapes, which callers and the control app consume as-is.
 
@@ -6,6 +7,8 @@ export const strikes = sqliteTable('strikes', {
   contact_id: text().primaryKey(),
   count: integer().notNull().default(0),
   updated_at: integer().notNull(),
+  // When the strikes were last reset by hand, so a correction can tell that an older strike is already gone.
+  reset_at: integer(),
 });
 
 export const callStrikes = sqliteTable('call_strikes', {
@@ -25,6 +28,8 @@ export const blocks = sqliteTable(
     // null = no end date: only an unblock by hand ends it.
     unblock_at: integer(),
     unblocked_at: integer(),
+    // The message whose strike set off this block. null = blocked by hand, by calls, from the phone, or before this was recorded.
+    cause_audit_log_id: integer(),
   },
   (table) => [
     index('blocks_pending_idx').on(table.contact_id, table.unblocked_at),
@@ -46,11 +51,32 @@ export const auditLog = sqliteTable(
     error: text(),
     action: text().notNull(),
     created_at: integer().notNull(),
+    // WhatsApp's id for a warning this app sent, so a reaction to that warning can be traced back to it.
+    wa_message_id: text(),
   },
   (table) => [
     index('audit_log_contact_idx').on(table.contact_id, table.created_at),
+    index('audit_log_wa_message_idx').on(table.wa_message_id),
     index('audit_log_contact_cursor_idx').on(table.contact_id, table.id),
   ],
+);
+
+export const corrections = sqliteTable(
+  'corrections',
+  {
+    id: integer().primaryKey({ autoIncrement: true }),
+    audit_log_id: integer().notNull(),
+    contact_id: text().notNull(),
+    kind: text().$type<CorrectionKind>().notNull(),
+    note: text(),
+    strike_reverted: integer().notNull().default(0),
+    // Each step of the undo that WhatsApp has to carry out. null = nothing to do.
+    message_restored: text().$type<UndoStep>(),
+    warning_withdrawn: text().$type<UndoStep>(),
+    contact_unblocked: text().$type<UndoStep>(),
+    created_at: integer().notNull(),
+  },
+  (table) => [uniqueIndex('corrections_audit_log_idx').on(table.audit_log_id), index('corrections_contact_idx').on(table.contact_id, table.created_at)],
 );
 
 export const monitoredContacts = sqliteTable('monitored_contacts', {

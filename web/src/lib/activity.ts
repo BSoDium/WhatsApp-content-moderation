@@ -9,11 +9,14 @@ interface ActionMeta {
   className?: string;
 }
 
-// Red is reserved for classifier_error/action_failed; a delete is the system working as intended, not a failure needing an alarm color.
+// Red is reserved for failures (classifier_error and the *_failed actions); a delete is the system working as intended, not a failure needing an alarm color.
 export const ACTION_META: Record<AuditAction, ActionMeta> = {
   'delete+warn': { label: 'Deleted', badgeVariant: 'default' },
   delete: { label: 'Deleted (grouped)', badgeVariant: 'default', description: 'Deleted without a new strike or warning: same burst, or recently warned' },
+  delete_failed: { label: 'Delete failed', badgeVariant: 'destructive' },
+  warn_failed: { label: 'Warning failed', badgeVariant: 'destructive', description: 'Deleted, but the warning could not be sent, so no strike was recorded' },
   warning_sent: { label: 'Warning sent', badgeVariant: 'secondary' },
+  warning_withdrawn: { label: 'Warning undone', badgeVariant: 'outline', description: 'Every message it was about was restored' },
   outgoing: { label: 'Sent by you', badgeVariant: 'outline', description: 'Your own message, kept only as classifier context' },
   none: { label: 'Passed', badgeVariant: 'outline' },
   classifier_error: { label: 'Classifier error', badgeVariant: 'destructive' },
@@ -28,11 +31,18 @@ export const ACTION_META: Record<AuditAction, ActionMeta> = {
   call_shadow: { label: 'Shadow mode (call)', badgeVariant: 'secondary' },
 };
 
+// Shown in place of the action once feedback has undone it, or is about to.
+export const RESTORING_META: ActionMeta = { label: 'Restoring', badgeVariant: 'outline', description: 'Removed by mistake. Its text is still to be sent to your own chat' };
+export const RESTORED_META: ActionMeta = { label: 'Restored', badgeVariant: 'outline', description: 'Removed by mistake, then restored by you' };
+
 // Every value the filter's Select offers — the order they're listed in.
 export const ACTION_FILTER_OPTIONS: AuditAction[] = [
   'delete+warn',
   'delete',
+  'delete_failed',
+  'warn_failed',
   'warning_sent',
+  'warning_withdrawn',
   'outgoing',
   'none',
   'classifier_error',

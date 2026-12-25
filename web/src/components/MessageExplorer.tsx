@@ -6,6 +6,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Button } from '@/components/ui/button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Skeleton } from '@/components/ui/skeleton';
+import type { FeedbackActions } from './FeedbackButtons';
 import { ActivityRow, WIDE_COLUMNS_HIDDEN, WIDE_COLUMNS_SHOWN } from './ActivityRow';
 import { ACTION_FILTER_OPTIONS, actionMeta } from '@/lib/activity';
 import type { AuditLogEntry, Contact } from '@/lib/types';
@@ -27,7 +28,7 @@ function FullWidthCell({ className, children }: { className?: string; children: 
   );
 }
 
-interface MessageExplorerProps {
+interface MessageExplorerProps extends FeedbackActions {
   contacts: Contact[];
   entries: AuditLogEntry[];
   loading: boolean;
@@ -55,6 +56,8 @@ export function MessageExplorer({
   searchInput,
   onSearchInputChange,
   onLoadMore,
+  onGiveFeedback,
+  onRemoveFeedback,
 }: MessageExplorerProps) {
   const [contactMenuOpen, setContactMenuOpen] = useState(false);
   const contactName = contactId ? (contacts.find((contact) => contact.id === contactId)?.name ?? contactId) : 'All contacts';
@@ -134,7 +137,7 @@ export function MessageExplorer({
               </TableRow>
             )}
 
-            {!loading && entries.map((entry) => <ActivityRow key={entry.id} entry={entry} />)}
+            {!loading && entries.map((entry) => <ActivityRow key={entry.id} entry={entry} onGiveFeedback={onGiveFeedback} onRemoveFeedback={onRemoveFeedback} />)}
           </TableBody>
         </Table>
       </div>

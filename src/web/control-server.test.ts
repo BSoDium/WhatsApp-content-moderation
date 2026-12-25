@@ -144,6 +144,27 @@ function makeBlocks(activeCount = 0) {
   return { countActive: () => activeCount };
 }
 
+const FEEDBACK_VIEW = { kind: 'false_positive', note: null, createdAt: 5, undo: { strikeReverted: true, messageRestored: 'done', warningWithdrawn: 'pending', contactUnblocked: null, keepingStrike: 0 } };
+
+function makeFeedback(result = { ok: true, entry: { id: 4 } }) {
+  return {
+    given: [],
+    removed: [],
+    views: new Map([[4, FEEDBACK_VIEW]]),
+    view(entries) {
+      return new Map(entries.filter(({ id }) => this.views.has(id)).map(({ id }) => [id, this.views.get(id)]));
+    },
+    async give(auditLogId, kind, note) {
+      this.given.push({ auditLogId, kind, note });
+      return result;
+    },
+    remove(auditLogId) {
+      this.removed.push(auditLogId);
+      return result;
+    },
+  };
+}
+
 async function withServer(
   {
     manualOverride = makeOverride(),
@@ -151,6 +172,7 @@ async function withServer(
     profilePhotos = makeProfilePhotos(),
     monitoredContacts = makeMonitoredContacts(),
     auditLog = makeAuditLog(),
+    feedback = makeFeedback(),
     blocks = makeBlocks(),
     getSelfId = () => null,
     getConnectionState = () => ({ status: 'open', since: 1, statusCode: null, outage: null }),
@@ -164,10 +186,10 @@ async function withServer(
   } = {},
   run,
 ) {
-  const server = createControlServer({ manualOverride, contactDirectory, profilePhotos, monitoredContacts, auditLog, blocks, allowedLogin: openAccess ? undefined : ALLOWED, getSelfId, getConnectionState, allowSelf, listModels });
+  const server = createControlServer({ manualOverride, contactDirectory, profilePhotos, monitoredContacts, auditLog, feedback, blocks, allowedLogin: openAccess ? undefined : ALLOWED, getSelfId, getConnectionState, allowSelf, listModels });
   const port = await server.listen(0);
   try {
-    await run(`http://127.0.0.1:${port}`, { manualOverride, contactDirectory, profilePhotos, monitoredContacts, auditLog, blocks });
+    await run(`http://127.0.0.1:${port}`, { manualOverride, contactDirectory, profilePhotos, monitoredContacts, auditLog, feedback, blocks });
   } finally {
     await server.close();
   }
@@ -505,6 +527,7 @@ test('GET /api/audit-log returns entries with the contact name resolved and a ne
         error: null,
         action: 'delete+warn',
         createdAt: 200,
+        feedback: null,
       },
     ]);
     assert.equal(body.nextBefore, 2);
@@ -1043,4 +1066,60 @@ test('GET /api/ollama/models answers 502 when Ollama is unreachable', async () =
     assert.equal(res.status, 502);
     assert.deepEqual(await res.json(), { error: 'fetch failed' });
   });
+});
+
+function postFeedback(base, body, id = 4) {
+  return fetch(`${base}/api/audit-log/${id}/feedback`, { method: 'POST', headers: authHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify(body) });
+}
+
+test('GET /api/audit-log attaches the feedback given on an entry', async () => {
+  const auditLog = makeAuditLog([{ id: 4, contact_id: 'alice@s.whatsapp.net', direction: 'them', message: 'x', classification_ok: 1, flagged: 1, category: 'c', reason: 'r', error: null, action: 'delete+warn', created_at: 200 }]);
+
+  await withServer({ auditLog }, async (base) => {
+    const body = await (await fetch(`${base}/api/audit-log`, { headers: authHeaders() })).json();
+    assert.deepEqual(body.entries[0].feedback, FEEDBACK_VIEW);
+  });
+});
+
+test('POST /api/audit-log/:id/feedback records the feedback and returns what it undid', async () => {
+  const feedback = makeFeedback();
+
+  await withServer({ feedback }, async (base) => {
+    const res = await postFeedback(base, { kind: 'false_positive', note: ' was joking ' });
+    assert.equal(res.status, 200);
+    assert.deepEqual(await res.json(), { feedback: FEEDBACK_VIEW });
+    assert.deepEqual(feedback.given, [{ auditLogId: 4, kind: 'false_positive', note: 'was joking' }]);
+  });
+});
+
+test('POST /api/audit-log/:id/feedback rejects a bad id, an unknown kind and an over-long note', async () => {
+  const feedback = makeFeedback();
+
+  await withServer({ feedback }, async (base) => {
+    assert.equal((await postFeedback(base, { kind: 'false_positive' }, 'x')).status, 400);
+    assert.equal((await postFeedback(base, { kind: 'wrong' })).status, 400);
+    assert.equal((await postFeedback(base, { kind: 'false_negative', note: 'x'.repeat(501) })).status, 400);
+    assert.deepEqual(feedback.given, []);
+  });
+});
+
+test('DELETE /api/audit-log/:id/feedback takes the feedback back', async () => {
+  const feedback = makeFeedback();
+
+  await withServer({ feedback }, async (base) => {
+    const res = await fetch(`${base}/api/audit-log/4/feedback`, { method: 'DELETE', headers: authHeaders() });
+    assert.equal(res.status, 200);
+    assert.deepEqual(feedback.removed, [4]);
+  });
+});
+
+test('feedback refusals map to 404, 409 and 422', async () => {
+  const statuses = { 'not-found': 404, 'already-marked': 409, ineligible: 422 };
+
+  for (const [reason, status] of Object.entries(statuses)) {
+    await withServer({ feedback: makeFeedback({ ok: false, reason, error: reason }) }, async (base) => {
+      assert.equal((await postFeedback(base, { kind: 'false_positive' })).status, status);
+      assert.equal((await fetch(`${base}/api/audit-log/4/feedback`, { method: 'DELETE', headers: authHeaders() })).status, status);
+    });
+  }
 });

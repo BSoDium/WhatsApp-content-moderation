@@ -18,6 +18,7 @@ export interface BlockRecord {
   blocked_at: number;
   unblock_at: number | null;
   unblocked_at: number | null;
+  cause_audit_log_id: number | null;
 }
 
 export interface AuditLogRecord {
@@ -32,6 +33,7 @@ export interface AuditLogRecord {
   error: string | null;
   action: string;
   created_at: number;
+  wa_message_id: string | null;
 }
 
 export interface ContactRecord {
@@ -65,4 +67,23 @@ export interface SettingRecord {
   key: string;
   value: string;
   updated_at: number;
+}
+
+// The first two say the classifier was wrong, the last two that it was right.
+export type CorrectionKind = 'false_positive' | 'false_negative' | 'confirmed_flag' | 'confirmed_pass';
+
+// 'pending' is retried when WhatsApp reconnects, or when the same correction is sent again.
+export type UndoStep = 'pending' | 'done';
+
+export interface CorrectionRecord {
+  id: number;
+  audit_log_id: number;
+  contact_id: string;
+  kind: CorrectionKind;
+  note: string | null;
+  strike_reverted: number;
+  message_restored: UndoStep | null;
+  warning_withdrawn: UndoStep | null;
+  contact_unblocked: UndoStep | null;
+  created_at: number;
 }

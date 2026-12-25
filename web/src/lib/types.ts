@@ -81,7 +81,10 @@ export type AuditAction =
   | 'none'
   | 'delete+warn'
   | 'delete'
+  | 'delete_failed'
+  | 'warn_failed'
   | 'warning_sent'
+  | 'warning_withdrawn'
   | 'outgoing'
   | 'classifier_error'
   | 'action_failed'
@@ -93,6 +96,29 @@ export type AuditAction =
   | 'call_reject_failed'
   | 'call_warn_failed'
   | 'call_shadow';
+
+// The first two say the classifier was wrong, the last two that it was right.
+export type FeedbackKind = 'false_positive' | 'false_negative' | 'confirmed_flag' | 'confirmed_pass';
+
+// 'pending' means WhatsApp hasn't done it yet; null that there was nothing to do.
+export type UndoStep = 'pending' | 'done' | null;
+
+export interface FeedbackUndo {
+  strikeReverted: boolean;
+  messageRestored: UndoStep;
+  warningWithdrawn: UndoStep;
+  contactUnblocked: UndoStep;
+  // Other messages under the same warning that still justify its strike.
+  keepingStrike: number;
+}
+
+// Matches FeedbackView in src/override/feedback-view.ts. `undo` is set once the feedback restored a message, which makes it permanent.
+export interface Feedback {
+  kind: FeedbackKind;
+  note: string | null;
+  createdAt: number;
+  undo: FeedbackUndo | null;
+}
 
 export interface AuditLogEntry {
   id: number;
@@ -107,6 +133,7 @@ export interface AuditLogEntry {
   error: string | null;
   action: AuditAction;
   createdAt: number;
+  feedback?: Feedback | null;
 }
 
 export interface AuditLogPage {

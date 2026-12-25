@@ -15,6 +15,8 @@ const meta = {
     searchInput: '',
     onSearchInputChange: fn(),
     onLoadMore: fn(),
+    onGiveFeedback: async () => {},
+    onRemoveFeedback: async () => {},
   },
 } satisfies Meta<typeof MessageExplorer>;
 

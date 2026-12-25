@@ -70,8 +70,9 @@ export async function maybeBlockContact(
   strikeThreshold: number,
   block: (contactId: string) => Promise<unknown>,
   syncBlock?: (contactId: string) => Promise<void>,
+  causeAuditLogId?: number,
 ): Promise<boolean> {
-  return withContactLock(contactId, () => runMaybeBlockContact(contactId, strikeCount, strikeThreshold, block, syncBlock));
+  return withContactLock(contactId, () => runMaybeBlockContact(contactId, strikeCount, strikeThreshold, block, syncBlock, causeAuditLogId));
 }
 
 async function runMaybeBlockContact(
@@ -80,6 +81,7 @@ async function runMaybeBlockContact(
   strikeThreshold: number,
   block: (contactId: string) => Promise<unknown>,
   syncBlock?: (contactId: string) => Promise<void>,
+  causeAuditLogId?: number,
 ): Promise<boolean> {
   if (strikeCount < strikeThreshold) return false;
   if (getActiveBlock(contactId) && syncBlock) await runSyncBlock(contactId, syncBlock);
@@ -98,7 +100,7 @@ async function runMaybeBlockContact(
   try {
     await block(contactId);
     blockedOnWhatsApp = true;
-    createBlock(contactId, unblockAt);
+    createBlock(contactId, unblockAt, causeAuditLogId);
     emitControlEvent('roster');
     logger.info({ contactId, strikeCount, unblockAt }, 'contact blocked');
     return true;

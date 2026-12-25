@@ -2,9 +2,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiFetch } from './api';
 import { subscribeControlEvents } from './controlEvents';
 import { mergeLatestEntries } from './mergeLatestEntries';
-import type { AuditLogEntry, AuditLogPage } from './types';
+import type { AuditLogEntry, AuditLogPage, Feedback, FeedbackKind } from './types';
 
 const SEARCH_DEBOUNCE_MS = 300;
+// A restored message can change the rows around it: its warning, and the others that warning covered.
+const INCIDENT_SPAN = 25;
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -110,6 +112,42 @@ export function useActivityData({ initialContactId }: UseActivityDataOptions) {
     }
   }, [fetchPage, nextBefore]);
 
+  const patchEntries = useCallback((patches: AuditLogEntry[]) => {
+    const byId = new Map(patches.map((entry) => [entry.id, entry]));
+    setEntries((current) => current.map((entry) => byId.get(entry.id) ?? entry));
+  }, []);
+
+  const setFeedback = useCallback((entryId: number, feedback: Feedback | null) => {
+    setEntries((current) => current.map((entry) => (entry.id === entryId ? { ...entry, feedback } : entry)));
+  }, []);
+
+  const giveFeedback = useCallback(
+    async function giveFeedback(entryId: number, kind: FeedbackKind, note?: string): Promise<void> {
+      const { feedback } = await apiFetch<{ feedback: Feedback | null }>(`/api/audit-log/${entryId}/feedback`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ kind, note }),
+      });
+      setFeedback(entryId, feedback);
+      // The live update only refetches the first page, so rows paged in below it are brought up to date here.
+      if (!feedback?.undo || !pagedPastFirst.current) return;
+      try {
+        patchEntries((await fetchPage(entryId + INCIDENT_SPAN)).entries);
+      } catch (err: unknown) {
+        console.error("Couldn't refresh the rows around a restored message", err);
+      }
+    },
+    [fetchPage, patchEntries, setFeedback],
+  );
+
+  const removeFeedback = useCallback(
+    async function removeFeedback(entryId: number): Promise<void> {
+      await apiFetch(`/api/audit-log/${entryId}/feedback`, { method: 'DELETE' });
+      setFeedback(entryId, null);
+    },
+    [setFeedback],
+  );
+
   useEffect(() => {
     if (opened.current) loadPage();
     else refresh();
@@ -140,5 +178,7 @@ export function useActivityData({ initialContactId }: UseActivityDataOptions) {
     setSearchInput,
     refresh,
     loadMore,
+    giveFeedback,
+    removeFeedback,
   };
 }

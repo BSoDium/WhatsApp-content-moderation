@@ -7,8 +7,23 @@ const emitter = new EventEmitter();
 // listening to the same topics, not a leak.
 emitter.setMaxListeners(0);
 
+let heldTopics: Set<ControlEventTopic> | null = null;
+
 export function emitControlEvent(topic: ControlEventTopic): void {
-  emitter.emit('event', topic);
+  if (heldTopics) heldTopics.add(topic);
+  else emitter.emit('event', topic);
+}
+
+/** Delays every event emitted by the synchronous `run` until it returns or throws, each topic once. */
+export function holdControlEvents<T>(run: () => T): T {
+  const topics = new Set<ControlEventTopic>();
+  heldTopics = topics;
+  try {
+    return run();
+  } finally {
+    heldTopics = null;
+    for (const topic of topics) emitControlEvent(topic);
+  }
 }
 
 /**

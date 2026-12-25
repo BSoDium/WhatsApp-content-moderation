@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { FIXTURE_AUDIT_LOG, FIXTURE_CONTACTS, FIXTURE_ROSTER, FIXTURE_SETTINGS, FIXTURE_STATS, FIXTURE_STATUS, FIXTURE_USER } from '@/lib/fixtures';
+import { FIXTURE_AUDIT_LOG, FIXTURE_FEEDBACK_UNDONE, FIXTURE_CONTACTS, FIXTURE_ROSTER, FIXTURE_SETTINGS, FIXTURE_STATS, FIXTURE_STATUS, FIXTURE_USER } from '@/lib/fixtures';
 import type { RosterEntry } from '@/lib/types';
 import { withMockApi, type MockRoute } from '../.storybook/withMockApi';
 import { PUSH_ROUTES, withMockPush } from '../.storybook/withMockPush';
@@ -113,6 +113,8 @@ function controlDataRoutes(initialRoster: RosterEntry[]): MockRoute[] {
         return { text: policyText };
       },
     },
+    { method: 'POST', match: /^\/api\/audit-log\/\d+\/feedback$/, body: { feedback: FIXTURE_FEEDBACK_UNDONE } },
+    { method: 'DELETE', match: /^\/api\/audit-log\/\d+\/feedback$/, body: { feedback: null } },
     ...PUSH_ROUTES,
     { match: /^\/api\/audit-log/, body: { entries: FIXTURE_AUDIT_LOG, nextBefore: null } },
   ];
