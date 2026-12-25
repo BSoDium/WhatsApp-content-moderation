@@ -11,6 +11,7 @@ const { attachBlocklistSync } = await import('./blocklist-sync.ts');
 const { createBlock, getActiveBlock, getActiveBlocks, markUnblocked } = await import('../store/blocks.ts');
 const { getOrm } = await import('../store/db.ts');
 const { blocks, contacts } = await import('../store/schema.ts');
+const { mergeContacts } = await import('../store/contact-merge.ts');
 const { onControlEvent } = await import('../store/events.ts');
 
 after(() => {
@@ -196,4 +197,24 @@ test('reconcileContact does nothing for a contact with no active block', async (
   const { sock } = makeSocket({ fetchFails: true });
 
   await attachBlocklistSync(sock).reconcileContact('33600000011@s.whatsapp.net');
+});
+
+test('a merged contact stays blocked until none of their numbers is on the blocklist', async () => {
+  const [person, other] = ['33600000021@s.whatsapp.net', '33600000022@s.whatsapp.net'];
+  learnLid(person, '2121@lid');
+  learnLid(other, '2222@lid');
+  mergeContacts(person, other);
+  createBlock(person, Date.now() + 60 * MINUTE_MS);
+
+  const onlyOneLeft = makeSocket({ blocklist: ['2222@lid'], lidToPn: { '2121@lid': person } });
+  attachBlocklistSync(onlyOneLeft.sock);
+  onlyOneLeft.ev.emit('blocklist.update', { blocklist: ['2121@lid'], type: 'remove' });
+  await settle();
+  assert.ok(getActiveBlock(person));
+
+  const noneLeft = makeSocket({ blocklist: [], lidToPn: { '2222@lid': other } });
+  attachBlocklistSync(noneLeft.sock);
+  noneLeft.ev.emit('blocklist.update', { blocklist: ['2222@lid'], type: 'remove' });
+  await settle();
+  assert.equal(getActiveBlock(person), undefined);
 });

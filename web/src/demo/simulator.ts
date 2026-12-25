@@ -28,7 +28,7 @@ function moderatedPeople(backend: DemoBackend): DemoPerson[] {
   return backend
     .allContacts()
     .filter((state) => state.monitored && !state.paused && !state.block)
-    .map((state) => state.person);
+    .flatMap((state) => backend.numbersOf(state.person.id).map((id) => ({ ...state.person, id })));
 }
 
 function simulateFlagged(backend: DemoBackend, random: Random, now: number): void {

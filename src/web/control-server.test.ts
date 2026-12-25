@@ -140,6 +140,27 @@ function makeAuditLog(rows = []) {
   };
 }
 
+function makeMerging(links = {}) {
+  const calls = [];
+  return {
+    calls,
+    personOf: (contactId) => links[contactId] ?? contactId,
+    listMerged: () => {
+      const merged = new Map();
+      for (const [number, personId] of Object.entries(links)) merged.set(personId, [...(merged.get(personId) ?? []), number]);
+      return merged;
+    },
+    merge: async (contactId, other) => {
+      calls.push(['merge', contactId, other]);
+      return other.startsWith('refused') ? { ok: false, reason: 'failed', error: 'not connected' } : { ok: true, numbers: [contactId, other] };
+    },
+    separate: async (number) => {
+      calls.push(['separate', number]);
+      return { ok: true, numbers: [links[number]] };
+    },
+  };
+}
+
 function makeBlocks(activeCount = 0) {
   return { countActive: () => activeCount };
 }
@@ -192,6 +213,7 @@ async function withServer(
     ruleSuggestions = makeRuleSuggestions(),
     traces = { withTrace: () => new Set(), get: () => null },
     blocks = makeBlocks(),
+    merging = makeMerging(),
     getSelfId = () => null,
     getConnectionState = () => ({ status: 'open', since: 1, statusCode: null, outage: null }),
     allowSelf = false,
@@ -204,7 +226,7 @@ async function withServer(
   } = {},
   run,
 ) {
-  const server = createControlServer({ manualOverride, contactDirectory, profilePhotos, monitoredContacts, auditLog, feedback, ruleSuggestions, blocks, allowedLogin: openAccess ? undefined : ALLOWED, getSelfId, getConnectionState, allowSelf, listModels, traces });
+  const server = createControlServer({ manualOverride, contactDirectory, profilePhotos, monitoredContacts, auditLog, feedback, ruleSuggestions, blocks, allowedLogin: openAccess ? undefined : ALLOWED, getSelfId, getConnectionState, allowSelf, listModels, traces, merging });
   const port = await server.listen(0);
   try {
     await run(`http://127.0.0.1:${port}`, { manualOverride, contactDirectory, profilePhotos, monitoredContacts, auditLog, feedback, blocks });
@@ -382,8 +404,8 @@ test('GET /api/contacts merges the directory with the monitored flag', async () 
     assert.deepEqual(
       body.sort((a, b) => a.id.localeCompare(b.id)),
       [
-        { id: 'alice@s.whatsapp.net', name: 'Alice', monitored: true, isSelf: false, allowSelf: false, strikeCount: 2, block: null, photoUrl: null },
-        { id: 'bob@s.whatsapp.net', name: 'Bob', monitored: false, isSelf: false, allowSelf: false, strikeCount: 2, block: null, photoUrl: null },
+        { id: 'alice@s.whatsapp.net', name: 'Alice', monitored: true, isSelf: false, allowSelf: false, strikeCount: 2, block: null, photoUrl: null, numbers: ['alice@s.whatsapp.net'], lastMessageAt: null },
+        { id: 'bob@s.whatsapp.net', name: 'Bob', monitored: false, isSelf: false, allowSelf: false, strikeCount: 2, block: null, photoUrl: null, numbers: ['bob@s.whatsapp.net'], lastMessageAt: null },
       ],
     );
   });
@@ -401,8 +423,8 @@ test('GET /api/contacts marks the self contact via isSelf and reports the allowS
     assert.deepEqual(
       body.sort((a, b) => a.id.localeCompare(b.id)),
       [
-        { id: 'alice@s.whatsapp.net', name: 'Alice', monitored: false, isSelf: false, allowSelf: true, strikeCount: 2, block: null, photoUrl: null },
-        { id: 'me@s.whatsapp.net', name: 'Me', monitored: false, isSelf: true, allowSelf: true, strikeCount: 2, block: null, photoUrl: null },
+        { id: 'alice@s.whatsapp.net', name: 'Alice', monitored: false, isSelf: false, allowSelf: true, strikeCount: 2, block: null, photoUrl: null, numbers: ['alice@s.whatsapp.net'], lastMessageAt: null },
+        { id: 'me@s.whatsapp.net', name: 'Me', monitored: false, isSelf: true, allowSelf: true, strikeCount: 2, block: null, photoUrl: null, numbers: ['me@s.whatsapp.net'], lastMessageAt: null },
       ],
     );
   });
@@ -535,6 +557,7 @@ test('GET /api/audit-log returns entries with the contact name resolved and a ne
       {
         id: 2,
         contactId: 'alice@s.whatsapp.net',
+        chatId: null,
         contactName: 'Alice',
         direction: 'them',
         message: 'bad message',
@@ -1024,6 +1047,7 @@ test('close() resolves promptly even with a request in flight', async () => {
     },
   };
   const server = createControlServer({
+    merging: makeMerging(),
     manualOverride,
     contactDirectory: makeContactDirectory(),
     monitoredContacts: makeMonitoredContacts([{ contactId: 'alice@s.whatsapp.net', escalationEnabled: true, addedAt: 1 }]),
@@ -1181,5 +1205,69 @@ test('GET /api/audit-log says which entries have a trace, and /trace returns it'
       assert.equal((await fetch(`${base}/api/audit-log/${id}/trace`, { headers: authHeaders() })).status, 404);
     }
     assert.equal((await fetch(`${base}/api/audit-log/4/trace`)).status, 403);
+  });
+});
+
+const MERGED = { 'second@s.whatsapp.net': 'first@s.whatsapp.net' };
+
+function postNumbers(base, contactId, action, other) {
+  return fetch(`${base}/api/contacts/${encodeURIComponent(contactId)}/${action}`, {
+    method: 'POST',
+    headers: authHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ contactId: other }),
+  });
+}
+
+test('GET /api/contacts lists a merged contact once, with its numbers and latest activity', async () => {
+  const contactDirectory = makeContactDirectory([
+    { id: 'first@s.whatsapp.net', name: 'Alice', lastMessageAt: 1 },
+    { id: 'second@s.whatsapp.net', name: 'Alice', lastMessageAt: 5 },
+    { id: 'bob@s.whatsapp.net', name: 'Bob', lastMessageAt: null },
+  ]);
+  await withServer({ contactDirectory, merging: makeMerging(MERGED) }, async (base) => {
+    const contacts = await (await fetch(`${base}/api/contacts`, { headers: authHeaders() })).json();
+    assert.deepEqual(
+      contacts.map(({ id, numbers, lastMessageAt }) => ({ id, numbers, lastMessageAt })),
+      [
+        { id: 'first@s.whatsapp.net', numbers: ['first@s.whatsapp.net', 'second@s.whatsapp.net'], lastMessageAt: 5 },
+        { id: 'bob@s.whatsapp.net', numbers: ['bob@s.whatsapp.net'], lastMessageAt: null },
+      ],
+    );
+  });
+});
+
+test('a merged number stands for its person in roster actions and the audit log', async () => {
+  await withServer({ merging: makeMerging(MERGED) }, async (base, { manualOverride, auditLog }) => {
+    await postBlock(base, 'second@s.whatsapp.net', { unblockAt: null });
+    assert.deepEqual(manualOverride.calls, [['first@s.whatsapp.net', 'block', null]]);
+    await fetch(`${base}/api/audit-log?contactId=${encodeURIComponent('second@s.whatsapp.net')}`, { headers: authHeaders() });
+    assert.equal(auditLog.calls[0].contactId, 'first@s.whatsapp.net');
+  });
+});
+
+test('POST /api/contacts/:id/merge and separate pass the numbers on and report a refusal', async () => {
+  const merging = makeMerging(MERGED);
+  await withServer({ merging }, async (base) => {
+    assert.equal((await postNumbers(base, 'second@s.whatsapp.net', 'merge', 'bob@s.whatsapp.net')).status, 200);
+    assert.equal((await postNumbers(base, 'first@s.whatsapp.net', 'separate', 'second@s.whatsapp.net')).status, 200);
+    assert.deepEqual(merging.calls, [
+      ['merge', 'first@s.whatsapp.net', 'bob@s.whatsapp.net'],
+      ['separate', 'second@s.whatsapp.net'],
+    ]);
+    const failed = await postNumbers(base, 'first@s.whatsapp.net', 'merge', 'refused@s.whatsapp.net');
+    assert.equal(failed.status, 500);
+    assert.deepEqual(await failed.json(), { error: 'not connected' });
+  });
+});
+
+test('merging refuses groups, the own account and a number of someone else', async () => {
+  const merging = makeMerging(MERGED);
+  await withServer({ merging, getSelfId: () => 'me@s.whatsapp.net' }, async (base) => {
+    assert.equal((await postNumbers(base, 'first@s.whatsapp.net', 'merge', '123@g.us')).status, 400);
+    assert.equal((await postNumbers(base, 'first@s.whatsapp.net', 'merge', undefined)).status, 400);
+    assert.equal((await postNumbers(base, 'first@s.whatsapp.net', 'merge', 'me@s.whatsapp.net')).status, 400);
+    assert.equal((await postNumbers(base, 'me@s.whatsapp.net', 'merge', 'first@s.whatsapp.net')).status, 400);
+    assert.equal((await postNumbers(base, 'bob@s.whatsapp.net', 'separate', 'second@s.whatsapp.net')).status, 409);
+    assert.deepEqual(merging.calls, []);
   });
 });

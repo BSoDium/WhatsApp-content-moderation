@@ -1,4 +1,5 @@
-import { and, asc, desc, eq, gt, gte, inArray, lt, lte } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, gte, inArray, lt, lte, sql } from 'drizzle-orm';
+import type { SQL } from 'drizzle-orm';
 import { getOrm } from './db.ts';
 import { auditLog } from './schema.ts';
 import type { AuditLogRecord } from '../types.ts';
@@ -16,12 +17,17 @@ export interface Incident {
   removed: AuditLogRecord[];
 }
 
+// A warning goes to the chat it is about, so the numbers of a merged contact never share an incident.
+function inSameChat({ contact_id, chat_id }: AuditLogRecord): SQL | undefined {
+  return and(eq(auditLog.contact_id, contact_id), sql`${auditLog.chat_id} IS ${chat_id}`);
+}
+
 // A strike whose warning was never logged must not take the one of the next strike.
 function findWarningAfter(opener: AuditLogRecord): AuditLogRecord | undefined {
   const next = getOrm()
     .select()
     .from(auditLog)
-    .where(and(eq(auditLog.contact_id, opener.contact_id), inArray(auditLog.action, [...WARNING_ACTIONS, STRIKE_OPENER_ACTION]), gt(auditLog.id, opener.id)))
+    .where(and(inSameChat(opener), inArray(auditLog.action, [...WARNING_ACTIONS, STRIKE_OPENER_ACTION]), gt(auditLog.id, opener.id)))
     .orderBy(asc(auditLog.id))
     .limit(1)
     .get();
@@ -51,7 +57,7 @@ export function findIncident(row: AuditLogRecord): Incident | null {
   const opener = orm
     .select()
     .from(auditLog)
-    .where(and(eq(auditLog.contact_id, row.contact_id), eq(auditLog.action, STRIKE_OPENER_ACTION), lte(auditLog.id, row.id)))
+    .where(and(inSameChat(row), eq(auditLog.action, STRIKE_OPENER_ACTION), lte(auditLog.id, row.id)))
     .orderBy(desc(auditLog.id))
     .limit(1)
     .get();
@@ -61,7 +67,7 @@ export function findIncident(row: AuditLogRecord): Incident | null {
   const removed = orm
     .select()
     .from(auditLog)
-    .where(and(eq(auditLog.contact_id, row.contact_id), inArray(auditLog.action, REMOVED_ACTIONS), gte(auditLog.id, opener.id), lt(auditLog.id, warning.id)))
+    .where(and(inSameChat(row), inArray(auditLog.action, REMOVED_ACTIONS), gte(auditLog.id, opener.id), lt(auditLog.id, warning.id)))
     .orderBy(asc(auditLog.id))
     .all();
   return { opener, warning, removed };
@@ -83,7 +89,7 @@ export function findIncidentByWarning(warningWaMessageId: string): Incident | nu
   const opener = orm
     .select()
     .from(auditLog)
-    .where(and(eq(auditLog.contact_id, warning.contact_id), eq(auditLog.action, STRIKE_OPENER_ACTION), lt(auditLog.id, warning.id)))
+    .where(and(inSameChat(warning), eq(auditLog.action, STRIKE_OPENER_ACTION), lt(auditLog.id, warning.id)))
     .orderBy(desc(auditLog.id))
     .limit(1)
     .get();

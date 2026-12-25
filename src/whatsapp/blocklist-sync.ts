@@ -1,5 +1,6 @@
 import { createLogger } from '../cli/logger.ts';
 import { getActiveBlock, getActiveBlocks, markUnblocked } from '../store/blocks.ts';
+import { numbersOf, personOf } from '../store/contact-links.ts';
 import { emitControlEvent } from '../store/events.ts';
 import { canonicalContactId, lookupLid } from './contact-directory.ts';
 import type { WASocket } from '@whiskeysockets/baileys';
@@ -50,8 +51,11 @@ async function handleRemoved(sock: WASocket, jids: string[]): Promise<void> {
 
   for (const jid of jids) {
     for (const contactId of await contactIdsFor(sock, jid)) {
-      const block = active.get(contactId);
-      if (block) recordUnblocked(contactId, block.id, 'blocklist.update');
+      const block = active.get(personOf(contactId));
+      if (!block) continue;
+      // The other numbers of a merged contact may still be blocked, and closing the record would leave them so.
+      if (numbersOf(contactId).length > 1) await reconcileBlocks(sock, [block], 0);
+      else recordUnblocked(contactId, block.id, 'blocklist.update');
     }
   }
 }
@@ -65,20 +69,20 @@ async function fetchBlocklist(sock: WASocket): Promise<Set<string> | null> {
   }
 }
 
-async function reconcileBlocks(sock: WASocket, active: BlockRecord[]): Promise<void> {
-  const eligible = active.filter((block) => Date.now() - block.blocked_at > RECONCILE_GRACE_MS);
+async function reconcileBlocks(sock: WASocket, active: BlockRecord[], graceMs = RECONCILE_GRACE_MS): Promise<void> {
+  const eligible = active.filter((block) => Date.now() - block.blocked_at >= graceMs);
   if (eligible.length === 0) return;
 
   const blocklist = await fetchBlocklist(sock);
   if (!blocklist) return;
 
   for (const block of eligible) {
-    const jids = await jidsFor(sock, block.contact_id);
-    if (!block.contact_id.endsWith('@lid') && jids.length < 2) {
+    const numbers = await Promise.all(numbersOf(block.contact_id).map(async (number) => ({ number, jids: await jidsFor(sock, number) })));
+    if (numbers.some(({ number, jids }) => !number.endsWith('@lid') && jids.length < 2)) {
       logger.warn({ contactId: block.contact_id }, 'no @lid known for a blocked contact; cannot check it against the WhatsApp blocklist');
       continue;
     }
-    if (!jids.some((jid) => blocklist.has(jid))) recordUnblocked(block.contact_id, block.id, 'reconcile');
+    if (!numbers.some(({ jids }) => jids.some((jid) => blocklist.has(jid)))) recordUnblocked(block.contact_id, block.id, 'reconcile');
   }
 }
 

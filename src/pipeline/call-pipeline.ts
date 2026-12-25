@@ -9,6 +9,8 @@ import type { WACallEvent } from '@whiskeysockets/baileys';
 
 interface CallEvent {
   contactId: string;
+  // The number that called, when the contact has several.
+  chatId?: string;
   call: WACallEvent;
 }
 
@@ -63,13 +65,19 @@ export function pendingCallEvents(): Promise<unknown>[] {
   return [...contactQueues.values()];
 }
 
+interface Caller {
+  contactId: string;
+  chatId: string;
+}
+
 function errorMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
-function logCallEvent(contactId: string, call: WACallEvent, action: string, flagged: boolean = action === 'call_nuisance_warned'): void {
+function logCallEvent({ contactId, chatId }: Caller, call: WACallEvent, action: string, flagged: boolean = action === 'call_nuisance_warned'): void {
   logMessage({
     contactId,
+    chatId,
     direction: 'them',
     message: `[${call.isVideo ? 'video' : 'voice'} call]`,
     classification: { ok: true, flagged, category: 'call', reason: call.status },
@@ -83,9 +91,9 @@ function renderWarningMessage(strikeCount: number, strikeThreshold: number): str
     .replaceAll('{threshold}', String(strikeThreshold));
 }
 
-function shadowModeSkip(contactId: string, call: WACallEvent): boolean {
+function shadowModeSkip(caller: Caller, call: WACallEvent): boolean {
   if (!getBoolSetting('SHADOW_MODE')) return false;
-  logCallEvent(contactId, call, 'call_shadow');
+  logCallEvent(caller, call, 'call_shadow');
   return true;
 }
 
@@ -110,18 +118,19 @@ async function resolveWarningText(contactId: string, strikeCount: number, strike
   return fallback;
 }
 
-async function handleOffer(contactId: string, call: WACallEvent, actions: CallActions): Promise<void> {
+async function handleOffer(caller: Caller, call: WACallEvent, actions: CallActions): Promise<void> {
+  const { contactId, chatId } = caller;
   const { unansweredCount, strikeCount } = getCallState(contactId);
   const threshold = getEffectiveNuisanceThreshold(contactId);
   const isNuisance = unansweredCount >= threshold;
 
   if (getBoolSetting('SHADOW_MODE')) {
-    logCallEvent(contactId, call, 'call_shadow', isNuisance);
+    logCallEvent(caller, call, 'call_shadow', isNuisance);
     return;
   }
 
   if (!isNuisance) {
-    logCallEvent(contactId, call, 'call_received');
+    logCallEvent(caller, call, 'call_received');
     return;
   }
 
@@ -133,7 +142,7 @@ async function handleOffer(contactId: string, call: WACallEvent, actions: CallAc
   // rejectCall and sendWarning are independent of each other's outcome, run concurrently — mirrors moderation-pipeline.ts's delete+warn Promise.allSettled pair.
   const [rejectOutcome, warnOutcome] = await Promise.allSettled([
     autoReject ? actions.rejectCall(call.id, call.from) : Promise.resolve(undefined),
-    resolveWarningText(contactId, strikeCount + 1, strikeThreshold, actions).then((text) => actions.sendWarning(contactId, text)),
+    resolveWarningText(contactId, strikeCount + 1, strikeThreshold, actions).then((text) => actions.sendWarning(chatId, text)),
   ]);
 
   if (autoReject) {
@@ -143,42 +152,43 @@ async function handleOffer(contactId: string, call: WACallEvent, actions: CallAc
       restartUnansweredDecay(contactId);
     } else {
       logger.warn({ contactId, callId: call.id, error: errorMessage(rejectOutcome.reason) }, 'rejectCall failed; falling back to warning only');
-      logCallEvent(contactId, call, 'call_reject_failed');
+      logCallEvent(caller, call, 'call_reject_failed');
     }
   }
 
   if (warnOutcome.status === 'rejected') {
     logger.error({ contactId, error: errorMessage(warnOutcome.reason) }, 'sendWarning failed for nuisance call');
-    logCallEvent(contactId, call, 'call_warn_failed');
+    logCallEvent(caller, call, 'call_warn_failed');
     return;
   }
 
   const newStrikeCount = recordCallStrike(contactId);
-  logCallEvent(contactId, call, 'call_nuisance_warned');
+  logCallEvent(caller, call, 'call_nuisance_warned');
   await maybeBlockContact(contactId, newStrikeCount, strikeThreshold, actions.block, actions.syncBlock);
 }
 
-async function runCallEvent({ contactId, call }: CallEvent, actions: CallActions): Promise<void> {
+async function runCallEvent({ contactId, chatId = contactId, call }: CallEvent, actions: CallActions): Promise<void> {
+  const caller = { contactId, chatId };
   switch (call.status) {
     case 'offer':
-      return handleOffer(contactId, call, actions);
+      return handleOffer(caller, call, actions);
     case 'timeout':
       // Never one we rejected ourselves — a call we reject resolves as 'reject', not 'timeout'.
-      if (shadowModeSkip(contactId, call)) return;
+      if (shadowModeSkip(caller, call)) return;
       recordUnansweredCall(contactId);
-      logCallEvent(contactId, call, 'call_unanswered');
+      logCallEvent(caller, call, 'call_unanswered');
       return;
     case 'reject':
       if (rejectedCallIds.delete(call.id)) return; // echo of our own rejectCall — already counted at offer time
-      if (shadowModeSkip(contactId, call)) return; // declined manually on the phone instead
+      if (shadowModeSkip(caller, call)) return; // declined manually on the phone instead
       recordUnansweredCall(contactId);
-      logCallEvent(contactId, call, 'call_unanswered');
+      logCallEvent(caller, call, 'call_unanswered');
       return;
     case 'accept':
       rejectedCallIds.delete(call.id); // race cleanup — answered before our reject landed
-      if (shadowModeSkip(contactId, call)) return;
+      if (shadowModeSkip(caller, call)) return;
       recordAnsweredCall(contactId);
-      logCallEvent(contactId, call, 'call_answered');
+      logCallEvent(caller, call, 'call_answered');
       return;
     default:
       // 'ringing'/'preaccept'/'transport'/'relaylatency'/'terminate' — not signal-bearing for nuisance detection.

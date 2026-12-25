@@ -236,3 +236,31 @@ describe('rule suggestions', () => {
     expect(backend.ruleSuggestions.status().suggestion).toBeNull();
   });
 });
+
+describe('merging contacts', () => {
+  const [first, second] = DEMO_PEOPLE.filter(({ name }) => name === 'Océane Lacroix').map(({ id }) => id);
+  const historyOf = (backend: DemoBackend, contactId: string) => backend.auditPage(new URLSearchParams({ contactId, limit: '200' })).entries;
+
+  it('shows one contact with both histories, and gives each number its own back', () => {
+    const backend = createSeededBackend(NOW);
+    const before = [historyOf(backend, first), historyOf(backend, second)].map((entries) => entries.map(({ id }) => id));
+    expect(before[1].length).toBeGreaterThan(0);
+
+    expect(backend.merge(first, second)).toMatchObject({ ok: true, body: { numbers: [first, second] } });
+    expect(backend.listContacts(NOW).some(({ id }) => id === second)).toBe(false);
+    const merged = historyOf(backend, second);
+    expect(merged).toHaveLength(before[0].length + before[1].length);
+    expect(new Set(merged.map(({ chatId }) => chatId))).toEqual(new Set([first, second]));
+
+    expect(backend.separate(first, second)).toMatchObject({ ok: true });
+    expect([first, second].map((id) => historyOf(backend, id).map((entry) => entry.id))).toEqual(before);
+    expect(historyOf(backend, first).every(({ chatId }) => chatId === null)).toBe(true);
+  });
+
+  it('refuses the same contact twice and a number that is not merged', () => {
+    const backend = createSeededBackend(NOW);
+    expect(backend.separate(first, second)).toMatchObject({ ok: false, status: 409 });
+    backend.merge(first, second);
+    expect(backend.merge(second, first)).toMatchObject({ ok: false, status: 409 });
+  });
+});

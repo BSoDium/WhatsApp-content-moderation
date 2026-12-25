@@ -133,6 +133,10 @@ export function handleDemoRequest(backend: DemoBackend, method: string, url: URL
   if (method === 'POST' && segments.length === 2 && segments[0] === 'settings') {
     return typeof body.value === 'string' ? fromResult(backend.setSetting(segments[1], body.value)) : badRequest('value must be a string');
   }
+  if (method === 'POST' && segments.length === 3 && segments[0] === 'contacts' && (segments[2] === 'merge' || segments[2] === 'separate')) {
+    if (typeof body.contactId !== 'string') return badRequest('contactId must be an individual contact, not a group or broadcast list');
+    return fromResult(segments[2] === 'merge' ? backend.merge(segments[1], body.contactId) : backend.separate(segments[1], body.contactId));
+  }
   if (segments[0] === 'roster') {
     const response = handleRoster(backend, method, segments, body);
     if (response) return response;

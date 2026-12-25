@@ -14,6 +14,8 @@ export interface Contact {
   block?: BlockState | null;
   // A same-origin proxy path, never a raw WhatsApp CDN URL; the route can still 404, which the avatar falls back from.
   photoUrl?: string | null;
+  // Every number of a merged contact, starting with `id`.
+  numbers?: string[];
 }
 
 export interface RosterEntry {
@@ -147,6 +149,8 @@ export interface ClassifierExchange {
 export interface AuditLogEntry {
   id: number;
   contactId: string;
+  // The number it was exchanged with, set only when the contact has several.
+  chatId?: string | null;
   contactName: string;
   direction: 'me' | 'them';
   message: string;

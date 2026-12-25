@@ -2648,3 +2648,28 @@ spoke of "the user's name" without ever giving it.
 - **Measured on `llama3.2:3b`** over the 124 general cases, one run each: 23 wrong with
   a name and 25 without, of which 9 and 8 were wrong removals. Of the 18 cases that use
   a name, 3 are wrong either way, though not the same ones.
+
+## Merging the numbers of one person
+
+Someone with two numbers is two WhatsApp chats, so they had two rows, two strike counts
+and a block that only covered half of them. Two contacts can be merged from the panel.
+
+- **One contact stays the person, the other becomes one of their numbers**
+  (`contact_links`). Strikes, calls, blocks, settings and messages move to the person, so
+  the code that reads them needs no idea of merging. Each message keeps the number it came
+  from (`audit_log.chat_id`), and that is where its removal, warning and undo go.
+- **Only by hand.** The app points out contacts of the same name and never merges them
+  itself: two people can share a name, and a merge blocks both.
+- **A block covers every number.** If one is already blocked, merging blocks the other
+  first, and gives up when WhatsApp refuses. When only some numbers could be blocked, the
+  person counts as blocked, or nothing would ever unblock those. An unblock must reach
+  every number, or it is tried again. Unblocking one number from the phone leaves the
+  block in place until none is on WhatsApp's list.
+- **Strikes add up, the person's settings win.** Moderation is on if it was on for either,
+  and both contexts are kept.
+- **Separating gives a number its messages and the strikes they earned.** It starts with a
+  copy of the person's settings and running block. Past blocks and unanswered calls don't
+  say which number they came from, so they stay with the person.
+- **Work in flight is refiled.** Classifying takes seconds, and a merge can happen
+  meanwhile, so what a burst or a call recorded is moved afterwards if its number changed
+  hands.

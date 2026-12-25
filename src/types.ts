@@ -57,6 +57,7 @@ export interface BlockRecord {
 export interface AuditLogRecord {
   id: number;
   contact_id: string;
+  chat_id: string | null;
   direction: 'me' | 'them';
   message: string;
   classification_ok: number;

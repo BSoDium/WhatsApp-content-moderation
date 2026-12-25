@@ -91,4 +91,6 @@ export const DEMO_PEOPLE: DemoPerson[] = [
   person(67, 'Clara Hoffmann', 'colleague', false),
   person(68, 'Samuel Okafor', 'friend', false),
   person(69, 'Margaux Lefèvre', 'friend', false),
+  // A second number of the same person, to merge.
+  person(70, 'Océane Lacroix', 'harasser', true),
 ];
