@@ -1,4 +1,4 @@
-import type { CorrectionKind, UndoStep } from '../types.ts';
+import type { ClassifierExchange, CorrectionKind, ModelSource, UndoStep } from '../types.ts';
 import { index, integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 
 // Keys mirror the snake_case column names so selected rows already have src/types.ts's *Record shapes, which callers and the control app consume as-is.
@@ -53,6 +53,8 @@ export const auditLog = sqliteTable(
     created_at: integer().notNull(),
     // WhatsApp's id for a warning this app sent, so a reaction to that warning can be traced back to it.
     wa_message_id: text(),
+    // null = no model judged it, or it was logged before this was recorded.
+    judged_by: text({ mode: 'json' }).$type<ModelSource>(),
   },
   (table) => [
     index('audit_log_contact_idx').on(table.contact_id, table.created_at),
@@ -60,6 +62,12 @@ export const auditLog = sqliteTable(
     index('audit_log_contact_cursor_idx').on(table.contact_id, table.id),
   ],
 );
+
+// What the debug mode kept of the model calls behind an audit_log row.
+export const classifierTraces = sqliteTable('classifier_traces', {
+  audit_log_id: integer().primaryKey(),
+  exchanges: text({ mode: 'json' }).$type<ClassifierExchange[]>().notNull(),
+});
 
 export const corrections = sqliteTable(
   'corrections',

@@ -1,5 +1,5 @@
 // Sample data for Storybook stories only; nothing under src/ imports this at runtime.
-import type { AuditLogEntry, Contact, Feedback, RosterEntry, ServerStatus, SignedInUser, Setting, Stats } from './types';
+import type { AuditLogEntry, Contact, Feedback, RosterEntry, RuleSuggestion, ServerStatus, SignedInUser, Setting, Stats, ClassifierExchange, ModelSource } from './types';
 
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
@@ -121,6 +121,52 @@ export const FIXTURE_FEEDBACK_UNDONE: Feedback = {
   undo: { strikeReverted: true, messageRestored: 'done', warningWithdrawn: 'done', contactUnblocked: 'done', keepingStrike: 0 },
 };
 
+export const FIXTURE_TRACE: ClassifierExchange[] = [
+  {
+    purpose: 'verdict',
+    backend: 'ollama',
+    request: {
+      model: 'llama3.2:3b',
+      messages: [
+        { role: 'system', content: "You are a content moderation filter for one specific person's personal WhatsApp chat.\n\n# Policy\nFlag threats, insults and repeated demands after I asked to stop." },
+        { role: 'user', content: "# Recent conversation\nUser: please stop writing to me\nContact: we need to talk\n\n# Newest message to classify\nContact: Hey, I know you said to stop writing, but this is really the last time: you owe me money." },
+      ],
+      format: { type: 'object', properties: { '01_target': { type: 'string' }, '02_flagged': { type: 'boolean' } } },
+      options: { temperature: 0 },
+    },
+    reply: '{"01_is_mutual_banter":false,"02_words_addressing_user":"you owe me","03_target":"user","04_category":"harassment","05_reason":"the contact repeats a demand after being asked to stop","06_flagged":true}',
+    reasoning: null,
+    answeredBy: 'llama3.2:3b',
+    error: null,
+    durationMs: 5830,
+  },
+  {
+    purpose: 'feedback',
+    backend: 'ollama',
+    request: { model: 'llama3.2:3b', messages: [{ role: 'system', content: 'Compare two messages.' }, { role: 'user', content: 'Allowed: you owe me a coffee\nNew: you owe me money' }], options: { temperature: 0 } },
+    reply: '{"same_kind":false}',
+    reasoning: null,
+    answeredBy: 'llama3.2:3b',
+    error: null,
+    durationMs: 1120,
+  },
+];
+
+export const FIXTURE_SOURCE_LOCAL: ModelSource = { backend: 'ollama', model: 'llama3.2:3b', answeredBy: 'llama3.2:3b', host: null, router: null, fallbackError: null };
+
+export const FIXTURE_SOURCE_NAMED: ModelSource = {
+  backend: 'api',
+  model: 'gpt-oss-120b',
+  answeredBy: 'openai/gpt-oss-120b',
+  host: '127.0.0.1:3001',
+  router: { name: 'FreeLLMAPI', provider: 'groq' },
+  fallbackError: null,
+};
+
+export const FIXTURE_SOURCE_ROUTED: ModelSource = { ...FIXTURE_SOURCE_NAMED, model: 'auto', answeredBy: 'gemini-3.5-flash-lite', router: { name: 'FreeLLMAPI', provider: 'google' } };
+
+export const FIXTURE_SOURCE_FALLBACK: ModelSource = { ...FIXTURE_SOURCE_LOCAL, fallbackError: 'LLM provider returned 429: All models exhausted' };
+
 export const FIXTURE_AUDIT_LOG: AuditLogEntry[] = [
   {
     id: 7,
@@ -135,7 +181,9 @@ export const FIXTURE_AUDIT_LOG: AuditLogEntry[] = [
     reason: 'Repeated demands after being asked to stop, with an explicit threat to keep contacting the recipient daily',
     error: null,
     action: 'shadow',
+    judgedBy: FIXTURE_SOURCE_LOCAL,
     createdAt: Date.now() - 2 * MINUTE_MS,
+    hasTrace: true,
   },
   {
     id: 6,
@@ -149,6 +197,7 @@ export const FIXTURE_AUDIT_LOG: AuditLogEntry[] = [
     reason: 'Ordinary scheduling message',
     error: null,
     action: 'shadow',
+    judgedBy: FIXTURE_SOURCE_ROUTED,
     createdAt: Date.now() - 6 * MINUTE_MS,
   },
   {
@@ -163,6 +212,7 @@ export const FIXTURE_AUDIT_LOG: AuditLogEntry[] = [
     reason: 'Unsolicited investment link',
     error: null,
     action: 'delete+warn',
+    judgedBy: FIXTURE_SOURCE_NAMED,
     createdAt: Date.now() - 10 * MINUTE_MS,
   },
   {
@@ -177,6 +227,7 @@ export const FIXTURE_AUDIT_LOG: AuditLogEntry[] = [
     reason: null,
     error: null,
     action: 'none',
+    judgedBy: FIXTURE_SOURCE_FALLBACK,
     createdAt: Date.now() - 3 * HOUR_MS,
   },
   {
@@ -219,8 +270,27 @@ export const FIXTURE_AUDIT_LOG: AuditLogEntry[] = [
     reason: null,
     error: null,
     action: 'none',
+    judgedBy: FIXTURE_SOURCE_NAMED,
     createdAt: Date.now() - 48 * HOUR_MS,
   },
+];
+
+const FIXTURE_FLAGGED = FIXTURE_AUDIT_LOG[0];
+
+export const FIXTURE_AUDIT_LOG_LONG: AuditLogEntry[] = [
+  {
+    ...FIXTURE_FLAGGED,
+    id: 15,
+    contactName: 'Bartholomew Featherstonehaugh-Cavendish',
+    action: 'delete',
+    judgedBy: { ...FIXTURE_SOURCE_ROUTED, answeredBy: 'nvidia/llama-3.1-nemotron-ultra-253b-v1:free' },
+  },
+  { ...FIXTURE_FLAGGED, id: 14, action: 'delete+warn', judgedBy: FIXTURE_SOURCE_FALLBACK, hasTrace: false, feedback: FIXTURE_FEEDBACK_UNDONE },
+  { ...FIXTURE_AUDIT_LOG[1], id: 13, hasTrace: true, feedback: { kind: 'confirmed_pass', note: null, createdAt: Date.now() - MINUTE_MS, undo: null } },
+  { ...FIXTURE_AUDIT_LOG[3], id: 12, feedback: { kind: 'false_negative', note: null, createdAt: Date.now() - MINUTE_MS, undo: null } },
+  { ...FIXTURE_AUDIT_LOG[5], id: 11, action: 'call_nuisance_warned', message: '[video call]', error: null },
+  { ...FIXTURE_AUDIT_LOG[4], id: 10, action: 'warning_sent', message: 'Please stop calling repeatedly without a reply. This is strike 2 of 3.' },
+  { ...FIXTURE_AUDIT_LOG[2], id: 9, message: 'https://example.com/a-very-long-link-with-no-spaces/that-has-to-break/somewhere/in-the-middle-of-the-row?utm_source=storybook', createdAt: Date.now() - 400 * 24 * HOUR_MS },
 ];
 
 export const FIXTURE_USER: SignedInUser = {
@@ -235,4 +305,19 @@ export const FIXTURE_STATUS: ServerStatus = {
   serverTime: Date.now(),
   startedAt: Date.now() - (26 * HOUR_MS + 14 * MINUTE_MS),
   whatsapp: { status: 'open', since: Date.now() - 3 * HOUR_MS, statusCode: null, outage: null },
+};
+
+export const FIXTURE_RULE_SUGGESTION: Omit<Extract<RuleSuggestion, { status: 'ready' }>, 'scope'> = {
+  status: 'ready',
+  currentRule: 'Flag insults.',
+  candidate: 'Flag insults.\nFlag a message when the contact demands that I call back or answer right now ("call me", "réponds-moi").',
+  rationale: 'Adds the demands to answer that the messages you rated have in common.',
+  backtest: {
+    stillWrong: [{ auditLogId: 7, message: 'Still waiting for you to pick up…', nowFlagged: false }],
+    flips: [
+      { auditLogId: 12, message: 'Can you call me when you get a minute?', nowFlagged: true },
+      { auditLogId: 9, message: 'merci pour hier, bonne soirée', nowFlagged: false },
+    ],
+    summary: { labelled: 7, correctBefore: 3, correctNow: 6, failed: 0, checkedUnlabelled: 12 },
+  },
 };

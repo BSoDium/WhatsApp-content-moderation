@@ -176,3 +176,13 @@ test('logMessage returns the row id and setLoggedAction relabels that row only',
   const actions = Object.fromEntries(getAuditLog(contact).map((row) => [row.id, row.action]));
   assert.deepEqual(actions, { [first]: 'delete+warn', [second]: 'delete' });
 });
+
+test('logMessage keeps which model judged the message, and null when none did', () => {
+  const contact = 'judged@s.whatsapp.net';
+  const judgedBy = { backend: 'ollama' as const, model: 'small', answeredBy: 'small', host: null, router: null, fallbackError: '429' };
+  const entry = { contactId: contact, direction: 'them' as const, message: 'hi', action: 'none' };
+  logMessage({ ...entry, classification: { ok: true, flagged: false, category: 'none', reason: '', judgedBy } });
+  logMessage({ ...entry, classification: { ok: false, error: 'timeout' } });
+
+  assert.deepEqual(getAuditLogPage({ contactId: contact }).map((row) => row.judged_by), [null, judgedBy]);
+});

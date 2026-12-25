@@ -11,6 +11,8 @@ const logger = createLogger('settings');
 const DEFAULT_STRIKE_COOLDOWN_MS = 5 * 60 * 1000;
 const DEFAULT_STRIKE_DECAY_MS = 24 * 60 * 60 * 1000;
 const DEFAULT_MISSED_MESSAGE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+// A few MB, at 6 to 8 KB each with a short policy.
+export const MAX_CLASSIFIER_TRACES = 500;
 const DAYS_PER_WEEK = 7;
 const DEFAULT_BACKOFF_WEEK_MS = DAYS_PER_WEEK * DEFAULT_STRIKE_DECAY_MS;
 
@@ -93,7 +95,7 @@ export const SETTINGS: readonly SettingDef[] = [
     section: 'classifier',
     label: 'API model',
     description:
-      'The model that classifies messages, as the API names it. With FreeLLMAPI, auto:smart favours the most capable models available.',
+      'The model that classifies messages, as the API names it. With FreeLLMAPI, name one fast model, such as gpt-oss-120b: auto and auto:smart can pick one that takes over 40 seconds.',
     type: 'string',
     default: '',
   },
@@ -134,6 +136,24 @@ export const SETTINGS: readonly SettingDef[] = [
     default: 'llama3.2:3b',
   },
   {
+    key: 'RULE_PROPOSER_MODEL',
+    section: 'classifier',
+    label: 'Rule suggestion model',
+    description:
+      'Ollama model that writes a rule from the messages you reviewed. It only runs when you ask, so pick a larger one, such as a 7B: a 3B model writes poor rules. Leave blank to use the classifier model. An API writes rules with its own model, and this one stands in when it fails.',
+    type: 'string',
+    default: '',
+  },
+  {
+    key: 'RULE_PROPOSER_TIMEOUT_MS',
+    section: 'classifier',
+    label: 'Rule suggestion timeout (ms)',
+    description: 'How long to wait for the model, local or API, to write a rule before giving up.',
+    type: 'int',
+    default: '300000',
+    min: 1,
+  },
+  {
     key: 'CLASSIFIER_TIMEOUT_MS',
     section: 'classifier',
     label: 'Classifier timeout (ms)',
@@ -159,6 +179,14 @@ export const SETTINGS: readonly SettingDef[] = [
     type: 'int',
     default: '600000',
     min: 0,
+  },
+  {
+    key: 'CLASSIFIER_DEBUG',
+    section: 'classifier',
+    label: 'Debug mode',
+    description: `Keep exactly what the model was sent and what it answered, to see in Activity why a message was judged the way it was. Covers new messages only, and keeps the last ${MAX_CLASSIFIER_TRACES}.`,
+    type: 'bool',
+    default: '0',
   },
   {
     key: 'WARNING_GENERATED',

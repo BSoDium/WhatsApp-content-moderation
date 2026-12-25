@@ -1,5 +1,7 @@
 import { extractJsonReply, withoutReasoning } from './json-reply.ts';
+import { withTimeout } from './request-signal.ts';
 import type { ChatRequest, ChatResponse, InstalledModel, LlmClient } from './llm-client.ts';
+import type { ModelExchange, ModelSource } from '../types.ts';
 
 const ERROR_BODY_PREVIEW_CHARS = 200;
 const HTTP_BAD_REQUEST = 400;
@@ -9,26 +11,49 @@ const HTTP_UNPROCESSABLE = 422;
 const REFUSAL_STATUSES = new Set([HTTP_BAD_REQUEST, HTTP_NOT_FOUND, HTTP_UNPROCESSABLE]);
 // FreeLLMAPI answers 502 with this code when a model ignored the requested format.
 const FORMAT_IGNORED = /format_ignored/;
+// FreeLLMAPI alone sends this: '<provider>/<model>', or one word such as 'cache' when no provider was asked.
+const ROUTED_VIA_HEADER = 'x-routed-via';
 const REDACTED_KEY = '[key]';
 
 interface OpenAiClientConfig {
   baseUrl: string;
   apiKey: string;
   timeoutMs: number;
+  // Ends a request before its timeout. Only background work passes one.
+  signal?: AbortSignal;
 }
 
 interface CompletionResponse {
-  choices?: { message?: { content?: unknown }; finish_reason?: unknown }[];
+  model?: unknown;
+  // Servers name the reasoning field either way.
+  choices?: { message?: { content?: unknown; reasoning_content?: unknown; reasoning?: unknown }; finish_reason?: unknown }[];
+}
+
+function textOrNull(value: unknown): string | null {
+  return typeof value === 'string' && value !== '' ? value : null;
 }
 
 function withoutTrailingSlashes(url: string): string {
   return url.replace(/\/+$/, '');
 }
 
+function routerOf(headers: Headers): ModelSource['router'] {
+  const routedVia = headers.get(ROUTED_VIA_HEADER);
+  if (routedVia === null) return null;
+  const slash = routedVia.indexOf('/');
+  return { name: 'FreeLLMAPI', provider: slash > 0 ? routedVia.slice(0, slash) : null };
+}
+
+function hostOf(url: string): string | null {
+  return URL.canParse(url) ? new URL(url).host : null;
+}
+
 type Downgrade = 'json_mode' | 'no_response_format' | 'no_temperature' | 'max_completion_tokens';
 
 // Which request features a server/model pair has refused, so later calls skip the doomed first attempt instead of paying for it every time.
 const knownDowngrades = new Map<string, Set<Downgrade>>();
+// Kept apart, so a long background prompt that a model stumbles on never changes how live messages are judged.
+const backgroundDowngrades = new Map<string, Set<Downgrade>>();
 
 // Tried in order against a refusal's body: each names a parameter some servers or models reject (json_schema on many open servers, temperature and max_tokens on OpenAI reasoning models).
 const DOWNGRADE_TRIGGERS: readonly [Downgrade, RegExp][] = [
@@ -91,10 +116,11 @@ function nextDowngrade(errorBody: string, request: ChatRequest, applied: Readonl
  * non-2xx status or a reply with no text, like the Ollama client, so callers'
  * fail-open handling is identical for both.
  */
-export function createOpenAiClient({ baseUrl, apiKey: rawKey, timeoutMs }: OpenAiClientConfig): LlmClient {
+export function createOpenAiClient({ baseUrl, apiKey: rawKey, timeoutMs, signal: cancelled }: OpenAiClientConfig): LlmClient {
   const apiKey = rawKey.trim();
   const keySpellings = apiKey ? spellings(apiKey) : [];
   const root = withoutTrailingSlashes(baseUrl.trim());
+  const learned = cancelled ? backgroundDowngrades : knownDowngrades;
 
   // Error text reaches the logs and the Settings page, and some servers quote the key they refuse.
   function redacted(text: string): string {
@@ -119,22 +145,45 @@ export function createOpenAiClient({ baseUrl, apiKey: rawKey, timeoutMs }: OpenA
 
   // Sends the request, dropping whatever features the server says it refuses, and remembers each refusal.
   async function complete(request: ChatRequest, downgrades: Set<Downgrade>, cacheKey: string, signal: AbortSignal): Promise<ChatResponse> {
-    const send = () => call('/chat/completions', { method: 'POST', body: JSON.stringify(requestBody(request, downgrades)) }, signal);
+    let sent = { body: requestBody(request, downgrades), at: Date.now() };
+    const record = (outcome: Partial<Pick<ModelExchange, 'reply' | 'reasoning' | 'answeredBy' | 'error'>>) =>
+      request.onExchange?.({ backend: 'api', request: sent.body, reply: null, reasoning: null, answeredBy: null, error: null, ...outcome, durationMs: Date.now() - sent.at });
+    const recordingFailure = async <T>(attempt: Promise<T>): Promise<T> => {
+      try {
+        return await attempt;
+      } catch (err) {
+        record({ error: redacted(err instanceof Error ? err.message : String(err)) });
+        throw err;
+      }
+    };
+    const send = () => {
+      sent = { body: requestBody(request, downgrades), at: Date.now() };
+      return recordingFailure(call('/chat/completions', { method: 'POST', body: JSON.stringify(sent.body) }, signal));
+    };
 
     let res = await send();
     while (!res.ok) {
       const body = await res.text().catch(() => '');
+      record({ error: failure(res.status, body).message });
       const downgrade = REFUSAL_STATUSES.has(res.status) || FORMAT_IGNORED.test(body) ? nextDowngrade(body, request, downgrades) : null;
       if (!downgrade) throw failure(res.status, body);
       downgrades.add(downgrade);
-      knownDowngrades.set(cacheKey, new Set(downgrades));
+      learned.set(cacheKey, new Set(downgrades));
       res = await send();
     }
 
-    const choice = ((await res.json()) as CompletionResponse).choices?.[0];
+    const completion = (await recordingFailure(res.json())) as CompletionResponse;
+    const choice = completion.choices?.[0];
     const content = choice?.message?.content;
+    record({
+      reply: typeof content === 'string' ? content : null,
+      reasoning: textOrNull(choice?.message?.reasoning_content) ?? textOrNull(choice?.message?.reasoning),
+      answeredBy: textOrNull(completion.model),
+      error: typeof content === 'string' ? null : 'no message content',
+    });
     if (typeof content !== 'string') throw new Error('LLM provider returned no message content');
-    const result: ChatResponse = { message: { content } };
+    const source: ModelSource = { backend: 'api', model: request.model, answeredBy: textOrNull(completion.model), host: hostOf(root), router: routerOf(res.headers), fallbackError: null };
+    const result: ChatResponse = { message: { content }, source };
     if (choice?.finish_reason === 'length') result.done_reason = 'length';
     return result;
   }
@@ -143,9 +192,9 @@ export function createOpenAiClient({ baseUrl, apiKey: rawKey, timeoutMs }: OpenA
     async chat(request) {
       if (!request.model) throw new Error('API model is not set');
       // One budget for the whole call, retries included, so a call never outlasts the configured timeout.
-      const signal = AbortSignal.timeout(timeoutMs);
+      const signal = withTimeout(timeoutMs, cancelled);
       const cacheKey = `${root}|${request.model}`;
-      const downgrades = new Set(knownDowngrades.get(cacheKey));
+      const downgrades = new Set([...(knownDowngrades.get(cacheKey) ?? []), ...(learned.get(cacheKey) ?? [])]);
 
       const reply = await complete(request, downgrades, cacheKey, signal);
       if (request.format === undefined) return { ...reply, message: { content: withoutReasoning(reply.message.content) } };
@@ -159,7 +208,7 @@ export function createOpenAiClient({ baseUrl, apiKey: rawKey, timeoutMs }: OpenA
       const retried = await complete(request, downgrades, cacheKey, signal);
       const retriedJson = retried.done_reason === 'length' ? null : extractJsonReply(retried.message.content, request);
       if (retriedJson === null) return retried;
-      knownDowngrades.set(cacheKey, new Set(downgrades));
+      learned.set(cacheKey, new Set(downgrades));
       return { ...retried, message: { content: retriedJson } };
     },
 

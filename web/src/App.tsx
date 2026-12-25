@@ -122,6 +122,7 @@ function App() {
   useEffect(warmGlassControls, []);
 
   const selectedContact = contacts.find((contact) => contact.id === selectedId) ?? null;
+  const contactName = (contactId: string) => contacts.find((contact) => contact.id === contactId)?.name;
   // Driven by the id, not the resolved contact, so a deep-linked load doesn't animate open once contacts arrive. The contact belongs to the Contacts page: another page hides it, and coming back shows it again, draft included.
   const panelOpen = selectedId !== null && openPanel === null;
 
@@ -471,7 +472,7 @@ function App() {
                 />
               </div>
               {openPanel === 'settings' && <SettingsPanel isDesktop={isDesktop} />}
-              {openPanel === 'policy' && <PolicyEditor isDesktop={isDesktop} draft={policyDraft} onDraftChange={setPolicyDraft} />}
+              {openPanel === 'policy' && <PolicyEditor isDesktop={isDesktop} draft={policyDraft} onDraftChange={setPolicyDraft} contactName={contactName} />}
               {openPanel === 'activity' && <ActivityPanel key={activitySeq} isDesktop={isDesktop} initialContactId={activityContactId} contacts={contacts} stats={stats} statsError={statsError} onRefreshStats={refreshStats} />}
             </div>
           </motion.section>
@@ -520,6 +521,7 @@ function App() {
             onSetCallNuisanceThreshold={setCallNuisanceThreshold}
             onSetBlockBackoffMax={setBlockBackoffMax}
             onViewHistory={viewHistory}
+            contactName={contactName}
           />
           <BottomEdgeFade className="absolute" />
         </motion.section>

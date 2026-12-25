@@ -120,6 +120,30 @@ export interface Feedback {
   undo: FeedbackUndo | null;
 }
 
+// Matches src/types.ts.
+export interface ModelSource {
+  backend: 'ollama' | 'api';
+  // What the settings asked for, which a router such as FreeLLMAPI may answer with another model.
+  model: string;
+  answeredBy: string | null;
+  host: string | null;
+  router: { name: string; provider: string | null } | null;
+  // Set when the local model stood in for the API.
+  fallbackError: string | null;
+}
+
+// Matches ClassifierExchange in src/types.ts. What else a request holds depends on the backend.
+export interface ClassifierExchange {
+  purpose: 'verdict' | 'feedback';
+  backend: 'ollama' | 'api';
+  request: { model: string; messages: { role: string; content: string }[]; [setting: string]: unknown };
+  reply: string | null;
+  reasoning: string | null;
+  answeredBy: string | null;
+  error: string | null;
+  durationMs: number;
+}
+
 export interface AuditLogEntry {
   id: number;
   contactId: string;
@@ -133,7 +157,11 @@ export interface AuditLogEntry {
   error: string | null;
   action: AuditAction;
   createdAt: number;
+  // Null when no model judged it, or it is older than this record.
+  judgedBy?: ModelSource | null;
   feedback?: Feedback | null;
+  // Recorded in debug mode, and dropped after a while.
+  hasTrace?: boolean;
 }
 
 export interface AuditLogPage {
@@ -156,4 +184,29 @@ export interface ServerStatus {
   startedAt: number;
   serverTime: number;
   whatsapp: { status: WhatsAppStatus; since: number; statusCode: number | null; outage: WhatsAppOutage | null };
+}
+
+export interface JudgedMessage {
+  auditLogId: number;
+  message: string;
+  nowFlagged: boolean;
+}
+
+export interface RuleBacktest {
+  stillWrong: JudgedMessage[];
+  flips: JudgedMessage[];
+  summary: { labelled: number; correctBefore: number; correctNow: number; failed: number; checkedUnlabelled: number };
+}
+
+// Matches RuleSuggestionState in src/classifier/rule-suggestions.ts. `total` is 0 while the rule is being written.
+export type RuleSuggestion = { scope: string } & (
+  | { status: 'running'; checked: number; total: number }
+  | { status: 'failed'; error: string }
+  | { status: 'ready'; currentRule: string; candidate: string; rationale: string; backtest: RuleBacktest }
+);
+
+export interface RuleSuggestionStatus {
+  // Where the messages go when an API does the work, or null when it stays on the local Ollama.
+  apiHost: string | null;
+  suggestion: RuleSuggestion | null;
 }

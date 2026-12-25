@@ -55,7 +55,10 @@ test('posts the chat to /chat/completions with the key, mapped options and a JSO
     options: { temperature: 0.2, num_predict: 50, repeat_penalty: 1.1 },
   });
 
-  assert.deepEqual(result, { message: { content: '{"flagged":false}' } });
+  assert.deepEqual(result, {
+    message: { content: '{"flagged":false}' },
+    source: { backend: 'api', model: 'm', answeredBy: null, host: `127.0.0.1:${port}`, router: null, fallbackError: null },
+  });
   assert.equal(seen[0].method, 'POST');
   assert.equal(seen[0].url, '/v1/chat/completions');
   assert.equal(seen[0].authorization, 'Bearer sk-test');
@@ -260,4 +263,67 @@ test('a server that quotes the key back does not get it into the error', async (
 
   responder = (_seen, res) => res.writeHead(401).end(`sk\\/a+b ${encodeURIComponent('sk/a+b')}`);
   await assert.rejects(client({ apiKey: 'sk/a+b' }).chat({ model: 'm', messages: [] }), (err: Error) => !/a\+b|a%2Bb/.test(err.message));
+});
+
+test('what a background call learns about a model never changes how live calls ask it', async () => {
+  const ignoresSchema: Responder = ({ body }, res) => {
+    const isPlainJson = (body.response_format as { type: string }).type === 'json_object';
+    reply(res, 200, { choices: [{ message: { content: isPlainJson ? '{"flagged":true}' : 'Sure!' } }] });
+  };
+  const request = { model: 'shared-model', messages: [], format: SCHEMA };
+  const formats = () => seen.map(({ body }) => (body.response_format as { type: string }).type);
+  const background = () => client({ signal: new AbortController().signal });
+
+  responder = ignoresSchema;
+  await background().chat(request);
+  await background().chat(request);
+  assert.deepEqual(formats(), ['json_object'], 'a background call still remembers for the next one');
+
+  responder = (_seen, res) => reply(res, 200, { choices: [{ message: { content: '{"flagged":true}' } }] });
+  await client().chat(request);
+  assert.deepEqual(formats(), ['json_schema']);
+});
+
+test('onExchange hears about every request sent, with the body as sent and the raw reply', async () => {
+  const heard = [];
+  const rawReply = '```json\n{"flagged":true}\n```';
+  responder = ({ body }, res) =>
+    (body.response_format as { type: string }).type === 'json_schema'
+      ? reply(res, 400, { error: 'json_schema is not supported for sk-test' })
+      : reply(res, 200, { model: 'routed-model', choices: [{ message: { content: rawReply, reasoning_content: 'hmm' }, finish_reason: 'stop' }] });
+
+  await client().chat({ model: 'traced', messages: [{ role: 'user', content: 'hi' }], format: SCHEMA, onExchange: (exchange) => heard.push(exchange) });
+
+  assert.equal(heard.length, 2);
+  assert.match(heard[0].error, /returned 400/);
+  assert.deepEqual(JSON.parse(JSON.stringify(heard.map(({ request }) => request))), seen.map(({ body }) => body));
+  const { reply: answer, reasoning, answeredBy, error } = heard[1];
+  assert.deepEqual({ answer, reasoning, answeredBy, error }, { answer: rawReply, reasoning: 'hmm', answeredBy: 'routed-model', error: null });
+  assert.doesNotMatch(JSON.stringify(heard), /sk-test/);
+});
+
+test('onExchange hears about a request that never got a reply', async () => {
+  const heard = [];
+  responder = () => {};
+
+  await assert.rejects(client({ timeoutMs: 50 }).chat({ model: 'slow', messages: [], onExchange: (exchange) => heard.push(exchange) }));
+  assert.equal(heard.length, 1);
+  assert.equal(heard[0].reply, null);
+  assert.match(heard[0].error, /timeout|aborted/i);
+});
+
+test('says which model and provider FreeLLMAPI routed the request to', async () => {
+  const routedVia = async (header: string) => {
+    responder = (_seen, res) => {
+      res.setHeader('X-Routed-Via', header);
+      reply(res, 200, { model: 'openai/gpt-oss-120b', choices: [{ message: { content: 'ok' } }] });
+    };
+    return (await client().chat({ model: 'auto', messages: [] })).source;
+  };
+
+  const routed = await routedVia('groq/openai/gpt-oss-120b');
+  assert.equal(routed?.model, 'auto');
+  assert.equal(routed?.answeredBy, 'openai/gpt-oss-120b');
+  assert.deepEqual(routed?.router, { name: 'FreeLLMAPI', provider: 'groq' });
+  assert.deepEqual((await routedVia('cache'))?.router, { name: 'FreeLLMAPI', provider: null });
 });

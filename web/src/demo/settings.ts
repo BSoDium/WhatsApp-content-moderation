@@ -61,7 +61,7 @@ export const DEMO_SETTINGS: Setting[] = [
     section: 'classifier',
     label: 'API model',
     description:
-      'The model that classifies messages, as the API names it. With FreeLLMAPI, auto:smart favours the most capable models available.',
+      'The model that classifies messages, as the API names it. With FreeLLMAPI, name one fast model, such as gpt-oss-120b: auto and auto:smart can pick one that takes over 40 seconds.',
     type: 'string',
     default: '',
   }),
@@ -102,6 +102,24 @@ export const DEMO_SETTINGS: Setting[] = [
     default: 'llama3.2:3b',
   }),
   setting({
+    key: 'RULE_PROPOSER_MODEL',
+    section: 'classifier',
+    label: 'Rule suggestion model',
+    description:
+      'Ollama model that writes a rule from the messages you reviewed. It only runs when you ask, so pick a larger one, such as a 7B: a 3B model writes poor rules. Leave blank to use the classifier model. An API writes rules with its own model, and this one stands in when it fails.',
+    type: 'string',
+    default: '',
+  }),
+  setting({
+    key: 'RULE_PROPOSER_TIMEOUT_MS',
+    section: 'classifier',
+    label: 'Rule suggestion timeout (ms)',
+    description: 'How long to wait for the model, local or API, to write a rule before giving up.',
+    type: 'int',
+    default: '300000',
+    min: 1,
+  }),
+  setting({
     key: 'CLASSIFIER_TIMEOUT_MS',
     section: 'classifier',
     label: 'Classifier timeout (ms)',
@@ -127,6 +145,15 @@ export const DEMO_SETTINGS: Setting[] = [
     type: 'int',
     default: '600000',
     min: 0,
+  }),
+  setting({
+    key: 'CLASSIFIER_DEBUG',
+    section: 'classifier',
+    label: 'Debug mode',
+    description:
+      'Keep exactly what the model was sent and what it answered, to see in Activity why a message was judged the way it was. Covers new messages only, and keeps the last 500.',
+    type: 'bool',
+    default: '0',
   }),
   setting({
     key: 'WARNING_GENERATED',

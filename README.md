@@ -81,6 +81,7 @@ As well as that, or instead, you can use [ntfy](https://ntfy.sh): install it(htt
 A small web app hosted by the same process (`src/web/`) — this is where contacts actually get moderated, and the only way to add one to the roster. A scrollable list shows every contact Baileys has learned about so far (a contact who's never messaged and isn't in your phone's synced address book will only show up as a bare number), searchable by name or number, each with a switch that directly turns moderation on/off. Clicking a contact (not the switch) opens a detail panel — message and call strikes, each shown against its threshold, block controls (see [Blocking by hand](#blocking-by-hand)), a pause switch, an escalation switch (turn off auto-blocking for a contact you can't afford to actually block — the rest of moderation still runs), an unblock button, a **Reset** button that zeroes message strikes, call strikes and the unanswered-call count (worth pressing after an unblock, or the very next flag re-blocks them instantly), a "Message history" link into the activity page, an optional per-contact override of the nuisance call threshold and an optional **growing-block cap** (in hours; blank uses the global cap), and (once monitored) a **moderation context** field: free text folded into the classifier prompt for that contact only, alongside the global policy, written as concrete criteria — see [Writing rules the classifier can follow](#writing-rules-the-classifier-can-follow). The page follows the OS/browser's light/dark preference automatically, and a notice stays visible while shadow mode is on (in Settings, on the switch itself). The header's status popover shows the WhatsApp connection state, the app version, and who you're signed in as.
 
 - **Activity page** — roster-wide stats (monitored count, active blocks, messages flagged/deleted, warnings sent, classifier errors, most-flagged categories) and a filterable, paginated explorer over every logged message, including anything already deleted, since the audit log is the only remaining record of it.
+  Each verdict says where it came from: the service (Ollama, FreeLLMAPI or API), or the model itself when a router such as `auto` picked it. Press it for the exact model and, when the local model stood in, why the API gave no answer.
 - **Policy** — the global moderation policy the classifier judges every message against. Starts as a placeholder that tells the classifier to flag nothing — write a real one here before trusting this with a real contact.
 - **Settings** — every classifier/warning/strike/buffer/nuisance-call tuning knob, including shadow mode itself, grouped by area, saved on blur/toggle. Applies immediately.
 
@@ -139,13 +140,15 @@ At that address the control app can also be installed: **Add to Dock** or **Add 
 
 Uses a local [Ollama](https://ollama.com) model, bundled as a Compose service — no per-message API cost, runs entirely on the self-hosted machine. `llama3.2:3b` is the default (`docker compose exec ollama ollama pull llama3.2:3b`); change it, and the Ollama host, in the Settings page. It was chosen over the cheaper `llama3.2:1b` after the smaller model proved unreliable under JSON-schema-constrained output — see [`docs/decisions.md`](docs/decisions.md) for the comparison.
 
-For a stronger model than the machine can run, set the **LLM provider** to an OpenAI-compatible API (FreeLLMAPI, OpenRouter, vLLM, OpenAI...) and fill in its base URL, key and model. With FreeLLMAPI, `auto:smart` favours the most capable models available; when it runs on the same machine, its address is `http://127.0.0.1:3001/v1`, with no need to go through Tailscale. Turn off, on its Keys page, any provider you don't want reading these chats, and leave its response cache and compression off. Every classified message and its recent conversation then leave the machine for that service, so it is opt-in. When the API fails, is rate limited or answers something unusable, the message is judged by the local Ollama model instead (**Local fallback**), so an outage does not leave the chat unmoderated.
+For a stronger model than the machine can run, set the **LLM provider** to an OpenAI-compatible API (FreeLLMAPI, OpenRouter, vLLM, OpenAI...) and fill in its base URL, key and model. With FreeLLMAPI, name one fast model, such as `gpt-oss-120b`: `auto` and `auto:smart` can pick one that takes over 40 seconds. When it runs on the same machine, its address is `http://127.0.0.1:3001/v1`, with no need to go through Tailscale. Turn off, on its Keys page, any provider you don't want reading these chats, and leave its response cache and compression off. Every classified message and its recent conversation then leave the machine for that service, so it is opt-in. When the API fails, is rate limited or answers something unusable, the message is judged by the local Ollama model instead (**Local fallback**), so an outage does not leave the chat unmoderated.
 
 To pick a model on evidence, run the labelled test messages against several, using the provider, key and policy already saved in the app (write your policy first: until then, the model is told to flag nothing):
 
 ```sh
-docker compose exec -u node -e EVAL_HARD=1 -e EVAL_MODELS=auto:smart,auto:fast app npm run classifier:eval
+docker compose exec -u node -e EVAL_HARD=1 -e EVAL_MODELS=gpt-oss-120b app npm run classifier:eval
 ```
+
+A free tier may not last the whole run: about 80 messages used up a day of `gpt-oss-120b`. Messages that arrive after that are judged by the local model.
 
 Each verdict is structured JSON: who the message targets, whether it's mutual banter, and the flag itself. Mutual banter (the user teased first and the contact answered in kind) is let through, except for real threats, sexually explicit messages, pressure after a clear refusal, and any continuation of a message moderation already removed. The last few messages (**History limit**, 10 by default) are sent as context, including the user's own and earlier warnings.
 
@@ -158,7 +161,9 @@ A small model like `llama3.2:3b` matches concrete criteria and misses abstract o
 - Name the topics, words and requests to flag, including the words the contact would actually use (`mom, maman, mère`).
 - Describe what the message *does* ("asks me to call her", "asks for moral support") rather than what it is *related to* or *feels like*.
 - Keep each criterion separate, and say what to leave alone if a neighbouring topic keeps false-flagging.
+- Let the app write a first version: rate some verdicts in the activity list, then press **Suggest** under the policy or a contact's moderation context (see [Rule suggestions](#rule-suggestions)).
 - Test in shadow mode: send or replay real messages and read the Activity page's verdict and reason before turning real actions on.
+- When a verdict makes no sense, turn on **Debug mode** in Settings. Each new message in Activity then gets a button that shows exactly what the model was sent and what it answered.
 
 Example, on `llama3.2:3b`, for a contact whose messages about the operator's mother should be flagged:
 
@@ -199,6 +204,12 @@ Reacting 👎 to a warning from your own phone does all of this for every messag
 A step that fails, for instance because WhatsApp is disconnected, is tried again on each reconnect for two days. Feedback that restored a message is final; any other can be changed or taken back. Marking a message the classifier missed records the mistake but removes nothing and warns nobody.
 
 The classifier also learns from it, per contact (`src/classifier/feedback-match.ts`). The same text again gets your verdict without asking the model, except that a single word is never removed this way. Other wordings are compared with up to four of the verdicts you corrected, and adding a flag takes two comparisons that agree. `llama3.2:3b` still misses most paraphrases on new subjects. For something every contact should follow, write it in the policy.
+
+### Rule suggestions
+
+**Suggest**, on the Policy page or under a contact's moderation context, has the model write a rule from up to 20 messages you rated: every contact's for the policy, that contact's own otherwise. The real classifier then judges those messages with your saved rule and with the new one, plus up to 12 other recent messages, and you see both scores, what is still wrong and what else would change. **Use as draft** puts the rule in the editor; only **Save** changes anything.
+
+A suggestion runs on the server, so you can close the page. On a CPU it takes several minutes, and it always gives way: a message that needs judging cuts off the call in progress, which starts over once moderation has been quiet for three seconds. The **Rule suggestion model** setting picks a larger Ollama model for the writing, which is worth it: in tests `qwen2.5:7b` wrote relevant rules, though not always better scoring ones, and `llama3.2:3b` mostly poor ones. With an API as LLM provider, your rules, the rated messages with your notes, some other recent ones and the conversation around each go to that API, and the page names the host before you press the button. For the policy that covers every contact you rated, including ones no longer moderated. Calls to an API start at least four seconds apart, which leaves its rate limit to live moderation.
 
 ### Moderation pipeline and block/unblock scheduler
 
@@ -286,5 +297,5 @@ Designed to run comfortably on a mid-range machine — not as low as a Raspberry
 
 - [`docs/decisions.md`](docs/decisions.md) — durable design rationale and the full history behind decisions summarized above.
 - [`docs/roadmap.md`](docs/roadmap.md) — a one-time snapshot of the original build order, and the checklist for trusting this with a real contact.
-- [`docs/feedback-learning.md`](docs/feedback-learning.md) — a spec for learning moderation rules from labelled messages; a proposal, nothing built.
+- [`docs/feedback-learning.md`](docs/feedback-learning.md) — how rules are learned from labelled messages: what is built, and the original spec.
 - [`AGENTS.md`](AGENTS.md) — conventions for anyone (human or agent) contributing code to this repo.

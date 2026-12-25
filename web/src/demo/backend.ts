@@ -1,11 +1,14 @@
 import type { AuditLogEntry, AuditLogPage, BlockState, Contact, FeedbackKind, FeedbackUndo, OverrideCommand, RosterEntry, ServerStatus, Setting, Stats } from '@/lib/types';
 import { feedbackKinds, isRemoved } from '@/lib/feedback';
 import { DEMO_PEOPLE, SELF_ID, SELF_NAME, type DemoPerson } from './people';
+import { DemoRuleSuggestions } from './ruleSuggestions';
+import { demoModelSource } from './modelSource';
+import { demoTrace } from './trace';
 import { DEMO_POLICY_TEXT, DEMO_SETTINGS, validateSettingValue } from './settings';
 
 const SECRET_MASK = '••••••••';
 
-export type ControlTopic = 'contacts' | 'roster' | 'settings' | 'policy' | 'audit-log';
+export type ControlTopic = 'contacts' | 'roster' | 'settings' | 'policy' | 'audit-log' | 'rule-suggestion';
 
 export interface ContactState {
   person: DemoPerson;
@@ -37,6 +40,7 @@ const MAX_AUDIT_PAGE_LIMIT = 200;
 const MAX_CONTEXT_LENGTH = 500;
 const MAX_POLICY_LENGTH = 8000;
 const FLAGGED_DELETED_ACTIONS: ReadonlySet<string> = new Set(['delete+warn', 'delete']);
+const CLASSIFIED_ACTIONS: ReadonlySet<string> = new Set(['delete+warn', 'delete', 'shadow', 'none', 'classifier_error']);
 const CATEGORY_ACTIONS: ReadonlySet<string> = new Set(['delete+warn', 'delete', 'shadow']);
 
 export function decayUnanswered(backend: DemoBackend, state: ContactState, at: number): void {
@@ -58,6 +62,7 @@ export class DemoBackend {
   private settings: Setting[] = DEMO_SETTINGS.map((definition) => ({ ...definition }));
   private policy = DEMO_POLICY_TEXT;
   private nextId = 1;
+  readonly ruleSuggestions = new DemoRuleSuggestions(this);
 
   constructor(now: number, people: DemoPerson[] = DEMO_PEOPLE) {
     this.startedAt = now - (9 * 24 + 6) * 60 * 60 * 1000;
@@ -118,9 +123,21 @@ export class DemoBackend {
     return state.callThresholdOverride ?? this.settingNumber('NUISANCE_CALL_THRESHOLD');
   }
 
+  private modelSource(entryId: number) {
+    return demoModelSource((key) => this.settingValue(key), entryId);
+  }
+
   record(entry: NewAuditEntry): AuditLogEntry {
     const state = this.contacts.get(entry.contactId);
-    const full: AuditLogEntry = { ...entry, id: this.nextId++, contactName: state?.person.name ?? entry.contactId };
+    const id = this.nextId++;
+    const classified = CLASSIFIED_ACTIONS.has(entry.action);
+    const full: AuditLogEntry = {
+      ...entry,
+      id,
+      contactName: state?.person.name ?? entry.contactId,
+      judgedBy: classified && entry.classificationOk ? this.modelSource(id) : null,
+      hasTrace: this.settingBool('CLASSIFIER_DEBUG') && classified,
+    };
     this.audit.push(full);
     if (state && entry.action !== 'warning_sent') state.lastMessageAt = Math.max(state.lastMessageAt ?? 0, entry.createdAt);
     return full;
@@ -205,6 +222,10 @@ export class DemoBackend {
     };
   }
 
+  ratedMessages(contactId?: string): AuditLogEntry[] {
+    return this.audit.filter((entry) => entry.feedback && (contactId === undefined || entry.contactId === contactId));
+  }
+
   auditPage(params: URLSearchParams): AuditLogPage {
     const requested = Number(params.get('limit'));
     const limit = Number.isInteger(requested) && requested > 0 ? Math.min(requested, MAX_AUDIT_PAGE_LIMIT) : DEFAULT_AUDIT_PAGE_LIMIT;
@@ -226,6 +247,12 @@ export class DemoBackend {
     const hasMore = matching.length > limit;
     const entries = hasMore ? matching.slice(0, limit) : matching;
     return { entries, nextBefore: hasMore ? entries[entries.length - 1].id : null };
+  }
+
+  trace(entryId: number): CommandResult {
+    const entry = this.audit.find((candidate) => candidate.id === entryId);
+    if (!entry?.hasTrace) return { ok: false, status: 404, error: 'nothing was recorded for this message' };
+    return { ok: true, body: { exchanges: demoTrace(entry, this.policy, entry.judgedBy ?? this.modelSource(entry.id)) } };
   }
 
   giveFeedback(entryId: number, kind: FeedbackKind, note: string | undefined, now = Date.now()): CommandResult {

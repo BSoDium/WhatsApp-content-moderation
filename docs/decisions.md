@@ -2202,6 +2202,18 @@ placeholders on the way. On phones Activity opens as far scrolled as the contact
 long as the tiles are in view. If something above the tiles differs, such as an error
 banner, `useTileGlide` slides them.
 
+**Activity's own cards continue that grid.** Its two tiles used to be twice as wide as the
+ones above, which put each number far from its label, and the categories hung beside them
+under a heading of their own, out of line. The second row now has the same columns, with
+the categories across two of them, titled inside the card and as tall as a tile.
+
+- The categories are a ring, because bars for five of them can't fit in a tile's height.
+  Its legend prints every count, so nobody has to compare the arcs by eye. It shows four
+  slices at most, the last one summing the rest.
+- The slices are greys: orange and red already mean a warning and an error on this page.
+- Spellings of one category are merged for display (`topCategories`). The classifier picks
+  the label freely, and "guilt-tripping" and "guilt_tripping" were counted apart.
+
 ## Settings, Policy and Activity as pages, not sheets
 
 The toolbar became tabs, but picking one still slid a modal sheet over the page and
@@ -2236,8 +2248,7 @@ more height for rows. Below 1400 px nothing changed.
   the narrowest window where that fits.
 - **Content stops at 1760 px**, where a row is as wide as it was in the old column.
 - **The other tabs share the width**, or the tab bar would jump on every switch.
-  Settings splits into two fixed columns, Activity puts its categories beside its own
-  two tiles, and the policy text keeps a readable line length inside a full-width field.
+  Settings splits into two fixed columns, and the policy text keeps a readable line length inside a full-width field.
 
 **Scroll bars float over the contents (`OverlayScrollArea`).** With a mouse plugged
 in, macOS draws classic bars: a pale strip beside every scrolling area, white even in
@@ -2532,6 +2543,9 @@ The local target is a small CPU-only machine, where `llama3.2:3b` is about the l
 - **`WARNING_MODEL` is always an Ollama model.** An API writes warnings with its one model.
 - **The model picker takes names it doesn't list.** `/models` can list hundreds, and leaves out
   names that work, such as FreeLLMAPI's `auto:smart`.
+- **A named model is recommended over FreeLLMAPI's automatic choice.** On the author's server
+  `auto:smart` took 40 seconds or more, or never answered. `gpt-oss-120b` took 0.9 s and got
+  50 of 53 hard eval cases right, against 42 for `llama3.2:3b` at 7 s, with the same policy.
 - **Moving the base URL to another server clears the API key**, or the next request would
   hand the key to that server.
 - **`classifier:eval` never uses the fallback**, which would credit one model with
@@ -2557,3 +2571,34 @@ here on 0.40.25) have the model fill the fields in alphabetical order instead, w
 - **It doesn't help every model.** `qwen3:4b` (4b-instruct-2507) went from 110 to 105 right,
   with 4 to 14 wrongly flagged, though 4 of its earlier replies had timed out. The prompt and
   its order were tuned on the default model, so measure again before changing it.
+
+## Seeing what the classifier was sent
+
+A wrong verdict only left the model's one-line reason, which is itself often wrong ("the
+contact insulted the user" with no insult in sight). **Debug mode** keeps every model call
+behind a verdict, shown from the message's row in Activity.
+
+- **Recorded where the request leaves the app** (`onExchange` in the two LLM clients), not
+  rebuilt from the prompt. The clients renumber the fields for Ollama, retry without
+  features an API refuses and fall back to the local model, and any of these can explain an
+  odd verdict. The API key travels in a header, so it is never part of a record.
+- **Off by default, and only the last 500 messages are kept.** Each record repeats the
+  policy and recent conversation. They stay in the local database, like the activity log.
+- **A record that can't be saved is logged and skipped**, so debugging never gets in the way
+  of acting on the verdict.
+- **A message that repeats a corrected one word for word is settled in code**, after the
+  model's verdict and without a second call. Only the reason in the activity log shows it.
+
+## Showing which model judged a message
+
+With an API, a local fallback and routers that pick a model themselves, two verdicts in a row
+can come from very different models. Each verdict in Activity says where it came from.
+
+- **The label only says what Settings doesn't.** A model named in Settings would repeat on
+  every row, so its rows show the service: Ollama, FreeLLMAPI or API. The model is named when
+  a router picked it (`auto`), and a fallback says so. The exact model, its provider and the
+  API's error are one tap away.
+- **Saved with the message** (`audit_log.judged_by`), not read from the current settings, which
+  would relabel old verdicts after every change. Older messages have no label.
+- **FreeLLMAPI is recognised by its `X-Routed-Via` header**, since its address says nothing. The
+  header also names the provider it used.

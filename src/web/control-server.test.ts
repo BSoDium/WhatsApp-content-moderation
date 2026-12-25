@@ -165,6 +165,22 @@ function makeFeedback(result = { ok: true, entry: { id: 4 } }) {
   };
 }
 
+function makeRuleSuggestions({ busy = false } = {}) {
+  const started = [];
+  let current = null;
+  return {
+    started,
+    current: () => current,
+    start: (scope) => {
+      if (busy) return false;
+      started.push(scope);
+      current = { scope, status: 'running', checked: 0, total: 0 };
+      return true;
+    },
+    discard: () => (current = null),
+  };
+}
+
 async function withServer(
   {
     manualOverride = makeOverride(),
@@ -173,6 +189,8 @@ async function withServer(
     monitoredContacts = makeMonitoredContacts(),
     auditLog = makeAuditLog(),
     feedback = makeFeedback(),
+    ruleSuggestions = makeRuleSuggestions(),
+    traces = { withTrace: () => new Set(), get: () => null },
     blocks = makeBlocks(),
     getSelfId = () => null,
     getConnectionState = () => ({ status: 'open', since: 1, statusCode: null, outage: null }),
@@ -186,7 +204,7 @@ async function withServer(
   } = {},
   run,
 ) {
-  const server = createControlServer({ manualOverride, contactDirectory, profilePhotos, monitoredContacts, auditLog, feedback, blocks, allowedLogin: openAccess ? undefined : ALLOWED, getSelfId, getConnectionState, allowSelf, listModels });
+  const server = createControlServer({ manualOverride, contactDirectory, profilePhotos, monitoredContacts, auditLog, feedback, ruleSuggestions, blocks, allowedLogin: openAccess ? undefined : ALLOWED, getSelfId, getConnectionState, allowSelf, listModels, traces });
   const port = await server.listen(0);
   try {
     await run(`http://127.0.0.1:${port}`, { manualOverride, contactDirectory, profilePhotos, monitoredContacts, auditLog, feedback, blocks });
@@ -528,6 +546,7 @@ test('GET /api/audit-log returns entries with the contact name resolved and a ne
         action: 'delete+warn',
         createdAt: 200,
         feedback: null,
+        hasTrace: false,
       },
     ]);
     assert.equal(body.nextBefore, 2);
@@ -1122,4 +1141,45 @@ test('feedback refusals map to 404, 409 and 422', async () => {
       assert.equal((await fetch(`${base}/api/audit-log/4/feedback`, { method: 'DELETE', headers: authHeaders() })).status, status);
     });
   }
+});
+
+function ruleSuggestionRequest(base, method, body) {
+  return fetch(`${base}/api/rules/suggestion`, { method, headers: authHeaders({ 'Content-Type': 'application/json' }), body: body && JSON.stringify(body) });
+}
+
+test('/api/rules/suggestion starts, shows and dismisses a suggestion', async () => {
+  const ruleSuggestions = makeRuleSuggestions();
+  await withServer({ ruleSuggestions }, async (base) => {
+    assert.deepEqual(await (await ruleSuggestionRequest(base, 'GET')).json(), { apiHost: null, suggestion: null });
+
+    const running = { apiHost: null, suggestion: { scope: 'global', status: 'running', checked: 0, total: 0 } };
+    assert.deepEqual(await (await ruleSuggestionRequest(base, 'POST', { scope: 'global' })).json(), running);
+    assert.deepEqual(await (await ruleSuggestionRequest(base, 'GET')).json(), running);
+
+    assert.deepEqual(await (await ruleSuggestionRequest(base, 'DELETE')).json(), { apiHost: null, suggestion: null });
+  });
+  assert.deepEqual(ruleSuggestions.started, ['global']);
+});
+
+test('POST /api/rules/suggestion rejects a missing scope, and a second suggestion while one is running', async () => {
+  await withServer({}, async (base) => assert.equal((await ruleSuggestionRequest(base, 'POST', {})).status, 400));
+  await withServer({ ruleSuggestions: makeRuleSuggestions({ busy: true }) }, async (base) => assert.equal((await ruleSuggestionRequest(base, 'POST', { scope: 'global' })).status, 409));
+});
+
+test('GET /api/audit-log says which entries have a trace, and /trace returns it', async () => {
+  const row = { contact_id: 'alice@s.whatsapp.net', direction: 'them', message: 'x', classification_ok: 1, flagged: 1, category: 'c', reason: 'r', error: null, action: 'delete', created_at: 200 };
+  const exchanges = [{ purpose: 'verdict', backend: 'ollama', request: { model: 'm' }, reply: '{}', reasoning: null, answeredBy: 'm', error: null, durationMs: 5 }];
+  const traces = { withTrace: () => new Set([4]), get: (id) => (id === 4 ? exchanges : null) };
+
+  await withServer({ auditLog: makeAuditLog([{ ...row, id: 5 }, { ...row, id: 4 }]), traces }, async (base) => {
+    const { entries } = await (await fetch(`${base}/api/audit-log`, { headers: authHeaders() })).json();
+    assert.deepEqual(entries.map(({ id, hasTrace }) => [id, hasTrace]), [[5, false], [4, true]]);
+
+    const found = await fetch(`${base}/api/audit-log/4/trace`, { headers: authHeaders() });
+    assert.deepEqual(await found.json(), { exchanges });
+    for (const id of ['5', 'x']) {
+      assert.equal((await fetch(`${base}/api/audit-log/${id}/trace`, { headers: authHeaders() })).status, 404);
+    }
+    assert.equal((await fetch(`${base}/api/audit-log/4/trace`)).status, 403);
+  });
 });

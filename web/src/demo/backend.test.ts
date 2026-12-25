@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DemoBackend } from './backend';
 import { ingestFlagged } from './engine';
 import { createSeededBackend } from './history';
@@ -147,20 +147,20 @@ describe('strike engine', () => {
   });
 });
 
-describe('feedback', () => {
-  function backendWithStrikes(count: number) {
-    const backend = new DemoBackend(NOW);
-    backend.setSetting('SHADOW_MODE', '0');
-    backend.setSetting('STRIKE_COOLDOWN_MS', '0');
-    const person = firstMonitored('spammer');
-    for (let i = 0; i < count; i++) ingestFlagged(backend, person.id, FLAGGED_INCOMING.spammer[0], NOW + i * 60_000, createRandom(1));
-    const actions = () => backend.auditPage(new URLSearchParams()).entries.map((entry) => entry.action);
-    const flagged = backend.auditPage(new URLSearchParams()).entries.find((entry) => entry.action === 'delete+warn');
-    const state = backend.contact(person.id);
-    if (!flagged || !state) throw new Error('no strike-opening entry was logged');
-    return { backend, state, flagged, actions };
-  }
+function backendWithStrikes(count: number) {
+  const backend = new DemoBackend(NOW);
+  backend.setSetting('SHADOW_MODE', '0');
+  backend.setSetting('STRIKE_COOLDOWN_MS', '0');
+  const person = firstMonitored('spammer');
+  for (let i = 0; i < count; i++) ingestFlagged(backend, person.id, FLAGGED_INCOMING.spammer[0], NOW + i * 60_000, createRandom(1));
+  const actions = () => backend.auditPage(new URLSearchParams()).entries.map((entry) => entry.action);
+  const flagged = backend.auditPage(new URLSearchParams()).entries.find((entry) => entry.action === 'delete+warn');
+  const state = backend.contact(person.id);
+  if (!flagged || !state) throw new Error('no strike-opening entry was logged');
+  return { backend, state, flagged, actions };
+}
 
+describe('feedback', () => {
   it('gives the strike and the warning back for a wrong removal, once', () => {
     const { backend, state, flagged, actions } = backendWithStrikes(1);
 
@@ -206,5 +206,33 @@ describe('feedback', () => {
     const { backend, flagged } = backendWithStrikes(1);
 
     expect(backend.giveFeedback(flagged.id, 'false_negative', undefined, NOW)).toMatchObject({ ok: false, status: 422 });
+  });
+});
+
+describe('rule suggestions', () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+
+  it('needs feedback, then scores the rule on it', () => {
+    const { backend, flagged } = backendWithStrikes(1);
+    backend.ruleSuggestions.start('global');
+    expect(backend.ruleSuggestions.status().suggestion).toMatchObject({ status: 'failed' });
+
+    backend.giveFeedback(flagged.id, 'false_positive', undefined, NOW);
+    expect(backend.ruleSuggestions.start(flagged.contactId)).toBe(true);
+    expect(backend.ruleSuggestions.start('global')).toBe(false);
+    vi.runAllTimers();
+
+    expect(backend.ruleSuggestions.status().suggestion).toMatchObject({ status: 'ready', scope: flagged.contactId, backtest: { summary: { labelled: 1, correctBefore: 0, correctNow: 1 } } });
+  });
+
+  it('stops for good when cancelled', () => {
+    const { backend, flagged } = backendWithStrikes(1);
+    backend.giveFeedback(flagged.id, 'confirmed_flag', undefined, NOW);
+    backend.ruleSuggestions.start('global');
+    backend.ruleSuggestions.discard();
+    vi.runAllTimers();
+
+    expect(backend.ruleSuggestions.status().suggestion).toBeNull();
   });
 });

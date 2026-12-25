@@ -13,9 +13,12 @@ const FIXTURE_POLICY_TEXT = [
   'Do not flag normal conversation, even if blunt or emotional.',
 ].join('\n');
 
+const SUGGESTION_ROUTE: MockRoute = { match: '/api/rules/suggestion', body: { apiHost: null, suggestion: null } };
+
 function policyRoutes(initial = FIXTURE_POLICY_TEXT): MockRoute[] {
   let text = initial;
   return [
+    SUGGESTION_ROUTE,
     { match: '/api/policy', bodyFn: () => ({ text }) },
     {
       method: 'POST',
@@ -57,6 +60,7 @@ export const SaveFails: Story = {
   args: { draft: 'Flag nothing.' },
   decorators: [
     withMockApi([
+      SUGGESTION_ROUTE,
       { match: '/api/policy', body: { text: FIXTURE_POLICY_TEXT } },
       { method: 'POST', match: '/api/policy', status: 500, body: { error: 'Policy store is locked' } },
     ]),
@@ -64,5 +68,5 @@ export const SaveFails: Story = {
 };
 
 export const LoadFailed: Story = {
-  decorators: [withMockApi([{ match: '/api/policy', status: 500, body: { error: 'Policy store is locked' } }])],
+  decorators: [withMockApi([SUGGESTION_ROUTE, { match: '/api/policy', status: 500, body: { error: 'Policy store is locked' } }])],
 };

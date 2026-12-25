@@ -5,6 +5,7 @@ import { generateWarningMessage } from '../classifier/warning-message.ts';
 import type { WarningReason } from '../classifier/warning-message.ts';
 import { getStrikeCount, recordStrike } from '../store/strikes.ts';
 import { logMessage, getAuditLog, getLastActionAt, setLoggedAction } from '../store/audit-log.ts';
+import { saveClassifierTrace } from '../store/classifier-traces.ts';
 import { atomically } from '../store/atomically.ts';
 import { getCorrectionsByAuditLogId, undoStrikeRecordedLate } from '../store/corrections.ts';
 import { loadFeedbackExamples } from '../classifier/feedback-examples.ts';
@@ -13,7 +14,7 @@ import { getRawSetting, getNumberSetting, getBoolSetting } from '../store/settin
 import { toConversationHistory } from './history.ts';
 import { maybeBlockContact, blockOutlook, refreshStaleBlock } from './escalation.ts';
 import type { WAMessageKey } from '@whiskeysockets/baileys';
-import type { Classification, IncomingMessage } from '../types.ts';
+import type { Classification, ClassifierExchange, IncomingMessage } from '../types.ts';
 
 interface Burst {
   contactId: string;
@@ -170,10 +171,15 @@ async function runBurst(
     if (isCatchUp) history = loadHistory(contactId, timestamp);
 
     // Stamped with the message's own time, not the time classification finished, so a slow classifier can't file it after a reply the user sent in the meantime.
-    const logIncoming = (classification: Classification, action: string): number =>
-      logMessage({ contactId, direction: 'them', message: text, classification, action, createdAt: timestamp });
+    const exchanges: ClassifierExchange[] = [];
+    const logIncoming = (classification: Classification, action: string): number => {
+      const id = logMessage({ contactId, direction: 'them', message: text, classification, action, createdAt: timestamp });
+      if (exchanges.length > 0) saveClassifierTrace(id, exchanges);
+      return id;
+    };
 
-    const classification = await classify({ message: text, history, contactContext, reviewed });
+    const onExchange = getBoolSetting('CLASSIFIER_DEBUG') ? (exchange: ClassifierExchange) => exchanges.push(exchange) : undefined;
+    const classification = await classify({ message: text, history, contactContext, reviewed }, { onExchange });
     history.push({ from: 'them', text, removedAs: classification.ok && classification.flagged && !getBoolSetting('SHADOW_MODE') ? classification.category : undefined });
 
     if (!classification.ok) {

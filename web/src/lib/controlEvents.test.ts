@@ -52,7 +52,7 @@ test('a reconnection announces every topic once', () => {
   source.onerror?.();
   source.onopen?.();
   source.onopen?.();
-  expect(onTopic.mock.calls.flat().sort()).toEqual(['audit-log', 'contacts', 'policy', 'roster', 'settings', 'whatsapp']);
+  expect(onTopic.mock.calls.flat().sort()).toEqual(['audit-log', 'contacts', 'policy', 'roster', 'rule-suggestion', 'settings', 'whatsapp']);
 });
 
 test('a stream the browser gave up on is reopened, one it is retrying is left alone', () => {

@@ -104,6 +104,8 @@ export function handleDemoRequest(backend: DemoBackend, method: string, url: URL
     };
   }
 
+  if (method === 'GET' && segments.length === 3 && segments[0] === 'audit-log' && segments[2] === 'trace') return fromResult(backend.trace(Number(segments[1])));
+
   if (segments.length === 3 && segments[0] === 'audit-log' && segments[2] === 'feedback') {
     const entryId = Number(segments[1]);
     if (method === 'DELETE') return fromResult(backend.removeFeedback(entryId));
@@ -113,6 +115,16 @@ export function handleDemoRequest(backend: DemoBackend, method: string, url: URL
       if (note !== undefined && (typeof note !== 'string' || note.length > MAX_FEEDBACK_NOTE_LENGTH)) return badRequest(`note must be a string of at most ${MAX_FEEDBACK_NOTE_LENGTH} characters`);
       return fromResult(backend.giveFeedback(entryId, kind as FeedbackKind, note));
     }
+  }
+
+  if (segments.length === 2 && segments[0] === 'rules' && segments[1] === 'suggestion') {
+    const { ruleSuggestions } = backend;
+    if (method === 'POST') {
+      if (typeof body.scope !== 'string' || body.scope === '') return badRequest("scope must be 'global' or a contact id");
+      if (!ruleSuggestions.start(body.scope)) return { status: 409, body: { error: 'another rule suggestion is still running' } };
+    }
+    if (method === 'DELETE') ruleSuggestions.discard();
+    return { status: 200, body: ruleSuggestions.status() };
   }
 
   if (method === 'POST' && segments.length === 1 && segments[0] === 'policy') {

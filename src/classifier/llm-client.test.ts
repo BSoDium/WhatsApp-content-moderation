@@ -4,7 +4,7 @@ import { rmSync } from 'node:fs';
 
 process.env.DB_PATH = 'data/test-llm-client.test.sqlite';
 
-const { classifierModel, createLlmClient, withFallback } = await import('./llm-client.ts');
+const { apiHost, classifierModel, createLlmClient, withFallback } = await import('./llm-client.ts');
 const { setSetting } = await import('../store/settings.ts');
 
 after(() => {
@@ -109,5 +109,18 @@ test('a JSON reply cut off at the token limit goes to the local model', async ()
   const cutOff = { chat: async () => ({ message: { content: 'First guess {"flagged":true} but' }, done_reason: 'length' }), listModels: async () => [] };
   const reply = await withFallback(cutOff, () => local.client, 'small').chat(FLAG_REQUEST);
 
-  assert.deepEqual(reply, { message: { content: '{"flagged":false}' }, model: 'small' });
+  assert.deepEqual(reply, {
+    message: { content: '{"flagged":false}' },
+    model: 'small',
+    source: { backend: 'ollama', model: 'small', answeredBy: null, host: null, router: null, fallbackError: 'reply was cut off' },
+  });
+});
+
+test('apiHost names where messages go, and nothing while they stay on Ollama', () => {
+  setSetting('LLM_BASE_URL', 'https://llm.example.com/api/v1');
+  setSetting('LLM_PROVIDER', 'ollama');
+  assert.equal(apiHost(), null);
+  setSetting('LLM_PROVIDER', 'openai');
+  assert.equal(apiHost(), 'llm.example.com');
+  setSetting('LLM_PROVIDER', 'ollama');
 });

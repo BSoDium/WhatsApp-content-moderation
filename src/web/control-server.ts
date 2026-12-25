@@ -22,13 +22,17 @@ import type { createContactDirectory } from '../whatsapp/contact-directory.ts';
 import type { createProfilePhotos } from '../whatsapp/profile-photos.ts';
 import type { listMonitored, getMonitored } from '../store/monitored-contacts.ts';
 import type { AuditLogPageFilter, AuditLogStats } from '../store/audit-log.ts';
+import { MAX_CONTEXT_LENGTH, MAX_POLICY_LENGTH } from '../store/rule-limits.ts';
 import type { CorrectionResult, RemovalResult } from '../store/corrections.ts';
 import type { FeedbackView } from '../override/feedback-view.ts';
-import type { AuditLogRecord, CorrectionKind } from '../types.ts';
+import type { AuditLogRecord, ClassifierExchange, CorrectionKind } from '../types.ts';
 import { getPolicyText, setPolicyText } from '../classifier/policy.ts';
 import { getNumberSetting, listSettings, setSetting } from '../store/settings.ts';
 import { listInstalledModels } from '../classifier/installed-models.ts';
+import { apiHost } from '../classifier/llm-client.ts';
 import type { LlmProvider } from '../classifier/llm-client.ts';
+import { GLOBAL_SCOPE } from '../classifier/rule-suggestion.ts';
+import type { RuleSuggestions } from '../classifier/rule-suggestions.ts';
 
 interface ControlServerDependencies {
   manualOverride: ReturnType<typeof createManualOverride>;
@@ -53,6 +57,11 @@ interface ControlServerDependencies {
     view: (entries: AuditLogRecord[]) => Map<number, FeedbackView>;
     give: (auditLogId: number, kind: CorrectionKind, note?: string) => Promise<CorrectionResult>;
     remove: (auditLogId: number) => RemovalResult;
+  };
+  ruleSuggestions: RuleSuggestions;
+  traces: {
+    withTrace: (auditLogIds: number[]) => ReadonlySet<number>;
+    get: (auditLogId: number) => ClassifierExchange[] | null;
   };
   blocks: {
     countActive: () => number;
@@ -79,6 +88,7 @@ const logger = createLogger('control-server');
 
 const STARTED_AT = Date.now();
 const INTERNAL_ERROR = 500;
+const CONFLICT = 409;
 const BAD_GATEWAY = 502;
 const MODEL_PROVIDERS = new Map<string, LlmProvider>([
   ['ollama', 'ollama'],
@@ -144,11 +154,6 @@ export function getControlAppUrl(port: number, allowedLogin: string | undefined)
 
 const DEFAULT_AUDIT_LOG_LIMIT = 50;
 const MAX_AUDIT_LOG_LIMIT = 200;
-// A generous ceiling on a contact's moderation-context textarea — real
-// guidance, not a payload budget (see MAX_JSON_BODY_BYTES below for that).
-const MAX_CONTEXT_LENGTH = 10_000;
-// Same idea for the global policy editor.
-const MAX_POLICY_LENGTH = 50_000;
 // Keeps an SSE connection from being silently killed by an idle-connection
 // timeout on the Tailscale Serve proxy in front of this server, well under
 // any reasonable such timeout.
@@ -267,7 +272,7 @@ function isFeedbackKind(value: unknown): value is CorrectionKind {
 }
 
 // snake_case DB row -> camelCase API shape, matching every other endpoint's convention.
-function auditLogEntry(row: AuditLogRecord, contactName: string, feedback: FeedbackView | null) {
+function auditLogEntry(row: AuditLogRecord, contactName: string, feedback: FeedbackView | null, hasTrace: boolean) {
   return {
     id: row.id,
     contactId: row.contact_id,
@@ -281,7 +286,9 @@ function auditLogEntry(row: AuditLogRecord, contactName: string, feedback: Feedb
     error: row.error,
     action: row.action,
     createdAt: row.created_at,
+    judgedBy: row.judged_by,
     feedback,
+    hasTrace,
   };
 }
 
@@ -306,7 +313,7 @@ async function handleApi(
   searchParams: URLSearchParams,
   deps: ControlServerDependencies,
 ): Promise<boolean> {
-  const { manualOverride, contactDirectory, profilePhotos, monitoredContacts, auditLog, feedback, blocks } = deps;
+  const { manualOverride, contactDirectory, profilePhotos, monitoredContacts, auditLog, feedback, ruleSuggestions, blocks, traces } = deps;
 
   // Server-Sent Events: pushes a `data: <topic>` line whenever contacts,
   // the roster, or the audit log changes (see src/store/events.ts), so the
@@ -395,9 +402,17 @@ async function handleApi(
       return name;
     };
     const pageFeedback = feedback.view(pageRows);
-    const entries = pageRows.map((row) => auditLogEntry(row, contactName(row.contact_id), pageFeedback.get(row.id) ?? null));
+    const traced = traces.withTrace(pageRows.map((row) => row.id));
+    const entries = pageRows.map((row) => auditLogEntry(row, contactName(row.contact_id), pageFeedback.get(row.id) ?? null, traced.has(row.id)));
     const nextBefore = hasMore ? pageRows[pageRows.length - 1].id : null;
     sendJson(res, 200, { entries, nextBefore });
+    return true;
+  }
+
+  if (req.method === 'GET' && segments.length === 3 && segments[0] === 'audit-log' && segments[2] === 'trace') {
+    const exchanges = traces.get(Number(segments[1]));
+    if (exchanges) sendJson(res, 200, { exchanges });
+    else sendJson(res, 404, { error: 'nothing was recorded for this message' });
     return true;
   }
 
@@ -468,6 +483,29 @@ async function handleApi(
     }
     sendJson(res, 200, { text: getPolicyText() });
     return true;
+  }
+
+  if (segments.length === 2 && segments[0] === 'rules' && segments[1] === 'suggestion') {
+    if (req.method === 'POST') {
+      if (!requireJsonContentType(req, res)) return true;
+      const body = await readValidatedJsonBody(req, res);
+      if (body === undefined) return true;
+      const scope = typeof body === 'object' && body !== null && 'scope' in body ? body.scope : undefined;
+      if (typeof scope !== 'string' || scope === '') {
+        sendJson(res, 400, { error: `scope must be '${GLOBAL_SCOPE}' or a contact id` });
+        return true;
+      }
+      if (!ruleSuggestions.start(scope)) {
+        sendJson(res, CONFLICT, { error: 'another rule suggestion is still running' });
+        return true;
+      }
+    } else if (req.method === 'DELETE') {
+      ruleSuggestions.discard();
+    }
+    if (req.method === 'POST' || req.method === 'DELETE' || req.method === 'GET') {
+      sendJson(res, 200, { apiHost: apiHost(), suggestion: ruleSuggestions.current() });
+      return true;
+    }
   }
 
   const modelsProvider = segments.length === 2 && segments[1] === 'models' ? MODEL_PROVIDERS.get(segments[0]) : undefined;
@@ -799,6 +837,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse, deps: Co
  *     give: (auditLogId: number, kind: string, note?: string) => Promise<{ ok: true, entry: object } | { ok: false, reason: string, error: string }>,
  *     remove: (auditLogId: number) => { ok: true } | { ok: false, reason: string, error: string },
  *   },
+ *   ruleSuggestions: { current: () => object | null, start: (scope: string) => boolean, discard: () => void },
  *   blocks: { countActive: () => number },
  *   allowedLogin: string | undefined,
  * }} deps
