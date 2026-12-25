@@ -95,7 +95,7 @@ export const SETTINGS: readonly SettingDef[] = [
     section: 'classifier',
     label: 'API model',
     description:
-      'The model that classifies messages, as the API names it. With FreeLLMAPI, auto:smart favours the most capable models available.',
+      'The model that classifies messages, as the API names it. With FreeLLMAPI, name one fast model, such as gpt-oss-120b: auto and auto:smart can pick one that takes over 40 seconds.',
     type: 'string',
     default: '',
   },

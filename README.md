@@ -139,13 +139,15 @@ At that address the control app can also be installed: **Add to Dock** or **Add 
 
 Uses a local [Ollama](https://ollama.com) model, bundled as a Compose service — no per-message API cost, runs entirely on the self-hosted machine. `llama3.2:3b` is the default (`docker compose exec ollama ollama pull llama3.2:3b`); change it, and the Ollama host, in the Settings page. It was chosen over the cheaper `llama3.2:1b` after the smaller model proved unreliable under JSON-schema-constrained output — see [`docs/decisions.md`](docs/decisions.md) for the comparison.
 
-For a stronger model than the machine can run, set the **LLM provider** to an OpenAI-compatible API (FreeLLMAPI, OpenRouter, vLLM, OpenAI...) and fill in its base URL, key and model. With FreeLLMAPI, `auto:smart` favours the most capable models available; when it runs on the same machine, its address is `http://127.0.0.1:3001/v1`, with no need to go through Tailscale. Turn off, on its Keys page, any provider you don't want reading these chats, and leave its response cache and compression off. Every classified message and its recent conversation then leave the machine for that service, so it is opt-in. When the API fails, is rate limited or answers something unusable, the message is judged by the local Ollama model instead (**Local fallback**), so an outage does not leave the chat unmoderated.
+For a stronger model than the machine can run, set the **LLM provider** to an OpenAI-compatible API (FreeLLMAPI, OpenRouter, vLLM, OpenAI...) and fill in its base URL, key and model. With FreeLLMAPI, name one fast model, such as `gpt-oss-120b`: `auto` and `auto:smart` can pick one that takes over 40 seconds. When it runs on the same machine, its address is `http://127.0.0.1:3001/v1`, with no need to go through Tailscale. Turn off, on its Keys page, any provider you don't want reading these chats, and leave its response cache and compression off. Every classified message and its recent conversation then leave the machine for that service, so it is opt-in. When the API fails, is rate limited or answers something unusable, the message is judged by the local Ollama model instead (**Local fallback**), so an outage does not leave the chat unmoderated.
 
 To pick a model on evidence, run the labelled test messages against several, using the provider, key and policy already saved in the app (write your policy first: until then, the model is told to flag nothing):
 
 ```sh
-docker compose exec -u node -e EVAL_HARD=1 -e EVAL_MODELS=auto:smart,auto:fast app npm run classifier:eval
+docker compose exec -u node -e EVAL_HARD=1 -e EVAL_MODELS=gpt-oss-120b app npm run classifier:eval
 ```
+
+A free tier may not last the whole run: about 80 messages used up a day of `gpt-oss-120b`. Messages that arrive after that are judged by the local model.
 
 Each verdict is structured JSON: who the message targets, whether it's mutual banter, and the flag itself. Mutual banter (the user teased first and the contact answered in kind) is let through, except for real threats, sexually explicit messages, pressure after a clear refusal, and any continuation of a message moderation already removed. The last few messages (**History limit**, 10 by default) are sent as context, including the user's own and earlier warnings.
 
