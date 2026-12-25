@@ -1,6 +1,7 @@
 import type { AuditLogEntry, AuditLogPage, BlockState, Contact, FeedbackKind, FeedbackUndo, OverrideCommand, RosterEntry, ServerStatus, Setting, Stats } from '@/lib/types';
 import { feedbackKinds, isRemoved } from '@/lib/feedback';
 import { DEMO_PEOPLE, SELF_ID, SELF_NAME, type DemoPerson } from './people';
+import { demoTrace } from './trace';
 import { DEMO_POLICY_TEXT, DEMO_SETTINGS, validateSettingValue } from './settings';
 
 const SECRET_MASK = '••••••••';
@@ -37,6 +38,7 @@ const MAX_AUDIT_PAGE_LIMIT = 200;
 const MAX_CONTEXT_LENGTH = 500;
 const MAX_POLICY_LENGTH = 8000;
 const FLAGGED_DELETED_ACTIONS: ReadonlySet<string> = new Set(['delete+warn', 'delete']);
+const TRACED_ACTIONS: ReadonlySet<string> = new Set(['delete+warn', 'delete', 'shadow', 'none', 'classifier_error']);
 const CATEGORY_ACTIONS: ReadonlySet<string> = new Set(['delete+warn', 'delete', 'shadow']);
 
 export function decayUnanswered(backend: DemoBackend, state: ContactState, at: number): void {
@@ -120,7 +122,7 @@ export class DemoBackend {
 
   record(entry: NewAuditEntry): AuditLogEntry {
     const state = this.contacts.get(entry.contactId);
-    const full: AuditLogEntry = { ...entry, id: this.nextId++, contactName: state?.person.name ?? entry.contactId };
+    const full: AuditLogEntry = { ...entry, id: this.nextId++, contactName: state?.person.name ?? entry.contactId, hasTrace: this.settingBool('CLASSIFIER_DEBUG') && TRACED_ACTIONS.has(entry.action) };
     this.audit.push(full);
     if (state && entry.action !== 'warning_sent') state.lastMessageAt = Math.max(state.lastMessageAt ?? 0, entry.createdAt);
     return full;
@@ -226,6 +228,12 @@ export class DemoBackend {
     const hasMore = matching.length > limit;
     const entries = hasMore ? matching.slice(0, limit) : matching;
     return { entries, nextBefore: hasMore ? entries[entries.length - 1].id : null };
+  }
+
+  trace(entryId: number): CommandResult {
+    const entry = this.audit.find((candidate) => candidate.id === entryId);
+    if (!entry?.hasTrace) return { ok: false, status: 404, error: 'nothing was recorded for this message' };
+    return { ok: true, body: { exchanges: demoTrace(entry, this.policy, this.settingValue('OLLAMA_MODEL')) } };
   }
 
   giveFeedback(entryId: number, kind: FeedbackKind, note: string | undefined, now = Date.now()): CommandResult {

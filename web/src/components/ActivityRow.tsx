@@ -4,6 +4,7 @@ import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { TableCell, TableRow } from '@/components/ui/table';
 import { ActionBadge } from './ActionBadge';
+import { ClassifierTraceSheet } from './ClassifierTraceSheet';
 import { FeedbackButtons, type FeedbackActions } from './FeedbackButtons';
 import { formatCategory, formatTimestamp } from '@/lib/activity';
 import { useExpandableText } from '@/lib/useExpandableText';
@@ -60,7 +61,10 @@ export function ActivityRow({ entry, ...feedbackActions }: FeedbackActions & { e
       <AnchoredCell height={anchorHeight}>
         <ActionBadge action={entry.action} flagged={entry.flagged} undo={entry.feedback?.undo} />
         {/* A narrow table has no room for these beside the message. */}
-        <FeedbackButtons entry={entry} className={cn('mt-1.5 -ml-1.5', WIDE_COLUMNS_HIDDEN)} {...feedbackActions} />
+        <div className={cn('mt-1.5 -ml-1.5 flex gap-1 empty:hidden pointer-coarse:gap-4', WIDE_COLUMNS_HIDDEN)}>
+          <FeedbackButtons entry={entry} {...feedbackActions} />
+          <ClassifierTraceSheet entry={entry} />
+        </div>
       </AnchoredCell>
       <TableCell ref={cellRef} className="min-w-0 overflow-hidden px-4 whitespace-normal">
         <div ref={contentRef} className="flex items-start gap-2">
@@ -83,6 +87,7 @@ export function ActivityRow({ entry, ...feedbackActions }: FeedbackActions & { e
               </p>
             )}
           </div>
+          <ClassifierTraceSheet entry={entry} className={cn('-my-0.5 -mr-1 hidden', WIDE_FLEX)} />
           <FeedbackButtons entry={entry} className={cn('-my-0.5 hidden shrink-0', WIDE_FLEX)} {...feedbackActions} />
           {(truncated || !clipped) ? (
             <Button

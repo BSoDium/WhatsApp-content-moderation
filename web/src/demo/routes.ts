@@ -104,6 +104,8 @@ export function handleDemoRequest(backend: DemoBackend, method: string, url: URL
     };
   }
 
+  if (method === 'GET' && segments.length === 3 && segments[0] === 'audit-log' && segments[2] === 'trace') return fromResult(backend.trace(Number(segments[1])));
+
   if (segments.length === 3 && segments[0] === 'audit-log' && segments[2] === 'feedback') {
     const entryId = Number(segments[1]);
     if (method === 'DELETE') return fromResult(backend.removeFeedback(entryId));

@@ -1,5 +1,5 @@
 // Sample data for Storybook stories only; nothing under src/ imports this at runtime.
-import type { AuditLogEntry, Contact, Feedback, RosterEntry, ServerStatus, SignedInUser, Setting, Stats } from './types';
+import type { AuditLogEntry, ClassifierExchange, Contact, Feedback, RosterEntry, ServerStatus, SignedInUser, Setting, Stats } from './types';
 
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
@@ -121,6 +121,37 @@ export const FIXTURE_FEEDBACK_UNDONE: Feedback = {
   undo: { strikeReverted: true, messageRestored: 'done', warningWithdrawn: 'done', contactUnblocked: 'done', keepingStrike: 0 },
 };
 
+export const FIXTURE_TRACE: ClassifierExchange[] = [
+  {
+    purpose: 'verdict',
+    backend: 'ollama',
+    request: {
+      model: 'llama3.2:3b',
+      messages: [
+        { role: 'system', content: "You are a content moderation filter for one specific person's personal WhatsApp chat.\n\n# Policy\nFlag threats, insults and repeated demands after I asked to stop." },
+        { role: 'user', content: "# Recent conversation\nUser: please stop writing to me\nContact: we need to talk\n\n# Newest message to classify\nContact: Hey, I know you said to stop writing, but this is really the last time: you owe me money." },
+      ],
+      format: { type: 'object', properties: { '01_target': { type: 'string' }, '02_flagged': { type: 'boolean' } } },
+      options: { temperature: 0 },
+    },
+    reply: '{"01_is_mutual_banter":false,"02_words_addressing_user":"you owe me","03_target":"user","04_category":"harassment","05_reason":"the contact repeats a demand after being asked to stop","06_flagged":true}',
+    reasoning: null,
+    answeredBy: 'llama3.2:3b',
+    error: null,
+    durationMs: 5830,
+  },
+  {
+    purpose: 'feedback',
+    backend: 'ollama',
+    request: { model: 'llama3.2:3b', messages: [{ role: 'system', content: 'Compare two messages.' }, { role: 'user', content: 'Allowed: you owe me a coffee\nNew: you owe me money' }], options: { temperature: 0 } },
+    reply: '{"same_kind":false}',
+    reasoning: null,
+    answeredBy: 'llama3.2:3b',
+    error: null,
+    durationMs: 1120,
+  },
+];
+
 export const FIXTURE_AUDIT_LOG: AuditLogEntry[] = [
   {
     id: 7,
@@ -136,6 +167,7 @@ export const FIXTURE_AUDIT_LOG: AuditLogEntry[] = [
     error: null,
     action: 'shadow',
     createdAt: Date.now() - 2 * MINUTE_MS,
+    hasTrace: true,
   },
   {
     id: 6,
