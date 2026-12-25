@@ -2646,19 +2646,20 @@ spoke of "the user's name" without ever giving it.
 Settings listed all of its 43 entries at once, durations in milliseconds, and the contact
 page led with counters. Both made sense to whoever built them.
 
-- **The page is sorted by need, not by subsystem.** `settingsLayout.ts` names the settings
-  a new user may want, and the rest sit under a closed **Advanced** part. A setting it
-  doesn't know ends up there too, so adding one on the server never hides it.
+- **Each subject has two levels.** `settingsLayout.ts` puts the settings a new user may
+  want first in their section, and the rest under that section's own "More options". One
+  Advanced part for everything came first, and was a pile of unrelated leftovers. A
+  setting the file doesn't know gets a last section of its own, so adding one on the
+  server never hides it.
 - **Settings without effect are left out**: the API's own while messages are checked
   locally, and the growing-block ones while blocks don't grow. The block length shown is
   the one that applies.
-- **A closed Advanced part still speaks up** when a model chosen inside it isn't
+- **A closed second level still speaks up** when a model chosen inside it isn't
   installed. A paused contact is flagged on its moderation switch, since pausing moved
   to Advanced: next to the switch, two ways to stop moderating looked like one too many.
 - **Durations are an amount and a unit**, still stored in milliseconds. Choosing another
   unit only shows the same length differently, because settings save as they change and
   going from 24 hours to days would otherwise save a 24-day block on the way.
-- **Advanced is one card that grows**, with its groups on that same surface, so what opens
-  reads as part of it. Closing it moves the scroll position along with the height
+- **A second level grows the card it is on**, so what opens reads as part of it. Closing it moves the scroll position along with the height
   (`useDisclosure.ts`): left to the browser, a page scrolled far down is cut short in a
   single frame.

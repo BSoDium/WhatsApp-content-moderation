@@ -4,9 +4,9 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Separator } from '@/components/ui/separator';
 import { Textarea } from '@/components/ui/textarea';
-import { AdvancedSection } from './AdvancedSection';
 import { BlockSection } from './BlockSection';
 import { ContactChatLink } from './ContactChatLink';
+import { Disclosure } from './Disclosure';
 import { FieldNote } from './FieldNote';
 import { GlassSwitch } from './GlassSwitch';
 import { OverlayScrollArea } from './OverlayScrollArea';
@@ -383,34 +383,36 @@ export const ContactDetailPanel = forwardRef<ContactDetailPanelHandle, ContactDe
           )}
 
           {entry && (
-            <AdvancedSection description="Pausing, and limits just for this contact.">
-              <SettingRow
-                title="Pause"
-                description="Ignore their messages and calls for now, without losing strikes or lifting a block. Ends when the app restarts."
-                control={
-                  <GlassSwitch
-                    label="Pause"
-                    checked={entry.paused}
-                    disabled={pending.has('pause')}
-                    onCheckedChange={(checked) => withPending('pause', () => runAndReport(checked ? 'pause' : 'resume'))}
-                  />
-                }
-              />
-              <Separator />
-              <CallNuisanceThresholdField
-                contactId={contact.id}
-                thresholdOverride={entry.callNuisance.thresholdOverride}
-                effectiveThreshold={entry.callNuisance.threshold}
-                onSave={onSetCallNuisanceThreshold}
-              />
-              <Separator />
-              <BlockBackoffMaxField
-                contactId={contact.id}
-                maxDurationOverrideMs={entry.blockBackoff.maxDurationOverrideMs}
-                effectiveMaxDurationMs={entry.blockBackoff.maxDurationMs}
-                onSave={onSetBlockBackoffMax}
-              />
-            </AdvancedSection>
+            <section aria-label="Advanced" className="rounded-2xl bg-group px-4">
+              <Disclosure title="Advanced" description="Pausing, and limits just for this contact.">
+                <SettingRow
+                  title="Pause"
+                  description="Ignore their messages and calls for now, without losing strikes or lifting a block. Ends when the app restarts."
+                  control={
+                    <GlassSwitch
+                      label="Pause"
+                      checked={entry.paused}
+                      disabled={pending.has('pause')}
+                      onCheckedChange={(checked) => withPending('pause', () => runAndReport(checked ? 'pause' : 'resume'))}
+                    />
+                  }
+                />
+                <Separator />
+                <CallNuisanceThresholdField
+                  contactId={contact.id}
+                  thresholdOverride={entry.callNuisance.thresholdOverride}
+                  effectiveThreshold={entry.callNuisance.threshold}
+                  onSave={onSetCallNuisanceThreshold}
+                />
+                <Separator />
+                <BlockBackoffMaxField
+                  contactId={contact.id}
+                  maxDurationOverrideMs={entry.blockBackoff.maxDurationOverrideMs}
+                  effectiveMaxDurationMs={entry.blockBackoff.maxDurationMs}
+                  onSave={onSetBlockBackoffMax}
+                />
+              </Disclosure>
+            </section>
           )}
         </div>
       )}

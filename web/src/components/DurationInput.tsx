@@ -56,7 +56,7 @@ export function DurationInput({ label, ms, disabled, invalid, describedBy, onEdi
         inputMode="decimal"
         step="any"
         min={0}
-        className="w-18 bg-background tabular-nums"
+        className="w-16 bg-background tabular-nums sm:w-18"
         aria-label={`${label}, in ${unit}`}
         aria-invalid={invalid || undefined}
         aria-describedby={describedBy}
@@ -69,7 +69,7 @@ export function DurationInput({ label, ms, disabled, invalid, describedBy, onEdi
         onBlur={() => void commit()}
       />
       <Select value={unit} disabled={disabled} onValueChange={(next) => changeUnit(next as DurationUnit)}>
-        <SelectTrigger className="w-28 bg-background" aria-label={`${label}, unit`}>
+        <SelectTrigger className="w-26 bg-background sm:w-28" aria-label={`${label}, unit`}>
           <SelectValue />
         </SelectTrigger>
         <SelectContent>

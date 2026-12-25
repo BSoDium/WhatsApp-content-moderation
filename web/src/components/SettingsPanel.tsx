@@ -2,13 +2,13 @@ import { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { AdvancedSection } from './AdvancedSection';
+import { Disclosure } from './Disclosure';
 import { DurationInput } from './DurationInput';
 import { ErrorBanner } from './ErrorBanner';
 import { FieldNote } from './FieldNote';
 import { Page } from './Page';
 import { GlassSwitch } from './GlassSwitch';
-import { RowGroup } from './RowGroup';
+import { RowGroup, Rows } from './RowGroup';
 import { SettingRow } from './SettingRow';
 import { PushAlertsRow } from './PushAlertsRow';
 import { ModelSelect } from './ModelSelect';
@@ -17,7 +17,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { MissingModelHint } from './MissingModelHint';
 import { MODEL_SETTINGS, isModelMissing, type LlmProvider } from '@/lib/modelSettings';
 import { useInstalledModels, type ModelList } from '@/lib/useInstalledModels';
-import { cn } from '@/lib/utils';
 import { usePushAlerts } from '@/lib/usePushAlerts';
 import { useSaveFailure } from '@/lib/useSaveFeedback';
 import { settingSaveKey, useSettingsList } from '@/lib/useSettings';
@@ -287,44 +286,40 @@ export function SettingsPanel({ isDesktop }: SettingsPanelProps) {
   };
   const pushAlerts = usePushAlerts();
 
-  const { main, advanced } = layOutSettings(settings);
-  const hiddenMissingModel = advanced
-    .flat()
-    .flatMap((group) => group.settings)
-    .find((setting) => isModelMissing(setting, modelLists.ollama.models));
+  function renderItem(setting: Setting) {
+    return <SettingItem key={setting.key} setting={setting} pending={pendingKeys.has(setting.key)} modelLists={modelLists} onSave={save} />;
+  }
 
-  function renderColumns(columns: SettingsGroup[][], isMain: boolean) {
+  function renderGroup({ title, settings: mainSettings, more, moreAbout }: SettingsGroup) {
+    const pushRow = title === NOTIFICATIONS_TITLE && pushAlerts.status !== 'hidden' && <PushAlertsRow {...pushAlerts} status={pushAlerts.status} />;
+    // Nothing to fold away under.
+    if (!pushRow && mainSettings.length === 0) return <RowGroup key={title} title={title}>{more.map(renderItem)}</RowGroup>;
+
+    const missingModel = more.find((setting) => isModelMissing(setting, modelLists.ollama.models));
     return (
-      <div className={cn('grid flex-none items-start gap-6 @min-[75rem]:grid-cols-2', isMain ? '@min-[75rem]:gap-3' : '@min-[75rem]:gap-10')}>
-        {columns.map((groups) => (
-          <div key={groups[0].title} className="flex min-w-0 flex-col gap-6">
-            {groups.map(({ title, settings: groupSettings }) => (
-              <RowGroup key={title} title={title} nested={!isMain}>
-                {isMain && title === NOTIFICATIONS_TITLE && pushAlerts.status !== 'hidden' && <PushAlertsRow {...pushAlerts} status={pushAlerts.status} />}
-                {groupSettings.map((setting) => (
-                  <SettingItem key={setting.key} setting={setting} pending={pendingKeys.has(setting.key)} modelLists={modelLists} onSave={save} />
-                ))}
-              </RowGroup>
-            ))}
-          </div>
-        ))}
-      </div>
+      <RowGroup key={title} title={title}>
+        {pushRow}
+        {mainSettings.map(renderItem)}
+        {more.length > 0 && (
+          <Disclosure title="More options" about={title} description={moreAbout} attention={missingModel && `${missingModel.label}: ${missingModel.value} isn't installed.`}>
+            <Rows>{more.map(renderItem)}</Rows>
+          </Disclosure>
+        )}
+      </RowGroup>
     );
   }
 
   return (
     <Page label="Settings" isDesktop={isDesktop}>
       {error && <ErrorBanner error={{ title: "Couldn't load settings", description: error, retry: refresh }} />}
-      {!loading && settings.length > 0 && (
-        <>
-          {renderColumns(main, true)}
-          <AdvancedSection
-            description="Timeouts, fallbacks, warning wording and fine-tuning. The defaults suit most people."
-            attention={hiddenMissingModel && `${hiddenMissingModel.label}: ${hiddenMissingModel.value} isn't installed.`}
-          >
-            <div className="py-5">{renderColumns(advanced, false)}</div>
-          </AdvancedSection>
-        </>
+      {!loading && (
+        <div className="grid flex-none items-start gap-6 @min-[75rem]:grid-cols-2 @min-[75rem]:gap-3">
+          {layOutSettings(settings).map((groups) => (
+            <div key={groups[0].title} className="flex min-w-0 flex-col gap-6">
+              {groups.map(renderGroup)}
+            </div>
+          ))}
+        </div>
       )}
     </Page>
   );
