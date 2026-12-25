@@ -198,7 +198,7 @@ Reacting 👎 to a warning from your own phone does all of this for every messag
 
 A step that fails, for instance because WhatsApp is disconnected, is tried again on each reconnect for two days. Feedback that restored a message is final; any other can be changed or taken back. Marking a message the classifier missed records the mistake but removes nothing and warns nobody.
 
-The classifier also learns from it: when a new message repeats a reviewed one or shares a topic word with it, up to six such messages from that contact go into the prompt with your notes, mistakes first (`src/classifier/feedback-examples.ts`). `llama3.2:3b` follows this reliably for exact repeats and only sometimes for paraphrases. For something every contact should follow, write it in the policy.
+The classifier also learns from it, per contact (`src/classifier/feedback-match.ts`). The same text again gets your verdict without asking the model, except that a single word is never removed this way. Other wordings are compared with up to four of the verdicts you corrected, and adding a flag takes two comparisons that agree. `llama3.2:3b` still misses most paraphrases on new subjects. For something every contact should follow, write it in the policy.
 
 ### Moderation pipeline and block/unblock scheduler
 

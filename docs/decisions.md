@@ -2417,16 +2417,27 @@ by hand. Feedback on a verdict (`src/override/feedback.ts`,
   twice. Until then it can be replaced or taken back.
 - **A missed message is only recorded.** Warning someone afterwards would be a new
   action, not an undo.
-- **The classifier learns from examples in its prompt**, up to six per contact, with
-  mistakes before confirmations. They work with any model from the next message on.
-  *Rejected: training*, which needs far more labels than one chat gives and ties the
-  result to one model. They stay with their contact, because what is fine from one
-  person may not be from another.
-- **Only feedback on the same subject is shown**: the same text, or a shared topic word.
-  With `llama3.2:3b`, showing all of it raised the wrong flags on 54 regression cases
-  from 3 to 10. With the filter (`npm run feedback:eval`), exact repeats went from 7 to
-  10 out of 10 and paraphrases from 6 to 8 out of 14. A message that shares a word with
-  feedback about something else can still be flagged wrongly.
+- **Feedback is applied after the model's verdict, never shown to it beforehand**
+  (`src/classifier/feedback-match.ts`). *Rejected: reviewed messages in the prompt.* With
+  `llama3.2:3b`, showing all of them raised the wrong flags on 54 regression cases from 3
+  to 10, and showing only those on the same subject still broke 3. *Also rejected:
+  training*, which needs far more labels than one chat gives and ties the result to one
+  model.
+- **The same text again is decided in code**, ignoring case, accents and punctuation. One
+  word alone never gets a message removed, because "nul" can answer anything.
+- **Other wordings are compared one at a time** with up to four verdicts the operator
+  corrected. A confirmed verdict says the model already gets that kind of message right.
+  Clearing a flag takes one yes and adding one takes two, because a wrong removal is worse
+  than a miss. Asking for a pick from a numbered list was unusable on a 3B model.
+- **A failed comparison keeps the first verdict**, and is logged.
+- **Feedback stays with its contact**, because what is fine from one person may not be
+  from another.
+- **Paraphrases stay weak on a small model.** `llama3.2:3b`, with the field order fix for
+  Ollama (PR 156), went from 7 to 9 out of 14 on subjects it was not tuned on, with no new
+  wrong flags and half a second more per message. The 54 regression cases stayed at 50
+  right. If all six reviewed messages there count as corrections, it is 48.
+- **A comparison doesn't see the conversation**, so nothing is compared once the model has
+  called a message banter.
 
 ## Web push alerts
 
