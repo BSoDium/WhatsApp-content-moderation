@@ -6,7 +6,7 @@ import { createLogger } from '../cli/logger.ts';
 import { findOverrulingFeedback } from './feedback-match.ts';
 import type { AskModel, FirstVerdict } from './feedback-match.ts';
 import type { ReviewedMessage } from './feedback-examples.ts';
-import type { Classification } from '../types.ts';
+import type { Classification, ClassifierExchange, ModelExchange } from '../types.ts';
 
 export interface ConversationMessage {
   from: 'me' | 'them';
@@ -32,6 +32,8 @@ interface ClassifierInput {
 interface ClassifierDependencies {
   client?: LlmClient;
   policy?: string;
+  // Told about every model call behind the verdict, for the debug mode.
+  onExchange?: (exchange: ClassifierExchange) => void;
 }
 
 // Property order matters here: schema-constrained decoding fills fields in
@@ -199,8 +201,9 @@ async function applyFeedback(message: string, verdict: Verdict, isBanter: FirstV
  */
 export async function classifyMessage(
   { message, history = [], model = classifierModel(), contactContext, reviewed = [] }: ClassifierInput,
-  { client, policy }: ClassifierDependencies = {},
+  { client, policy, onExchange }: ClassifierDependencies = {},
 ): Promise<Classification> {
+  const recordAs = (purpose: ClassifierExchange['purpose']) => (onExchange ? { onExchange: (exchange: ModelExchange) => onExchange({ ...exchange, purpose }) } : {});
   const userSpoke = userHasSpoken(history);
 
   try {
@@ -217,6 +220,7 @@ export async function classifyMessage(
       format: responseSchema(userSpoke),
       requiredKeys: ['flagged'],
       options: { temperature: 0 },
+      ...recordAs('verdict'),
     });
 
     if (response.done_reason === 'length') throw new Error('classifier response was cut off');
@@ -235,7 +239,7 @@ export async function classifyMessage(
       category: typeof result.category === 'string' && result.category.trim() !== '' ? result.category : result.flagged ? UNNAMED_CATEGORY : 'none',
       reason: typeof result.reason === 'string' ? result.reason : '',
     };
-    return await applyFeedback(message, verdict, result.is_mutual_banter === true, reviewed, (request) => ollama.chat({ ...request, model }));
+    return await applyFeedback(message, verdict, result.is_mutual_banter === true, reviewed, (request) => ollama.chat({ ...request, model, ...recordAs('feedback') }));
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : String(err) };
   }

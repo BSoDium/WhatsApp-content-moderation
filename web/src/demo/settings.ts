@@ -129,6 +129,15 @@ export const DEMO_SETTINGS: Setting[] = [
     min: 0,
   }),
   setting({
+    key: 'CLASSIFIER_DEBUG',
+    section: 'classifier',
+    label: 'Debug mode',
+    description:
+      'Keep exactly what the model was sent and what it answered, to see in Activity why a message was judged the way it was. Covers new messages only, and keeps the last 500.',
+    type: 'bool',
+    default: '0',
+  }),
+  setting({
     key: 'WARNING_GENERATED',
     section: 'warning',
     label: 'Generate warnings',

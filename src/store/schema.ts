@@ -1,4 +1,4 @@
-import type { CorrectionKind, UndoStep } from '../types.ts';
+import type { ClassifierExchange, CorrectionKind, UndoStep } from '../types.ts';
 import { index, integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 
 // Keys mirror the snake_case column names so selected rows already have src/types.ts's *Record shapes, which callers and the control app consume as-is.
@@ -60,6 +60,12 @@ export const auditLog = sqliteTable(
     index('audit_log_contact_cursor_idx').on(table.contact_id, table.id),
   ],
 );
+
+// What the debug mode kept of the model calls behind an audit_log row.
+export const classifierTraces = sqliteTable('classifier_traces', {
+  audit_log_id: integer().primaryKey(),
+  exchanges: text({ mode: 'json' }).$type<ClassifierExchange[]>().notNull(),
+});
 
 export const corrections = sqliteTable(
   'corrections',

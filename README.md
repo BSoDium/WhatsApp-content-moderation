@@ -159,6 +159,7 @@ A small model like `llama3.2:3b` matches concrete criteria and misses abstract o
 - Describe what the message *does* ("asks me to call her", "asks for moral support") rather than what it is *related to* or *feels like*.
 - Keep each criterion separate, and say what to leave alone if a neighbouring topic keeps false-flagging.
 - Test in shadow mode: send or replay real messages and read the Activity page's verdict and reason before turning real actions on.
+- When a verdict makes no sense, turn on **Debug mode** in Settings. Each new message in Activity then gets a button that shows exactly what the model was sent and what it answered.
 
 Example, on `llama3.2:3b`, for a contact whose messages about the operator's mother should be flagged:
 

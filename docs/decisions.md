@@ -2554,3 +2554,20 @@ here on 0.40.25) have the model fill the fields in alphabetical order instead, w
 - **It doesn't help every model.** `qwen3:4b` (4b-instruct-2507) went from 110 to 105 right,
   with 4 to 14 wrongly flagged, though 4 of its earlier replies had timed out. The prompt and
   its order were tuned on the default model, so measure again before changing it.
+
+## Seeing what the classifier was sent
+
+A wrong verdict only left the model's one-line reason, which is itself often wrong ("the
+contact insulted the user" with no insult in sight). **Debug mode** keeps every model call
+behind a verdict, shown from the message's row in Activity.
+
+- **Recorded where the request leaves the app** (`onExchange` in the two LLM clients), not
+  rebuilt from the prompt. The clients renumber the fields for Ollama, retry without
+  features an API refuses and fall back to the local model, and any of these can explain an
+  odd verdict. The API key travels in a header, so it is never part of a record.
+- **Off by default, and only the last 500 messages are kept.** Each record repeats the
+  policy and recent conversation. They stay in the local database, like the activity log.
+- **A record that can't be saved is logged and skipped**, so debugging never gets in the way
+  of acting on the verdict.
+- **A message that repeats a corrected one word for word is settled in code**, after the
+  model's verdict and without a second call. Only the reason in the activity log shows it.

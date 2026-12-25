@@ -4,6 +4,25 @@ export type Classification =
   | { ok: true; flagged: boolean; category: string; reason: string }
   | { ok: false; error: string };
 
+// One request to a language model as it left the app, and what came back.
+export interface ModelExchange {
+  backend: 'ollama' | 'api';
+  request: object;
+  // null when no reply arrived; `error` then says why.
+  reply: string | null;
+  // What a reasoning model thought before replying, when the backend passes it on.
+  reasoning: string | null;
+  // The model that replied, which a router such as FreeLLMAPI picks itself.
+  answeredBy: string | null;
+  error: string | null;
+  durationMs: number;
+}
+
+// 'feedback' compares the message with an earlier one the user gave feedback on.
+export interface ClassifierExchange extends ModelExchange {
+  purpose: 'verdict' | 'feedback';
+}
+
 export interface IncomingMessage {
   text: string;
   key: WAMessageKey;

@@ -72,6 +72,10 @@ const FULLY_MIGRATED_SHAPE = {
     columns: ['contact_id text', 'strike_count integer', 'unanswered_count integer', 'unanswered_updated_at integer', 'updated_at integer'],
     indexes: [],
   },
+  classifier_traces: {
+    columns: ['audit_log_id integer', 'exchanges text'],
+    indexes: [],
+  },
   corrections: {
     columns: ['audit_log_id integer', 'contact_id text', 'contact_unblocked text', 'created_at integer', 'id integer', 'kind text', 'message_restored text', 'note text', 'strike_reverted integer', 'warning_withdrawn text'],
     indexes: ['corrections_audit_log_idx(audit_log_id)', 'corrections_contact_idx(contact_id,created_at)'],

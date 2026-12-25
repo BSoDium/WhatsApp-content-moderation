@@ -203,3 +203,19 @@ test('the banter question is asked only when the user has written a line of thei
   assert.ok(properties.indexOf('is_mutual_banter') < properties.indexOf('flagged'));
   assert.match(systemOf(spoke), /is_mutual_banter/);
 });
+
+test('onExchange hears about the verdict and the feedback comparisons, each labelled', async () => {
+  const client = {
+    chat: async ({ onExchange, format }) => {
+      const content = 'flagged' in format.properties ? '{"category":"insult","reason":"r","flagged":true}' : JSON.stringify(Object.fromEntries(Object.keys(format.properties).map((key) => [key, false])));
+      onExchange?.({ backend: 'ollama', request: {}, reply: content, reasoning: null, answeredBy: 'm', error: null, durationMs: 1 });
+      return { message: { content } };
+    },
+  };
+  const reviewed = [{ text: 'you absolute walnut', acceptable: true, mistake: true }];
+  const heard = [];
+
+  await classifyMessage({ message: 'you absolute potato', reviewed }, { client, policy: POLICY, onExchange: (exchange) => heard.push(exchange) });
+  assert.deepEqual(heard.map(({ purpose }) => purpose), ['verdict', 'feedback']);
+  assert.equal(heard[0].reply, '{"category":"insult","reason":"r","flagged":true}');
+});

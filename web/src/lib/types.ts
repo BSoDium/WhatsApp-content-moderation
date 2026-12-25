@@ -120,6 +120,18 @@ export interface Feedback {
   undo: FeedbackUndo | null;
 }
 
+// Matches ClassifierExchange in src/types.ts. What else a request holds depends on the backend.
+export interface ClassifierExchange {
+  purpose: 'verdict' | 'feedback';
+  backend: 'ollama' | 'api';
+  request: { model: string; messages: { role: string; content: string }[]; [setting: string]: unknown };
+  reply: string | null;
+  reasoning: string | null;
+  answeredBy: string | null;
+  error: string | null;
+  durationMs: number;
+}
+
 export interface AuditLogEntry {
   id: number;
   contactId: string;
@@ -134,6 +146,8 @@ export interface AuditLogEntry {
   action: AuditAction;
   createdAt: number;
   feedback?: Feedback | null;
+  // Recorded in debug mode, and dropped after a while.
+  hasTrace?: boolean;
 }
 
 export interface AuditLogPage {
