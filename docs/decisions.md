@@ -2210,6 +2210,8 @@ the categories across two of them, titled inside the card and as tall as a tile.
 - The categories are a ring, because bars for five of them can't fit in a tile's height.
   Its legend prints every count, so nobody has to compare the arcs by eye. It shows four
   slices at most, the last one summing the rest.
+- The ring is as tall as the text beside it, so it grows on phones, where the legend takes
+  four rows.
 - The slices are greys: orange and red already mean a warning and an error on this page.
 - Spellings of one category are merged for display (`topCategories`). The classifier picks
   the label freely, and "guilt-tripping" and "guilt_tripping" were counted apart.

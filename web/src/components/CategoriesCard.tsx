@@ -12,6 +12,9 @@ interface CategoriesCardProps {
   className?: string;
 }
 
+// As tall as the text beside it: four legend rows in a narrow card, two in a wide one. The narrowest phones need the width for the names.
+const RING_SIZE = 'size-18 text-base @min-[18rem]:size-26 @min-[18rem]:text-xl @min-[24rem]:size-16 @min-[24rem]:text-sm';
+
 /** As tall as a `StatTile` when it is wide enough for its legend to take two columns. */
 export function CategoriesCard({ byCategory, className }: CategoriesCardProps) {
   const [highlighted, setHighlighted] = useState<number | null>(null);
@@ -20,7 +23,7 @@ export function CategoriesCard({ byCategory, className }: CategoriesCardProps) {
   return (
     <section className={cn('@container rounded-2xl bg-group p-3', className)} aria-busy={!byCategory}>
       <div className="flex items-center gap-4">
-        {byCategory ? <CategoryDonut slices={slices} highlighted={highlighted} onHighlight={setHighlighted} /> : <Skeleton className="size-16 shrink-0 rounded-full bg-foreground/10" />}
+        {byCategory ? <CategoryDonut slices={slices} highlighted={highlighted} onHighlight={setHighlighted} className={RING_SIZE} /> : <Skeleton className={cn('shrink-0 rounded-full bg-foreground/10', RING_SIZE)} />}
         <div className="min-w-0 flex-1">
           <h2 className="truncate text-[0.9375rem] leading-5 font-medium text-muted-foreground">Most flagged categories</h2>
           {byCategory && slices.length === 0 && <p className="mt-1 text-sm">Nothing flagged yet</p>}
