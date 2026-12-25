@@ -1,0 +1,53 @@
+import { useState } from 'react';
+import { CategoryDonut } from './CategoryDonut';
+import { Skeleton } from '@/components/ui/skeleton';
+import { SLICE_TONES } from '@/lib/sliceTones';
+import { topCategories } from '@/lib/topCategories';
+import { cn } from '@/lib/utils';
+import type { Stats } from '@/lib/types';
+
+interface CategoriesCardProps {
+  // Null while loading.
+  byCategory: Stats['byCategory'] | null;
+  className?: string;
+}
+
+/** As tall as a `StatTile` when it is wide enough for its legend to take two columns. */
+export function CategoriesCard({ byCategory, className }: CategoriesCardProps) {
+  const [highlighted, setHighlighted] = useState<number | null>(null);
+  const slices = topCategories(byCategory ?? [], SLICE_TONES.length);
+
+  return (
+    <section className={cn('@container rounded-2xl bg-group p-3', className)} aria-busy={!byCategory}>
+      <div className="flex items-center gap-4">
+        {byCategory ? <CategoryDonut slices={slices} highlighted={highlighted} onHighlight={setHighlighted} /> : <Skeleton className="size-16 shrink-0 rounded-full bg-foreground/10" />}
+        <div className="min-w-0 flex-1">
+          <h2 className="truncate text-[0.9375rem] leading-5 font-medium text-muted-foreground">Most flagged categories</h2>
+          {byCategory && slices.length === 0 && <p className="mt-1 text-sm">Nothing flagged yet</p>}
+          <ul className="mt-1 grid gap-x-8 text-sm leading-5 @min-[24rem]:grid-flow-col @min-[24rem]:grid-cols-[repeat(2,minmax(0,max-content))] @min-[24rem]:grid-rows-2">
+            {!byCategory &&
+              SLICE_TONES.map((tone) => (
+                <li key={tone} className="flex h-5 items-center">
+                  <Skeleton className="h-3 w-28 bg-foreground/10" />
+                </li>
+              ))}
+            {slices.map(({ label, count }, index) => (
+              <li
+                key={label}
+                onPointerEnter={() => setHighlighted(index)}
+                onPointerLeave={() => setHighlighted(null)}
+                className={cn('flex min-w-0 items-center gap-2 transition-opacity', highlighted !== null && highlighted !== index && 'opacity-50')}
+              >
+                <span className={cn('size-2 shrink-0 rounded-full bg-current', SLICE_TONES[index])} aria-hidden="true" />
+                <span className="truncate" title={label}>
+                  {label}
+                </span>
+                <span className="tabular-nums text-muted-foreground">{count}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </div>
+    </section>
+  );
+}
