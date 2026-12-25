@@ -24,9 +24,14 @@ const TABS: { name: PanelName | typeof CONTACTS; label: string; icon: LucideIcon
 ];
 
 const TAB_SIZES = {
-  header: 'h-9 gap-2 px-4 text-sm font-semibold @max-[42rem]/header:px-3',
-  'title-bar': 'h-7 gap-1.5 px-3 text-[13px] font-semibold',
-  floating: 'h-13 w-18 flex-col gap-0.5 text-[11px] font-medium',
+  header: 'h-9 px-4 text-sm font-semibold @max-[42rem]/header:px-3',
+  'title-bar': 'h-7 px-3 text-[13px] font-semibold',
+  floating: 'h-13 w-18 text-[11px] font-medium',
+};
+const CONTENT_LAYOUTS = {
+  header: 'gap-2',
+  'title-bar': 'gap-1.5',
+  floating: 'flex-col gap-0.5',
 };
 const ICON_SIZES = {
   header: 'size-4 @max-[42rem]/header:hidden',
@@ -46,8 +51,8 @@ export function PanelToolbar({ placement, openPanel, onSelect }: PanelToolbarPro
   return (
     <Tabs.Root value={selected} activationMode="manual">
       <Tabs.List asChild aria-label="Control panels">
-        {/* The second canvas is the lens. It takes no optics, and the kit's shading makes it darker than the bar it slides over. */}
-        <GlassPill placement={placement === 'floating' ? 'floating' : 'resting'} className={cn(placement === 'title-bar' ? 'p-0.5' : 'p-1', 'isolate gap-0.5 [&>canvas~canvas]:transition-[filter] [&>canvas~canvas]:duration-200 data-glass-traveling:[&>canvas~canvas]:brightness-110 dark:data-glass-traveling:[&>canvas~canvas]:brightness-110')}>
+        {/* The second canvas is the lens. It takes no optics, and the kit's shading makes it darker than the bar it slides over. The kit measures from the bar's outer edge but places the lens inside its border: the margin takes that pixel back, or the lens would land off the flat highlight that replaces it. */}
+        <GlassPill placement={placement === 'floating' ? 'floating' : 'resting'} className={cn(placement === 'title-bar' ? 'p-0.5' : 'p-1', 'isolate gap-0.5 [&>canvas~canvas]:-m-px [&>canvas~canvas]:transition-[filter] [&>canvas~canvas]:duration-200 data-glass-traveling:[&>canvas~canvas]:brightness-110 dark:data-glass-traveling:[&>canvas~canvas]:brightness-110')}>
           <GlassLens value={selected} orientation="horizontal" disabled={solid} />
           {TABS.map(({ name, label, icon: Icon }) => (
             <Tabs.Trigger
@@ -56,8 +61,8 @@ export function PanelToolbar({ placement, openPanel, onSelect }: PanelToolbarPro
               // The pages are rendered by the app, outside this Tabs.Root, so the ids Radix would point at don't exist.
               aria-controls={undefined}
               className={cn(
-                'relative inline-flex cursor-pointer items-center justify-center rounded-full whitespace-nowrap outline-none select-none focus-visible:ring-2 focus-visible:ring-ring',
-                'transition-[background-color,color,scale] duration-200 active:scale-95 motion-reduce:active:scale-100 [[data-glass-moving]_&]:transition-none',
+                'group/tab relative inline-flex cursor-pointer items-center justify-center rounded-full whitespace-nowrap outline-none select-none focus-visible:ring-2 focus-visible:ring-ring',
+                'transition-[background-color,color] duration-200 [[data-glass-moving]_&]:transition-none',
                 TAB_SIZES[placement],
                 name === selected ? 'text-foreground' : 'text-foreground/70 hover:bg-foreground/3 dark:hover:bg-foreground/6 hover:text-foreground',
               )}
@@ -77,8 +82,11 @@ export function PanelToolbar({ placement, openPanel, onSelect }: PanelToolbarPro
                   className="absolute inset-0 rounded-full bg-[#ededef] dark:bg-neutral-700 [[data-glass-moving]_&]:opacity-0"
                 />
               )}
-              <Icon aria-hidden="true" className={cn('relative z-20 shrink-0', ICON_SIZES[placement])} />
-              <span className="relative z-20">{label}</span>
+              {/* The press shrinks the contents, not the tab: the lens takes the tab's size on the click, while it would still be shrunk. */}
+              <span className={cn('relative z-20 inline-flex items-center justify-center transition-[scale] duration-200 group-active/tab:scale-95 motion-reduce:group-active/tab:scale-100', CONTENT_LAYOUTS[placement])}>
+                <Icon aria-hidden="true" className={cn('shrink-0', ICON_SIZES[placement])} />
+                <span>{label}</span>
+              </span>
             </Tabs.Trigger>
           ))}
         </GlassPill>
