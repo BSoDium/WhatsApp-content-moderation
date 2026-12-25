@@ -21,7 +21,7 @@ function log(contactId: string, message: string, flagged: boolean, createdAt: nu
 }
 
 function example(contactId: string, message: string, flagged: boolean, acceptable: boolean, createdAt: number) {
-  return { auditLogId: log(contactId, message, flagged, createdAt), contactId, message, createdAt, acceptable, note: null };
+  return { auditLogId: log(contactId, message, flagged, createdAt), contactId, message, createdAt, savedFlagged: flagged, acceptable, note: null };
 }
 
 // A classifier that flags exactly the messages containing one of the rule's words.
@@ -60,15 +60,29 @@ test("scores today's rule, not the verdict recorded under an older one", async (
   assert.deepEqual(result.flips, [], "today's rule already flags it, so the candidate changes nothing");
 });
 
-test("a message the candidate lets through again is a flip even when the recorded verdict let it through too", async () => {
+test("an unreviewed message judged like its saved verdict takes one call, so undoing a newer rule there goes unnoticed", async () => {
   const contact = 'bt-recorded@s.whatsapp.net';
   const reviewed = example(contact, 'answer now', false, false, 1000);
   markCorrection(reviewed.auditLogId, 'false_negative');
   log(contact, 'call me later', false, 2000);
 
-  const result = await backtestRule({ scope: 'contact', currentRule: 'call', candidate: 'answer', classify, examples: [reviewed] });
+  const asked: string[] = [];
+  const counting = (async (input: { message: string; contactContext?: string }) => (asked.push(`${input.contactContext}: ${input.message}`), (classify as (given: unknown) => unknown)(input))) as never;
 
-  assert.deepEqual(result.flips.map(({ message, nowFlagged }) => ({ message, nowFlagged })), [{ message: 'call me later', nowFlagged: false }]);
+  const result = await backtestRule({ scope: 'contact', currentRule: 'call', candidate: 'answer', classify: counting, examples: [reviewed] });
+
+  assert.deepEqual(asked, ['answer: answer now', 'call: answer now', 'answer: call me later']);
+  assert.deepEqual(result.flips, []);
+});
+
+test("today's rule is asked again about a reviewed message the candidate gets wrong, so losing an earlier fix shows in the scores", async () => {
+  const contact = 'bt-lost-fix@s.whatsapp.net';
+  const reviewed = example(contact, 'call me back', false, false, 1000);
+  markCorrection(reviewed.auditLogId, 'false_negative');
+
+  const { summary } = await backtestRule({ scope: 'contact', currentRule: 'call', candidate: 'answer', classify, examples: [reviewed] });
+
+  assert.deepEqual([summary.correctBefore, summary.correctNow], [1, 0]);
 });
 
 test("an unreviewed message only counts as checked when both rules were tried on it", async () => {
@@ -99,8 +113,8 @@ test("a global rule is tested as the policy, together with each contact's own co
   const contact = 'bt-scope@s.whatsapp.net';
   addMonitored(contact);
   setContext(contact, 'CONTACT RULE');
-  const reviewed = example(contact, 'hi', false, true, 1000);
-  markCorrection(reviewed.auditLogId, 'confirmed_pass');
+  const reviewed = example(contact, 'hi', true, true, 1000);
+  markCorrection(reviewed.auditLogId, 'false_positive');
   const calls: unknown[] = [];
   const spy = (async (input: { contactContext?: string; reviewed?: unknown }, { policy }: { policy?: string }) => (calls.push({ context: input.contactContext, policy, reviewed: input.reviewed }), PASSED)) as never;
 
@@ -108,10 +122,10 @@ test("a global rule is tested as the policy, together with each contact's own co
   await backtestRule({ scope: 'contact', currentRule: '', candidate: 'DRAFT', classify: spy, examples: [reviewed] });
 
   assert.deepEqual(calls, [
-    { context: 'CONTACT RULE', policy: 'OLD', reviewed: undefined },
     { context: 'CONTACT RULE', policy: 'NEW', reviewed: undefined },
-    { context: '', policy: undefined, reviewed: undefined },
+    { context: 'CONTACT RULE', policy: 'OLD', reviewed: undefined },
     { context: 'DRAFT', policy: undefined, reviewed: undefined },
+    { context: '', policy: undefined, reviewed: undefined },
   ]);
 });
 

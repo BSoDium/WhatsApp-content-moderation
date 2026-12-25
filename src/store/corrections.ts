@@ -201,6 +201,8 @@ export interface ReviewedEntry {
   contactId: string;
   message: string;
   createdAt: number;
+  // What the classifier decided at the time. null = it failed.
+  flagged: number | null;
   kind: CorrectionKind;
   note: string | null;
 }
@@ -208,7 +210,7 @@ export interface ReviewedEntry {
 /** Reviewed messages with their correction, newest feedback first, for one contact or, with undefined, all of them. */
 export function listReviewedMessages(contactId: string | undefined, limit: number): ReviewedEntry[] {
   return getOrm()
-    .select({ auditLogId: auditLog.id, contactId: auditLog.contact_id, message: auditLog.message, createdAt: auditLog.created_at, kind: corrections.kind, note: corrections.note })
+    .select({ auditLogId: auditLog.id, contactId: auditLog.contact_id, message: auditLog.message, createdAt: auditLog.created_at, flagged: auditLog.flagged, kind: corrections.kind, note: corrections.note })
     .from(corrections)
     .innerJoin(auditLog, eq(auditLog.id, corrections.audit_log_id))
     .where(contactId === undefined ? undefined : eq(corrections.contact_id, contactId))
