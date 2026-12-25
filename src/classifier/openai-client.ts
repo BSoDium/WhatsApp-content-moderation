@@ -1,4 +1,5 @@
 import { extractJsonReply, withoutReasoning } from './json-reply.ts';
+import { withTimeout } from './request-signal.ts';
 import type { ChatRequest, ChatResponse, InstalledModel, LlmClient } from './llm-client.ts';
 
 const ERROR_BODY_PREVIEW_CHARS = 200;
@@ -15,6 +16,8 @@ interface OpenAiClientConfig {
   baseUrl: string;
   apiKey: string;
   timeoutMs: number;
+  // Ends a request before its timeout.
+  signal?: AbortSignal;
 }
 
 interface CompletionResponse {
@@ -91,7 +94,7 @@ function nextDowngrade(errorBody: string, request: ChatRequest, applied: Readonl
  * non-2xx status or a reply with no text, like the Ollama client, so callers'
  * fail-open handling is identical for both.
  */
-export function createOpenAiClient({ baseUrl, apiKey: rawKey, timeoutMs }: OpenAiClientConfig): LlmClient {
+export function createOpenAiClient({ baseUrl, apiKey: rawKey, timeoutMs, signal: cancelled }: OpenAiClientConfig): LlmClient {
   const apiKey = rawKey.trim();
   const keySpellings = apiKey ? spellings(apiKey) : [];
   const root = withoutTrailingSlashes(baseUrl.trim());
@@ -143,7 +146,7 @@ export function createOpenAiClient({ baseUrl, apiKey: rawKey, timeoutMs }: OpenA
     async chat(request) {
       if (!request.model) throw new Error('API model is not set');
       // One budget for the whole call, retries included, so a call never outlasts the configured timeout.
-      const signal = AbortSignal.timeout(timeoutMs);
+      const signal = withTimeout(timeoutMs, cancelled);
       const cacheKey = `${root}|${request.model}`;
       const downgrades = new Set(knownDowngrades.get(cacheKey));
 
