@@ -25,7 +25,7 @@ export function ActivityRow({ entry, ...feedbackActions }: FeedbackActions & { e
   );
 
   return (
-    <TableRow className={ACTIVITY_ROW}>
+    <TableRow className={ACTIVITY_ROW} data-place>
       <TableCell className={cn(WIDE_CELL, 'pr-0 text-xs leading-5 text-muted-foreground')}>{time}</TableCell>
       <TableCell className={WIDE_CELL} title={entry.contactName}>
         <div className="truncate">{entry.contactName}</div>
