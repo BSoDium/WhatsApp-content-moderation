@@ -7,6 +7,8 @@ import type { AuditLogRecord, Classification } from '../types.ts';
 
 interface AuditLogInput {
   contactId: string;
+  // The number it was exchanged with, when the contact has several.
+  chatId?: string;
   direction: 'me' | 'them';
   message: string;
   classification: Classification;
@@ -55,11 +57,12 @@ const CLASSIFIER_ERROR_ACTION = 'classifier_error';
  *   history stays in chat order when classification finishes after a later
  *   message was already logged.
  */
-export function logMessage({ contactId, direction, message, classification, action, createdAt = Date.now(), waMessageId = null }: AuditLogInput): number {
+export function logMessage({ contactId, chatId = contactId, direction, message, classification, action, createdAt = Date.now(), waMessageId = null }: AuditLogInput): number {
   const { lastInsertRowid } = getOrm()
     .insert(auditLog)
     .values({
       contact_id: contactId,
+      chat_id: chatId === contactId ? null : chatId,
       direction,
       message,
       classification_ok: classification.ok ? 1 : 0,
@@ -75,6 +78,11 @@ export function logMessage({ contactId, direction, message, classification, acti
     .run();
   emitControlEvent('audit-log');
   return Number(lastInsertRowid);
+}
+
+/** The number to reach on WhatsApp about a logged message. */
+export function chatOf({ chat_id, contact_id }: Pick<AuditLogRecord, 'chat_id' | 'contact_id'>): string {
+  return chat_id ?? contact_id;
 }
 
 export function setLoggedAction(id: number, action: string): void {

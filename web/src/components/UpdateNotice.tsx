@@ -1,12 +1,17 @@
 import { ArrowUp } from 'lucide-react';
-import { Notice } from './Notice';
 import { PillButton } from './PillButton';
 
-/** Offers the update instead of applying it: reloading by itself could take an unsaved edit with it. */
+/** What `SaveToast` holds for a new version. It offers the update instead of applying it: reloading by itself could take an unsaved edit with it. */
 export function UpdateNotice({ onUpdate }: { onUpdate: () => void }) {
   return (
-    <Notice tone="info" icon={ArrowUp} title="Update available" action={<PillButton onClick={onUpdate}>Update</PillButton>}>
-      A new version of Curtain is ready.
-    </Notice>
+    <div className="flex min-w-0 items-center gap-2 pr-1.5 pl-2">
+      <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-blue-500 text-white" aria-hidden="true">
+        <ArrowUp className="size-4" strokeWidth={2.5} />
+      </span>
+      <p className="truncate">Update available</p>
+      <PillButton className="ml-1" onClick={onUpdate}>
+        Update
+      </PillButton>
+    </div>
   );
 }

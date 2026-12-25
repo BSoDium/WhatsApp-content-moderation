@@ -1,9 +1,10 @@
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { Check, CircleAlert, Loader2, X } from 'lucide-react';
-import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import type { SaveFeedbackState } from '@/lib/saveFeedback';
+import { GlassPill } from './GlassPill';
 import { PillButton } from './PillButton';
+import { UpdateNotice } from './UpdateNotice';
 
 const ENTER = { duration: 0.2, ease: 'easeOut' } as const;
 const EXIT = { duration: 0.15 };
@@ -12,7 +13,11 @@ const RISE_PX = 8;
 
 interface SaveToastProps {
   state: SaveFeedbackState;
+  // False while another layer of the page shows the pill.
+  shown?: boolean;
   onDismiss: () => void;
+  // Set when there is an update. It waits while there is a save to report, and comes back after it.
+  onUpdate?: () => void;
 }
 
 function Progress({ saved }: { saved: boolean }) {
@@ -56,39 +61,37 @@ function Failure({ failures, onDismiss }: { failures: SaveFeedbackState['failure
       >
         Retry
       </PillButton>
-      <Button type="button" variant="ghost" size="icon-sm" className="rounded-full text-foreground/70" aria-label="Dismiss" onClick={onDismiss}>
+      <PillButton size="icon-sm" className="px-0" aria-label="Dismiss" onClick={onDismiss}>
         <X />
-      </Button>
+      </PillButton>
     </div>
   );
 }
 
-/** The one pill that reports every automatic save. It holds a single message, so quick edits never pile up, and a failure stays until it is dealt with. */
-export function SaveToast({ state, onDismiss }: SaveToastProps) {
-  const { phase, pending, failures } = state;
+/** The one floating pill: it reports every automatic save, and offers an update the rest of the time. It holds a single message, so nothing piles up, and a failed save stays until it is dealt with. */
+export function SaveToast({ state, shown = true, onDismiss, onUpdate }: SaveToastProps) {
+  const { phase, failures } = state;
   const reduceMotion = useReducedMotion();
-  const kind = failures.length > 0 ? 'failure' : phase === 'idle' ? null : 'progress';
+  const idleKind = onUpdate ? 'update' : null;
+  const kind = failures.length > 0 ? 'failure' : phase === 'idle' ? idleKind : 'progress';
 
   return (
-    <>
-      <AnimatePresence mode="wait" initial={false}>
-        {kind && (
-          <motion.div
-            key={kind}
-            data-glass-skip=""
-            initial={{ opacity: 0, y: reduceMotion ? 0 : RISE_PX }}
-            animate={{ opacity: 1, y: 0, transition: reduceMotion ? INSTANT : ENTER }}
-            exit={{ opacity: 0, transition: reduceMotion ? INSTANT : EXIT }}
-            className="pointer-events-auto flex min-h-10 max-w-[min(28rem,100%)] items-center rounded-[1.25rem] border border-black/10 bg-white py-1.5 text-sm font-medium text-foreground shadow-[0_4px_16px_rgb(0_0_0/0.08)] dark:border-white/15 dark:bg-[#1c1c1e]"
-          >
-            {kind === 'failure' ? <Failure failures={failures} onDismiss={onDismiss} /> : <Progress saved={phase === 'saved'} />}
-          </motion.div>
-        )}
-      </AnimatePresence>
-      {/* Always mounted, and emptied while a save runs, so that a repeated "Saved" is read out again. */}
-      <span role="status" className="sr-only">
-        {phase === 'saved' && pending === 0 ? 'Saved' : ''}
-      </span>
-    </>
+    <AnimatePresence mode="wait" initial={false}>
+      {shown && kind && (
+        <motion.div
+          key={kind}
+          initial={{ opacity: 0, y: reduceMotion ? 0 : RISE_PX }}
+          animate={{ opacity: 1, y: 0, transition: reduceMotion ? INSTANT : ENTER }}
+          exit={{ opacity: 0, transition: reduceMotion ? INSTANT : EXIT }}
+          className="pointer-events-auto flex max-w-[min(28rem,100%)]"
+        >
+          <GlassPill placement="floating" data-glass-skip="" className="min-h-10 min-w-0 rounded-[1.25rem] py-1.5 text-sm font-medium text-foreground">
+            {kind === 'failure' && <Failure failures={failures} onDismiss={onDismiss} />}
+            {kind === 'progress' && <Progress saved={phase === 'saved'} />}
+            {kind === 'update' && onUpdate && <UpdateNotice onUpdate={onUpdate} />}
+          </GlassPill>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }

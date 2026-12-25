@@ -219,6 +219,10 @@ Incoming messages from monitored contacts are debounced, classified, and — if 
 
 Every monitored contact can be paused, resumed, or unblocked ahead of schedule, independently of every other contact, driven by the web control app rather than WhatsApp chat commands — see [`docs/decisions.md`](docs/decisions.md#manual-override-channel-issue-9) for why. `pause`/`resume` stop/resume classifying and acting on incoming messages for that contact entirely (resets on restart); `unblock` unblocks immediately, ahead of the jittered schedule.
 
+### Merging contacts
+
+Someone who writes from two numbers shows up as two contacts. Open one, choose **Merge with…** under **Number** and pick the other: they become one contact with one history (each message shows its number), one strike count and one set of settings. Warnings still go to the chat that caused them, and a block covers every number. **Separate** undoes it, and each number gets its own messages back.
+
 ### Blocking by hand
 
 Any contact, moderated or not, can be blocked from their page or from the **Block** button that appears when hovering their row: for 1 day, 2 days or a week, until a date and time of your choice, or with no end date. **Change end…** moves the end of a block already in place, including an automatic one. A block with an end date is lifted within one unblock check of that time (2 minutes by default), while the app is running and connected. Blocks made by hand are real even in shadow mode, which only holds back what the app decides by itself.

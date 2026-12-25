@@ -10,7 +10,7 @@ import { useMediaQuery } from '@/lib/useMediaQuery';
 import { useTileGlide } from '@/lib/useTileGlide';
 import { useTitleBarArea } from '@/lib/useTitleBarArea';
 import { useViewportWidth } from '@/lib/useViewportWidth';
-import { browsingListPane, detailPaneTarget, detailPaneWidth, isWideViewport, listPaneTarget, PANE_SIDE_PADDING_PX } from '@/lib/paneLayout';
+import { browsingListPane, detailPaneTarget, isWideViewport, listPaneTarget, PANE_SIDE_PADDING_PX } from '@/lib/paneLayout';
 import { useAppUpdate } from '@/lib/useAppUpdate';
 import { useAnimatePanes } from '@/lib/useAnimatePanes';
 import { titleBarRowInsets, titleBarRowTop, type TitleBarArea } from '@/lib/titleBar';
@@ -20,6 +20,7 @@ import { warmGlassControls } from '@/lib/warmGlassControls';
 import { clamp01, useScrollLinkedStyle } from '@/lib/useScrollLinkedStyle';
 import { saveFeedback } from '@/lib/saveFeedback';
 import { useSaveFeedback } from '@/lib/useSaveFeedback';
+import { numbersOf } from '@/lib/contact';
 import { openingScrollTop } from '@/lib/pageScroll';
 import { planPopState } from '@/lib/popStatePlan';
 import { historyIndex, popUrlStateIfPrevious, readUrlState, sameUrlState, toUrlState, writeUrlState, type PanelName, type UrlState } from '@/lib/urlState';
@@ -34,13 +35,13 @@ import { SignedInUserSkeleton } from '@/components/SignedInUser';
 import { PanelToolbar } from '@/components/PanelToolbar';
 import { PHONE_TITLE_BAR_PX, PhoneTitleBar } from '@/components/PhoneTitleBar';
 import { PolicyEditor } from '@/components/PolicyEditor';
+import { SaveStatus } from '@/components/SaveStatus';
 import { SaveToast } from '@/components/SaveToast';
 import { SettingsPanel } from '@/components/SettingsPanel';
 import { BannerReveal } from '@/components/BannerReveal';
 import { WhatsAppOutageBanner } from '@/components/WhatsAppOutageBanner';
 import { ErrorBanner } from '@/components/ErrorBanner';
 import { ShadowModeBanner } from '@/components/ShadowModeBanner';
-import { UpdateNotice } from '@/components/UpdateNotice';
 import { UnsavedChangesDialog } from '@/components/UnsavedChangesDialog';
 
 // Matches Tailwind's `lg:` breakpoint, where list/detail split side by side.
@@ -99,6 +100,8 @@ function App() {
     setContext,
     setCallNuisanceThreshold,
     setBlockBackoffMax,
+    mergeContact,
+    separateNumber,
     initialLoadComplete,
     lastRefreshedAt,
     streamLive,
@@ -124,7 +127,7 @@ function App() {
 
   useEffect(warmGlassControls, []);
 
-  const selectedContact = contacts.find((contact) => contact.id === selectedId) ?? null;
+  const selectedContact = contacts.find((contact) => selectedId !== null && numbersOf(contact).includes(selectedId)) ?? null;
   const contactName = (contactId: string) => contacts.find((contact) => contact.id === contactId)?.name;
   // Driven by the id, not the resolved contact, so a deep-linked load doesn't animate open once contacts arrive. The contact belongs to the Contacts page: another page hides it, and coming back shows it again, draft included.
   const panelOpen = selectedId !== null && openPanel === null;
@@ -195,6 +198,10 @@ function App() {
     return () => window.removeEventListener('beforeunload', handleBeforeUnload);
   }, [policyDraft]);
 
+  const saveToast = (shown: boolean) => (
+    <SaveToast state={saveFeedbackState} shown={shown} onDismiss={saveFeedback.dismissFailures} onUpdate={updateAvailable ? () => window.location.reload() : undefined} />
+  );
+
   const isDesktop = useMediaQuery(DESKTOP_QUERY);
   const viewportWidth = useViewportWidth();
   const isWide = isDesktop && isWideViewport(viewportWidth);
@@ -209,6 +216,11 @@ function App() {
     if (!panelOpen) setDesktopDetailReady(false);
   }, [panelOpen]);
   const detailInteractive = isDesktop ? desktopDetailReady : panelOpen;
+  // Whether the pane still takes room from the page: true until it has slid out again. A phone's pane takes none.
+  const [paneBesidePage, setPaneBesidePage] = useState(panelOpen);
+  useEffect(() => {
+    if (panelOpen || !isDesktop) setPaneBesidePage(isDesktop && panelOpen);
+  }, [panelOpen, isDesktop]);
 
   const listPaneRef = useRef<HTMLElement>(null);
   const headerRef = useRef<HTMLDivElement>(null);
@@ -362,7 +374,7 @@ function App() {
   return (
     <TooltipProvider>
       {/* A failed save stays on screen, so every page gets room to scroll its last controls clear of the pill. */}
-      <div style={pageWidth} className={cn('relative min-h-screen overflow-x-hidden bg-background text-foreground', saveFeedbackState.failures.length > 0 && '[--save-failure-room:4rem]')}>
+      <div style={pageWidth} className={cn('relative min-h-screen overflow-x-hidden bg-background text-foreground', (saveFeedbackState.failures.length > 0 || updateAvailable) && '[--pill-room:4rem]')}>
         {/* The detail pane below is deliberately not a flex item: an absolutely positioned one with a percentage right/width resolves against the wrong containing block in Chrome under this row's overflow-hidden. */}
         <div className="flex min-h-screen">
           <motion.section
@@ -430,11 +442,6 @@ function App() {
                     <WhatsAppOutageBanner outage={outage} />
                   </BannerReveal>
                 )}
-                {updateAvailable && (
-                  <BannerReveal key="update-notice" animate={initialDataSettled}>
-                    <UpdateNotice onUpdate={() => window.location.reload()} />
-                  </BannerReveal>
-                )}
                 {/* In Settings the switch's own row says it. */}
                 {shadowMode && openPanel !== 'settings' && (
                   <BannerReveal key="shadow-mode-banner" animate={initialDataSettled}>
@@ -495,12 +502,17 @@ function App() {
           </div>
         )}
 
+        {/* On phones it rides above the tab bar. An open contact shows its own, because glass can only picture the layer it is on. Both wait for the pane to stop, or the glass would keep a picture of the page in motion. */}
+        <div className="pointer-events-none fixed inset-x-0 bottom-[max(calc(var(--floating-bottom)+4.5rem),calc(var(--keyboard-height)+0.5rem))] flex justify-center px-4 lg:bottom-6">{saveToast(!panelOpen && !paneBesidePage)}</div>
+
         <motion.section
           initial={false}
           animate={detailPaneTarget(isDesktop, panelOpen, viewportWidth)}
           transition={{ x: paneTransition, width: paneTransition, opacity: fadeTransition }}
           onAnimationComplete={() => {
-            if (isDesktop && panelOpen) setDesktopDetailReady(true);
+            if (!isDesktop) return;
+            if (panelOpen) setDesktopDetailReady(true);
+            else setPaneBesidePage(false);
           }}
           style={titleBar ? { paddingTop: titleBar.height } : undefined}
           data-glass-skip=""
@@ -519,6 +531,7 @@ function App() {
             ref={detailPanelRef}
             key={displayedContact?.id}
             contact={displayedContact}
+            contacts={contacts}
             entry={displayedEntry}
             strikeLimits={strikeLimits}
             onClose={() => requestSelectContact(null)}
@@ -529,24 +542,17 @@ function App() {
             onSetContext={setContext}
             onSetCallNuisanceThreshold={setCallNuisanceThreshold}
             onSetBlockBackoffMax={setBlockBackoffMax}
+            onMerge={mergeContact}
+            onSeparate={separateNumber}
             onViewHistory={viewHistory}
             contactName={contactName}
           />
           <BottomEdgeFade className="absolute" />
+          {/* The pane is as tall as the screen without the browser's own bars, which can cover its end. */}
+          <div className="pointer-events-none absolute inset-x-0 bottom-[calc(100vh-100dvh+max(var(--floating-bottom),var(--keyboard-height)+0.5rem))] z-20 flex justify-center px-4 lg:bottom-6">{saveToast(detailInteractive)}</div>
         </motion.section>
 
-        <motion.div
-          initial={false}
-          animate={{ left: isDesktop && panelOpen ? viewportWidth - detailPaneWidth(viewportWidth) : 0 }}
-          transition={paneTransition}
-          className={cn(
-            'pointer-events-none fixed right-0 z-20 flex justify-center px-4 transition-[bottom] duration-[250ms] ease-in-out lg:bottom-6',
-            // On phones it rides above the tab bar, which an open contact covers.
-            panelOpen ? 'bottom-[max(var(--floating-bottom),calc(var(--keyboard-height)+0.5rem))]' : 'bottom-[max(calc(var(--floating-bottom)+4.5rem),calc(var(--keyboard-height)+0.5rem))]',
-          )}
-        >
-          <SaveToast state={saveFeedbackState} onDismiss={saveFeedback.dismissFailures} />
-        </motion.div>
+        <SaveStatus state={saveFeedbackState} updateAvailable={updateAvailable} />
 
         <UnsavedChangesDialog
           open={pendingSelection !== undefined}

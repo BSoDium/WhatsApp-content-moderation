@@ -57,6 +57,8 @@ export type CommandResult = { ok: true; body: unknown } | { ok: false; status: n
 export class DemoBackend {
   readonly startedAt: number;
   private readonly contacts = new Map<string, ContactState>();
+  // Numbers merged into another contact, by the one they are moderated as.
+  private readonly links = new Map<string, string>();
   private readonly audit: AuditLogEntry[] = [];
   private readonly listeners = new Set<(topic: ControlTopic) => void>();
   private settings: Setting[] = DEMO_SETTINGS.map((definition) => ({ ...definition }));
@@ -99,12 +101,73 @@ export class DemoBackend {
     for (const listener of this.listeners) listener(topic);
   }
 
+  private personOf(number: string): string {
+    return this.links.get(number) ?? number;
+  }
+
+  numbersOf(personId: string): string[] {
+    return [personId, ...[...this.links].filter(([, linkedTo]) => linkedTo === personId).map(([number]) => number)];
+  }
+
   contact(id: string): ContactState | undefined {
-    return this.contacts.get(id);
+    return this.contacts.get(this.personOf(id));
   }
 
   allContacts(): ContactState[] {
-    return [...this.contacts.values()];
+    return [...this.contacts.values()].filter((state) => !this.links.has(state.person.id));
+  }
+
+  merge(contactId: string, otherContactId: string): CommandResult {
+    const [person, other] = [this.contact(contactId), this.contact(otherContactId)];
+    if (!person || !other) return { ok: false, status: 400, error: "You can't merge your own account" };
+    if (person === other) return { ok: false, status: 409, error: 'These are already the same contact' };
+    const [personId, otherId] = [person.person.id, other.person.id];
+
+    for (const number of this.numbersOf(otherId)) this.links.set(number, personId);
+    for (const entry of this.audit) {
+      if (entry.contactId !== personId && entry.contactId !== otherId) continue;
+      Object.assign(entry, { chatId: entry.chatId ?? entry.contactId, contactId: personId, contactName: person.person.name });
+    }
+    const endOf = (state: ContactState) => (state.block ? (state.block.unblockAt ?? Infinity) : 0);
+    const longest = endOf(other) > endOf(person) ? other : person;
+    Object.assign(person, {
+      monitored: person.monitored || other.monitored,
+      context: person.context && other.context ? `${person.context}\n${other.context}` : (person.context ?? other.context),
+      strikeCount: person.strikeCount + other.strikeCount,
+      callStrikes: person.callStrikes + other.callStrikes,
+      callUnanswered: person.callUnanswered + other.callUnanswered,
+      lastStrikeAt: Math.max(person.lastStrikeAt ?? 0, other.lastStrikeAt ?? 0) || null,
+      lastUnansweredAt: Math.max(person.lastUnansweredAt ?? 0, other.lastUnansweredAt ?? 0) || null,
+      block: longest.block,
+      blockCause: longest.blockCause,
+      blockHistory: [...person.blockHistory, ...other.blockHistory].sort((a, b) => a.startedAt - b.startedAt),
+    });
+    this.announceNumbers();
+    return { ok: true, body: { numbers: this.numbersOf(personId) } };
+  }
+
+  separate(contactId: string, number: string): CommandResult {
+    const person = this.contact(contactId);
+    const own = this.contacts.get(number);
+    if (!person || !own || !this.links.has(number) || this.contact(number) !== person) return { ok: false, status: 409, error: 'This number is not merged into this contact' };
+
+    this.links.delete(number);
+    const severalLeft = this.numbersOf(person.person.id).length > 1;
+    for (const entry of this.audit) {
+      if (entry.chatId === number) Object.assign(entry, { chatId: null, contactId: number, contactName: own.person.name });
+      else if (entry.contactId === person.person.id && !severalLeft) entry.chatId = null;
+    }
+    const strikeCount = Math.min(own.strikeCount, person.strikeCount);
+    Object.assign(own, { monitored: person.monitored, escalationEnabled: person.escalationEnabled, context: person.context, paused: person.paused, block: person.block, blockHistory: [...person.blockHistory], strikeCount });
+    person.strikeCount -= strikeCount;
+    this.announceNumbers();
+    return { ok: true, body: { numbers: this.numbersOf(person.person.id) } };
+  }
+
+  private announceNumbers(): void {
+    this.emit('contacts');
+    this.emit('roster');
+    this.emit('audit-log');
   }
 
   settingValue(key: string): string {
@@ -128,12 +191,15 @@ export class DemoBackend {
   }
 
   record(entry: NewAuditEntry): AuditLogEntry {
-    const state = this.contacts.get(entry.contactId);
+    const state = this.contact(entry.contactId);
     const id = this.nextId++;
     const classified = CLASSIFIED_ACTIONS.has(entry.action);
+    const personId = this.personOf(entry.contactId);
     const full: AuditLogEntry = {
       ...entry,
       id,
+      contactId: personId,
+      chatId: this.numbersOf(personId).length > 1 ? entry.contactId : null,
       contactName: state?.person.name ?? entry.contactId,
       judgedBy: classified && entry.classificationOk ? this.modelSource(id) : null,
       hasTrace: this.settingBool('CLASSIFIER_DEBUG') && classified,
@@ -157,15 +223,16 @@ export class DemoBackend {
   listContacts(now: number): Contact[] {
     this.expireBlocks(now);
     const self: Contact = { id: SELF_ID, name: SELF_NAME, lastMessageAt: null, isSelf: true, allowSelf: false };
-    const others = [...this.contacts.values()].map((state) => ({
+    const others = this.allContacts().map((state) => ({
       id: state.person.id,
       name: state.person.name,
-      lastMessageAt: state.lastMessageAt,
+      lastMessageAt: Math.max(...this.numbersOf(state.person.id).map((number) => this.contacts.get(number)?.lastMessageAt ?? 0)) || null,
       isSelf: false,
       allowSelf: false,
       strikeCount: state.strikeCount,
       block: state.block,
       photoUrl: state.photoUrl,
+      numbers: this.numbersOf(state.person.id),
     }));
     return [...others, self];
   }
@@ -195,12 +262,12 @@ export class DemoBackend {
 
   listRoster(now: number): RosterEntry[] {
     this.expireBlocks(now);
-    return [...this.contacts.values()].filter((state) => state.monitored).map((state) => this.rosterEntry(state));
+    return this.allContacts().filter((state) => state.monitored).map((state) => this.rosterEntry(state));
   }
 
   stats(now: number): Stats {
     this.expireBlocks(now);
-    const monitored = [...this.contacts.values()].filter((state) => state.monitored);
+    const monitored = this.allContacts().filter((state) => state.monitored);
     const categories = new Map<string, number>();
     let flaggedDeleted = 0;
     let warningsSent = 0;
@@ -213,7 +280,7 @@ export class DemoBackend {
     }
     return {
       monitoredCount: monitored.length,
-      activeBlocks: [...this.contacts.values()].filter((state) => state.block).length,
+      activeBlocks: this.allContacts().filter((state) => state.block).length,
       totalLogged: this.audit.length,
       totalFlaggedDeleted: flaggedDeleted,
       totalWarningsSent: warningsSent,
@@ -229,7 +296,8 @@ export class DemoBackend {
   auditPage(params: URLSearchParams): AuditLogPage {
     const requested = Number(params.get('limit'));
     const limit = Number.isInteger(requested) && requested > 0 ? Math.min(requested, MAX_AUDIT_PAGE_LIMIT) : DEFAULT_AUDIT_PAGE_LIMIT;
-    const contactId = params.get('contactId');
+    const requestedId = params.get('contactId');
+    const contactId = requestedId && this.personOf(requestedId);
     const action = params.get('action');
     const search = params.get('search')?.toLowerCase();
     const beforeRaw = Number(params.get('before'));
@@ -280,7 +348,7 @@ export class DemoBackend {
   // The demo sends each warning straight after the message that earned it, so a warning never covers a second one.
   private undoRemoval(entry: AuditLogEntry, now: number): FeedbackUndo {
     const undo: FeedbackUndo = { strikeReverted: false, messageRestored: 'done', warningWithdrawn: null, contactUnblocked: null, keepingStrike: 0 };
-    const state = this.contacts.get(entry.contactId);
+    const state = this.contact(entry.contactId);
     if (!state || entry.action !== 'delete+warn') return undo;
 
     if (state.block && state.blockCause?.entryId === entry.id) {
@@ -351,7 +419,7 @@ export class DemoBackend {
   }
 
   addToRoster(contactId: string): CommandResult {
-    const state = this.contacts.get(contactId);
+    const state = this.contact(contactId);
     if (!state) return { ok: false, status: 400, error: 'contactId must be an individual contact, not a group or broadcast list' };
     state.monitored = true;
     this.emit('roster');
@@ -359,7 +427,7 @@ export class DemoBackend {
   }
 
   removeFromRoster(contactId: string): CommandResult {
-    const state = this.contacts.get(contactId);
+    const state = this.contact(contactId);
     if (!state?.monitored) return { ok: false, status: 404, error: 'not monitored' };
     state.monitored = false;
     this.emit('roster');
@@ -367,7 +435,7 @@ export class DemoBackend {
   }
 
   runOverride(contactId: string, command: OverrideCommand, now = Date.now()): CommandResult {
-    const state = this.contacts.get(contactId);
+    const state = this.contact(contactId);
     if (!state) return { ok: false, status: 404, error: 'not monitored' };
     const clearsState = command === 'reset-strikes' || command === 'unblock';
     if (!clearsState && !state.monitored) return { ok: false, status: 404, error: 'not monitored' };
@@ -395,7 +463,7 @@ export class DemoBackend {
   }
 
   blockByHand(contactId: string, unblockAt: number | null, now = Date.now()): CommandResult {
-    const state = this.contacts.get(contactId);
+    const state = this.contact(contactId);
     if (!state) return { ok: false, status: 400, error: "You can't block your own account" };
     const currentBlock = state.block && state.blockHistory.at(-1);
     if (currentBlock) currentBlock.endsAt = unblockAt;
@@ -407,7 +475,7 @@ export class DemoBackend {
   }
 
   setEscalation(contactId: string, enabled: boolean): CommandResult {
-    const state = this.contacts.get(contactId);
+    const state = this.contact(contactId);
     if (!state?.monitored) return { ok: false, status: 404, error: 'not monitored' };
     state.escalationEnabled = enabled;
     this.emit('roster');
@@ -415,7 +483,7 @@ export class DemoBackend {
   }
 
   setContext(contactId: string, context: string): CommandResult {
-    const state = this.contacts.get(contactId);
+    const state = this.contact(contactId);
     if (!state?.monitored) return { ok: false, status: 404, error: 'not monitored' };
     if (context.length > MAX_CONTEXT_LENGTH) return { ok: false, status: 400, error: `context must be at most ${MAX_CONTEXT_LENGTH} characters` };
     state.context = context.trim() === '' ? null : context.trim();
@@ -424,7 +492,7 @@ export class DemoBackend {
   }
 
   setCallThreshold(contactId: string, threshold: number | null): CommandResult {
-    const state = this.contacts.get(contactId);
+    const state = this.contact(contactId);
     if (!state?.monitored) return { ok: false, status: 404, error: 'not monitored' };
     state.callThresholdOverride = threshold;
     this.emit('roster');
@@ -432,7 +500,7 @@ export class DemoBackend {
   }
 
   setBlockBackoffMax(contactId: string, maxDurationMs: number | null): CommandResult {
-    const state = this.contacts.get(contactId);
+    const state = this.contact(contactId);
     if (!state?.monitored) return { ok: false, status: 404, error: 'not monitored' };
     state.blockBackoffMaxOverrideMs = maxDurationMs;
     this.emit('roster');

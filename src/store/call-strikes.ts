@@ -112,3 +112,25 @@ export function recordAnsweredCall(contactId: string): void {
     .run();
   emitControlEvent('roster');
 }
+
+/** Adds what `fromId` stands at to `toId` and drops its row. */
+export function mergeCallState(fromId: string, toId: string): void {
+  const orm = getOrm();
+  const rowOf = (contactId: string) => orm.select().from(callStrikes).where(eq(callStrikes.contact_id, contactId)).get();
+  const [from, to] = [rowOf(fromId), rowOf(toId)];
+  if (!from) return;
+  const settle = (row: typeof from, now: number) => ({
+    strikes: settleStrikes({ count: row.strike_count, updatedAt: row.updated_at }, now, getNumberSetting('STRIKE_DECAY_MS')),
+    unanswered: settleStrikes({ count: row.unanswered_count, updatedAt: row.unanswered_updated_at }, now, getNumberSetting('UNANSWERED_CALL_DECAY_MS')),
+  });
+  const now = Date.now();
+  const states = [from, ...(to ? [to] : [])].map((row) => settle(row, now));
+  const merged = {
+    strike_count: states.reduce((sum, { strikes }) => sum + strikes.count, 0),
+    updated_at: Math.max(...states.map(({ strikes }) => strikes.updatedAt)),
+    unanswered_count: states.reduce((sum, { unanswered }) => sum + unanswered.count, 0),
+    unanswered_updated_at: Math.max(...states.map(({ unanswered }) => unanswered.updatedAt)),
+  };
+  orm.insert(callStrikes).values({ contact_id: toId, ...merged }).onConflictDoUpdate({ target: callStrikes.contact_id, set: merged }).run();
+  orm.delete(callStrikes).where(eq(callStrikes.contact_id, fromId)).run();
+}

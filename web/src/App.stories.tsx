@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
+import { numbersOf } from '@/lib/contact';
 import { FIXTURE_AUDIT_LOG, FIXTURE_FEEDBACK_UNDONE, FIXTURE_CONTACTS, FIXTURE_ROSTER, FIXTURE_RULE_SUGGESTION, FIXTURE_SETTINGS, FIXTURE_STATS, FIXTURE_STATUS, FIXTURE_USER, FIXTURE_TRACE } from '@/lib/fixtures';
 import type { RosterEntry } from '@/lib/types';
 import { withMockApi, type MockRoute } from '../.storybook/withMockApi';
@@ -44,6 +45,19 @@ function controlDataRoutes(initialRoster: RosterEntry[]): MockRoute[] {
           ];
         }
         return { ok: true };
+      },
+    },
+    {
+      method: 'POST',
+      match: /^\/api\/contacts\/[^/]+\/(?:merge|separate)$/,
+      bodyFn: (path, init) => {
+        const [, , , id, action] = path.split('/').map(decodeURIComponent);
+        const other = JSON.parse(typeof init?.body === 'string' ? init.body : '{}').contactId;
+        const merges = action === 'merge';
+        contacts = merges
+          ? contacts.filter((contact) => contact.id !== other).map((contact) => (contact.id === id ? { ...contact, numbers: [...numbersOf(contact), other] } : contact))
+          : [...contacts.map((contact) => (contact.id === id ? { ...contact, numbers: numbersOf(contact).filter((number) => number !== other) } : contact)), ...FIXTURE_CONTACTS.filter((contact) => contact.id === other)];
+        return { numbers: contacts.filter((contact) => contact.id === id).flatMap(numbersOf) };
       },
     },
     {

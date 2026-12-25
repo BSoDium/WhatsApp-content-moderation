@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiFetch } from './api';
 import { subscribeControlEvents } from './controlEvents';
+import { numberLabel } from './contact';
 import { blockCapSaveKey, callThresholdSaveKey } from './contactSaveKeys';
 import { reuseUnchanged } from './reuseUnchanged';
 import { trackSave, type SaveResult } from './saveFeedback';
@@ -231,6 +232,35 @@ export function useControlData(initialSelectedId: string | null = null) {
     [contactName, refreshRoster],
   );
 
+  const changeNumbers = useCallback(
+    async function changeNumbers(contactId: string, otherContactId: string, action: 'merge' | 'separate', failureMessage: string): Promise<boolean> {
+      const { ok } = await trackSave({
+        key: `numbers:${contactId}`,
+        failureMessage,
+        run: async () => {
+          await apiFetch(`/api/contacts/${encodeURIComponent(contactId)}/${action}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ contactId: otherContactId }),
+          });
+          await Promise.all([refreshRoster(), refreshContacts()]);
+        },
+      });
+      return ok;
+    },
+    [refreshRoster, refreshContacts],
+  );
+
+  const mergeContact = useCallback(
+    (contactId: string, otherContactId: string) => changeNumbers(contactId, otherContactId, 'merge', `Couldn't merge ${contactName(otherContactId)} into ${contactName(contactId)}`),
+    [changeNumbers, contactName],
+  );
+
+  const separateNumber = useCallback(
+    (contactId: string, number: string) => changeNumbers(contactId, number, 'separate', `Couldn't separate ${numberLabel(number)} from ${contactName(contactId)}`),
+    [changeNumbers, contactName],
+  );
+
   return {
     contacts,
     contactsLoaded,
@@ -245,6 +275,8 @@ export function useControlData(initialSelectedId: string | null = null) {
     setContext,
     setCallNuisanceThreshold,
     setBlockBackoffMax,
+    mergeContact,
+    separateNumber,
     initialLoadComplete,
     lastRefreshedAt,
     streamLive,

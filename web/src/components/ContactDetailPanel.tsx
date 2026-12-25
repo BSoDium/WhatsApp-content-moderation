@@ -6,6 +6,7 @@ import { Separator } from '@/components/ui/separator';
 import { Textarea } from '@/components/ui/textarea';
 import { BlockSection } from './BlockSection';
 import { ContactChatLink } from './ContactChatLink';
+import { ContactNumbersSection } from './ContactNumbersSection';
 import { Disclosure } from './Disclosure';
 import { FieldNote } from './FieldNote';
 import { GlassSwitch } from './GlassSwitch';
@@ -27,6 +28,8 @@ import type { Contact, OverrideCommand, RosterEntry } from '@/lib/types';
 
 interface ContactDetailPanelProps {
   contact: Contact | null;
+  // Everyone it can be merged with.
+  contacts: Contact[];
   entry: RosterEntry | undefined;
   strikeLimits: StrikeLimits;
   onClose: () => void;
@@ -37,6 +40,8 @@ interface ContactDetailPanelProps {
   onSetContext: (contactId: string, context: string) => Promise<SaveResult<void>>;
   onSetCallNuisanceThreshold: (contactId: string, threshold: number | null) => Promise<boolean>;
   onSetBlockBackoffMax: (contactId: string, maxDurationMs: number | null) => Promise<boolean>;
+  onMerge: (contactId: string, otherContactId: string) => Promise<boolean>;
+  onSeparate: (contactId: string, number: string) => Promise<boolean>;
   onViewHistory: (contactId: string) => void;
   contactName?: (contactId: string) => string | undefined;
 }
@@ -209,7 +214,7 @@ function BlockBackoffMaxField({ contactId, maxDurationOverrideMs, effectiveMaxDu
 
 // Mounted with `key={contact.id}` so `message` resets on a new selection.
 export const ContactDetailPanel = forwardRef<ContactDetailPanelHandle, ContactDetailPanelProps>(function ContactDetailPanel(
-  { contact, entry, strikeLimits, onClose, onToggleMonitor, onRunCommand, onBlock, onSetEscalation, onSetContext, onSetCallNuisanceThreshold, onSetBlockBackoffMax, onViewHistory, contactName },
+  { contact, contacts, entry, strikeLimits, onClose, onToggleMonitor, onRunCommand, onBlock, onSetEscalation, onSetContext, onSetCallNuisanceThreshold, onSetBlockBackoffMax, onMerge, onSeparate, onViewHistory, contactName },
   ref,
 ) {
   const [message, setMessage] = useState('');
@@ -277,7 +282,7 @@ export const ContactDetailPanel = forwardRef<ContactDetailPanelHandle, ContactDe
   }
 
   return (
-    <OverlayScrollArea className="size-full min-w-0 lg:min-w-[500px]" contentClassName="flex flex-col px-4 pt-4 pb-[calc(4rem+var(--safe-bottom)+var(--save-failure-room,0px)+var(--keyboard-height))] lg:px-8 lg:pt-[27px]">
+    <OverlayScrollArea className="size-full min-w-0 lg:min-w-[500px]" contentClassName="flex flex-col px-4 pt-4 pb-[calc(4rem+var(--safe-bottom)+var(--pill-room,0px)+var(--keyboard-height))] lg:px-8 lg:pt-[27px]">
       <div className="mb-6 flex items-center gap-3">
         <Button variant="ghost" size="icon" onClick={onClose} aria-label="Back to contact list" className="-ml-2">
           <ArrowLeft />
@@ -380,6 +385,10 @@ export const ContactDetailPanel = forwardRef<ContactDetailPanelHandle, ContactDe
                 }}
               />
             </section>
+          )}
+
+          {!contact.isSelf && (
+            <ContactNumbersSection contact={contact} contacts={contacts} onMerge={(otherContactId) => onMerge(contactId, otherContactId)} onSeparate={(number) => onSeparate(contactId, number)} />
           )}
 
           {entry && (

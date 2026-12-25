@@ -55,6 +55,30 @@ export function resetStrikes(contactId: string): void {
   getOrm().update(strikes).set({ count: 0, updated_at: now, reset_at: now }).where(eq(strikes.contact_id, contactId)).run();
 }
 
+/** Adds what `fromId` stands at to `toId` and drops its row. A reset only counts if both had one, or it would hide strikes of the other. */
+export function mergeStrikes(fromId: string, toId: string): void {
+  const orm = getOrm();
+  const from = orm.select().from(strikes).where(eq(strikes.contact_id, fromId)).get();
+  if (!from) return;
+  const [added, kept] = [readSettled(fromId), readSettled(toId)];
+  const resets = [from.reset_at, getStrikeResetAt(toId)];
+  const merged = {
+    count: added.count + kept.count,
+    updated_at: Math.max(added.updatedAt, kept.updatedAt),
+    reset_at: resets.includes(null) ? null : Math.min(...resets.map(Number)),
+  };
+  orm.insert(strikes).values({ contact_id: toId, ...merged }).onConflictDoUpdate({ target: strikes.contact_id, set: merged }).run();
+  orm.delete(strikes).where(eq(strikes.contact_id, fromId)).run();
+}
+
+/** Gives `toId` the same strikes as `fromId`, for the caller to recount. */
+export function startStrikesFrom(fromId: string, toId: string): void {
+  const row = getOrm().select().from(strikes).where(eq(strikes.contact_id, fromId)).get();
+  if (!row) return;
+  const { count, updated_at, reset_at } = row;
+  getOrm().insert(strikes).values({ ...row, contact_id: toId }).onConflictDoUpdate({ target: strikes.contact_id, set: { count, updated_at, reset_at } }).run();
+}
+
 export function getStrikeResetAt(contactId: string): number | null {
   return getOrm().select({ reset_at: strikes.reset_at }).from(strikes).where(eq(strikes.contact_id, contactId)).get()?.reset_at ?? null;
 }

@@ -2351,6 +2351,11 @@ keeps its own title bar.
   running. The service worker's own update event was not used: it does not exist
   without HTTPS, and it also fires for a page that is already new. The app never
   reloads by itself, which could throw away an unsaved edit.
+- **The notice shares the save pill's spot** (`SaveToast`), which holds one message:
+  a failed save first, then a save under way, then the update. In the page it pushed
+  everything down when it arrived, and a second floating message could overlap the
+  first. It can't be dismissed: updating is one tap, and an old page may not get along
+  with a newer server.
 
 ## System bars of the installed app on Android
 
@@ -2426,7 +2431,10 @@ carries the warning itself.
   which cleared the error and lost the edit.
 - Unblock and reset don't get a "Saved": an unblock that WhatsApp refuses still
   answers with a success status, and only its message says otherwise.
-- It is opaque, not glass, because it floats over scrolling content.
+- It is the glass of the phone's tab bar, tinted and frosted enough to read over a
+  list. An open contact shows the pill in its own pane instead of the page's one:
+  glass pictures only the layer it is on, so over the pane it would show the page
+  hidden beneath.
 
 *Rejected: sonner, shadcn's toast.* Its stacking, timers and swipe to dismiss would
 all have to be turned off, and it can't centre itself on the contact pane.
@@ -2641,6 +2649,31 @@ spoke of "the user's name" without ever giving it.
   a name and 25 without, of which 9 and 8 were wrong removals. Of the 18 cases that use
   a name, 3 are wrong either way, though not the same ones.
 
+## Merging the numbers of one person
+
+Someone with two numbers is two WhatsApp chats, so they had two rows, two strike counts
+and a block that only covered half of them. Two contacts can be merged from the panel.
+
+- **One contact stays the person, the other becomes one of their numbers**
+  (`contact_links`). Strikes, calls, blocks, settings and messages move to the person, so
+  the code that reads them needs no idea of merging. Each message keeps the number it came
+  from (`audit_log.chat_id`), and that is where its removal, warning and undo go.
+- **Only by hand.** The app points out contacts of the same name and never merges them
+  itself: two people can share a name, and a merge blocks both.
+- **A block covers every number.** If one is already blocked, merging blocks the other
+  first, and gives up when WhatsApp refuses. When only some numbers could be blocked, the
+  person counts as blocked, or nothing would ever unblock those. An unblock must reach
+  every number, or it is tried again. Unblocking one number from the phone leaves the
+  block in place until none is on WhatsApp's list.
+- **Strikes add up, the person's settings win.** Moderation is on if it was on for either,
+  and both contexts are kept.
+- **Separating gives a number its messages and the strikes they earned.** It starts with a
+  copy of the person's settings and running block. Past blocks and unanswered calls don't
+  say which number they came from, so they stay with the person.
+- **Work in flight is refiled.** Classifying takes seconds, and a merge can happen
+  meanwhile, so what a burst or a call recorded is moved afterwards if its number changed
+  hands.
+
 ## Settings and contact pages for a first-time user
 
 Settings listed all of its 43 entries at once, durations in milliseconds, and the contact
@@ -2660,6 +2693,6 @@ page led with counters. Both made sense to whoever built them.
 - **Durations are an amount and a unit**, still stored in milliseconds. Choosing another
   unit only shows the same length differently, because settings save as they change and
   going from 24 hours to days would otherwise save a 24-day block on the way.
-- **A second level grows the card it is on**, so what opens reads as part of it. Closing it moves the scroll position along with the height
-  (`useDisclosure.ts`): left to the browser, a page scrolled far down is cut short in a
-  single frame.
+- **A second level grows the card it is on**, so what opens reads as part of it. Closing it
+  moves the scroll position along with the height (`useDisclosure.ts`): left to the
+  browser, a page scrolled far down is cut short in a single frame.

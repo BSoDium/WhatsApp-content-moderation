@@ -17,6 +17,7 @@ const meta = {
     withMockApi([{ match: '/api/rules/suggestion', body: { apiHost: null, suggestion: null } }]),
   ],
   args: {
+    contacts: FIXTURE_CONTACTS,
     strikeLimits: DEFAULT_STRIKE_LIMITS,
     onClose: fn(),
     onToggleMonitor: fn(async () => {}),
@@ -26,6 +27,8 @@ const meta = {
     onSetContext: fn(async () => ({ ok: true as const, value: undefined })),
     onSetCallNuisanceThreshold: fn(async () => true),
     onSetBlockBackoffMax: fn(async () => true),
+    onMerge: fn(async () => true),
+    onSeparate: fn(async () => true),
     onViewHistory: fn(),
   },
 } satisfies Meta<typeof ContactDetailPanel>;
