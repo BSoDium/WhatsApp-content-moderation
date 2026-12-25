@@ -35,7 +35,7 @@ export function mistakePrompt(entry: AuditLogEntry): MistakePrompt {
   if (isRemoved(entry)) {
     return {
       title: RESTORE_TITLE,
-      description: 'WhatsApp can’t put it back, so its text goes to your own chat. The warning, strike and any block it led to are undone.',
+      description: 'WhatsApp can’t put it back, so its text goes to your own chat. The warning, strike and any block are undone too, unless they cover other removed messages.',
       submitLabel: 'Restore message',
     };
   }
@@ -55,6 +55,17 @@ export function undoLines({ strikeReverted, warningWithdrawn, contactUnblocked, 
     { step: contactUnblocked, done: 'Contact unblocked', pending: 'Unblock the contact' },
   ];
   return steps.flatMap(({ step, done, pending }) => (step === null ? [] : [{ text: step === 'done' ? done : pending, done: step === 'done' }]));
+}
+
+/** What the popover calls an entry's undo. The rest can still be pending once the message itself is back. */
+export function undoTitle({ messageRestored }: FeedbackUndo): string {
+  return messageRestored === 'pending' ? 'Restoring message' : 'Message restored';
+}
+
+/** When the server finishes on its own. A blocked contact never gets a deletion, so the warning can also be waiting on that. */
+export function pendingHint({ warningWithdrawn, contactUnblocked }: FeedbackUndo): string {
+  const waitsOnBlock = warningWithdrawn === 'pending' && contactUnblocked !== 'pending';
+  return `Finishes when WhatsApp reconnects${waitsOnBlock ? ' or the contact is unblocked' : ''}.`;
 }
 
 export function isUndoPending(undo: FeedbackUndo): boolean {

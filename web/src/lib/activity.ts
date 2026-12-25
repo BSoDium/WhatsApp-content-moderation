@@ -31,7 +31,8 @@ export const ACTION_META: Record<AuditAction, ActionMeta> = {
   call_shadow: { label: 'Shadow mode (call)', badgeVariant: 'secondary' },
 };
 
-// Shown in place of the action once feedback has undone it.
+// Shown in place of the action once feedback has undone it, or is about to.
+export const RESTORING_META: ActionMeta = { label: 'Restoring', badgeVariant: 'outline', description: 'Removed by mistake. Its text is still to be sent to your own chat' };
 export const RESTORED_META: ActionMeta = { label: 'Restored', badgeVariant: 'outline', description: 'Removed by mistake, then restored by you' };
 
 // Every value the filter's Select offers — the order they're listed in.

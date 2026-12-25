@@ -23,4 +23,6 @@ export const EverythingUndone: Story = {};
 
 export const WaitingForWhatsApp: Story = { args: { undo: { ...DONE, messageRestored: 'pending', warningWithdrawn: 'pending', contactUnblocked: null } } };
 
+export const Working: Story = { args: { working: true, undo: { ...DONE, messageRestored: 'pending', warningWithdrawn: 'pending', contactUnblocked: null } } };
+
 export const StrikeKept: Story = { args: { undo: { strikeReverted: false, messageRestored: 'done', warningWithdrawn: null, contactUnblocked: null, keepingStrike: 2 } } };

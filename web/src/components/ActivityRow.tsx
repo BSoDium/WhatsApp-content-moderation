@@ -58,7 +58,7 @@ export function ActivityRow({ entry, ...feedbackActions }: FeedbackActions & { e
         <div className="truncate">{entry.contactName}</div>
       </AnchoredCell>
       <AnchoredCell height={anchorHeight}>
-        <ActionBadge action={entry.action} flagged={entry.flagged} restored={Boolean(entry.feedback?.undo)} />
+        <ActionBadge action={entry.action} flagged={entry.flagged} undo={entry.feedback?.undo} />
         {/* A narrow table has no room for these beside the message. */}
         <FeedbackButtons entry={entry} className={cn('mt-1.5 -ml-1.5', WIDE_COLUMNS_HIDDEN)} {...feedbackActions} />
       </AnchoredCell>

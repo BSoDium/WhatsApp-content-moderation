@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { feedbackKinds, isUndoPending, mistakePrompt, undoLines } from './feedback';
+import { feedbackKinds, isUndoPending, mistakePrompt, pendingHint, undoLines, undoTitle } from './feedback';
 import { FIXTURE_AUDIT_LOG } from './fixtures';
 import type { AuditLogEntry, FeedbackUndo } from './types';
 
@@ -42,5 +42,18 @@ describe('undoLines', () => {
     const pending: FeedbackUndo = { ...UNDO, strikeReverted: true, warningWithdrawn: 'pending' };
     expect(undoLines(pending).filter(({ done }) => !done)).toEqual([{ text: 'Delete the warning', done: false }]);
     expect(isUndoPending(pending)).toBe(true);
+  });
+});
+
+describe('a pending undo', () => {
+  it('counts as restored once the message itself is back', () => {
+    expect(undoTitle({ ...UNDO, messageRestored: 'pending' })).toBe('Restoring message');
+    expect(undoTitle({ ...UNDO, warningWithdrawn: 'pending' })).toBe('Message restored');
+  });
+
+  it('names the block only when the warning may be waiting on it', () => {
+    expect(pendingHint({ ...UNDO, messageRestored: 'pending' })).toBe('Finishes when WhatsApp reconnects.');
+    expect(pendingHint({ ...UNDO, warningWithdrawn: 'pending', contactUnblocked: 'pending' })).toBe('Finishes when WhatsApp reconnects.');
+    expect(pendingHint({ ...UNDO, warningWithdrawn: 'pending' })).toContain('or the contact is unblocked');
   });
 });

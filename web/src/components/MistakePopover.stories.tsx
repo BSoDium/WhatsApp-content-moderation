@@ -26,6 +26,10 @@ export const AlreadyMarked: Story = {
 
 export const Waiting: Story = { args: { marked: true, entry: { ...REMOVED, feedback: { ...FIXTURE_FEEDBACK_UNDONE, undo: PENDING } } } };
 
+export const StrikeKept: Story = {
+  args: { marked: true, entry: { ...REMOVED, feedback: { ...FIXTURE_FEEDBACK_UNDONE, undo: { strikeReverted: false, messageRestored: 'done', warningWithdrawn: null, contactUnblocked: null, keepingStrike: 2 } } } },
+};
+
 export const Refused: Story = {
   args: {
     onSubmit: async () => {
