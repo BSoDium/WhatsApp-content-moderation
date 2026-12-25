@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { cn } from '@/lib/utils';
 import { useControlData } from '@/lib/useControlData';
@@ -10,7 +10,7 @@ import { useMediaQuery } from '@/lib/useMediaQuery';
 import { useTileGlide } from '@/lib/useTileGlide';
 import { useTitleBarArea } from '@/lib/useTitleBarArea';
 import { useViewportWidth } from '@/lib/useViewportWidth';
-import { detailPaneTarget, detailPaneWidth, isWideViewport, listPaneTarget, PANE_SIDE_PADDING_PX } from '@/lib/paneLayout';
+import { browsingListPane, detailPaneTarget, detailPaneWidth, isWideViewport, listPaneTarget, PANE_SIDE_PADDING_PX } from '@/lib/paneLayout';
 import { useAnimatePanes } from '@/lib/useAnimatePanes';
 import { titleBarRowInsets, titleBarRowTop, type TitleBarArea } from '@/lib/titleBar';
 import { useMeta } from '@/lib/useMeta';
@@ -351,12 +351,15 @@ function App() {
       ? titleBarRowInsets(titleBar, listPane.marginLeft + PANE_SIDE_PADDING_PX, listPane.marginLeft + listPane.width - PANE_SIDE_PADDING_PX)
       : NO_INSETS;
 
+  // A page opened over a contact has its final width from the first frame and the pane uncovers it, so its text doesn't wrap again on every frame.
+  const pageWidth = { '--page-width': `${browsingListPane(viewportWidth).width}px` } as CSSProperties;
+
   const heading = (isDesktop ? PAGE_HEADINGS : PHONE_HEADINGS)[openPanel ?? 'contacts'];
 
   return (
     <TooltipProvider>
       {/* A failed save stays on screen, so every page gets room to scroll its last controls clear of the pill. */}
-      <div className={cn('relative min-h-screen overflow-x-hidden bg-background text-foreground', saveFeedbackState.failures.length > 0 && '[--save-failure-room:4rem]')}>
+      <div style={pageWidth} className={cn('relative min-h-screen overflow-x-hidden bg-background text-foreground', saveFeedbackState.failures.length > 0 && '[--save-failure-room:4rem]')}>
         {/* The detail pane below is deliberately not a flex item: an absolutely positioned one with a percentage right/width resolves against the wrong containing block in Chrome under this row's overflow-hidden. */}
         <div className="flex min-h-screen">
           <motion.section
@@ -399,6 +402,7 @@ function App() {
                   className={cn(
                     'col-span-2 col-start-1 row-start-2 text-[0.9375rem] leading-snug text-muted-foreground lg:row-start-3 lg:text-base lg:leading-relaxed',
                     isWide && openPanel === null && 'max-w-[35.5rem]',
+                    openPanel !== null && 'lg:w-[calc(var(--page-width)-4rem)]',
                   )}
                 >
                   {heading.description}
@@ -437,7 +441,7 @@ function App() {
                 )}
               </AnimatePresence>
             </motion.div>
-            <div className="relative flex-none lg:min-h-0 lg:flex-1">
+            <div className="relative flex-none lg:min-h-0 lg:flex-1 lg:overflow-x-clip">
               {/* Hidden rather than unmounted, so the search and the scroll position survive a look at another page. Not with
                   `visibility`: each row's own transitions delay it, and the list shows through the next page. */}
               <div
