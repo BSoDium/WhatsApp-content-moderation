@@ -12,7 +12,7 @@ interface CategoryDonutProps {
 }
 
 const SIZE = 64;
-const STROKE = 9;
+const STROKE = 6;
 const CENTER = SIZE / 2;
 const MIDDLE_RADIUS = (SIZE - STROKE) / 2;
 const TURN = 2 * Math.PI;
