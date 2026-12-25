@@ -15,3 +15,9 @@ export function settleStrikes({ count, updatedAt }: DecayableStrikes, now: numbe
   if (periods <= 0) return { count, updatedAt };
   return { count: Math.max(count - periods, 0), updatedAt: updatedAt + periods * decayMs };
 }
+
+/** The counter these strikes alone would have left, given their times, oldest first. */
+export function replayStrikes(times: number[], now: number, decayMs: number): DecayableStrikes {
+  const last = times.reduce<DecayableStrikes>((state, time) => ({ count: settleStrikes(state, time, decayMs).count + 1, updatedAt: time }), { count: 0, updatedAt: 0 });
+  return settleStrikes(last, now, decayMs);
+}

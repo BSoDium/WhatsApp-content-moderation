@@ -4,7 +4,7 @@ import { emitControlEvent } from './events.ts';
 import { excluded } from './excluded.ts';
 import { strikes } from './schema.ts';
 import { getNumberSetting } from './settings.ts';
-import { settleStrikes } from './strike-decay.ts';
+import { replayStrikes, settleStrikes } from './strike-decay.ts';
 import type { DecayableStrikes } from './strike-decay.ts';
 
 function readSettled(contactId: string): DecayableStrikes {
@@ -51,5 +51,25 @@ export function recordStrike(contactId: string): number {
  * and announces the change a single time.
  */
 export function resetStrikes(contactId: string): void {
-  getOrm().update(strikes).set({ count: 0, updated_at: Date.now() }).where(eq(strikes.contact_id, contactId)).run();
+  const now = Date.now();
+  getOrm().update(strikes).set({ count: 0, updated_at: now, reset_at: now }).where(eq(strikes.contact_id, contactId)).run();
+}
+
+export function getStrikeResetAt(contactId: string): number | null {
+  return getOrm().select({ reset_at: strikes.reset_at }).from(strikes).where(eq(strikes.contact_id, contactId)).get()?.reset_at ?? null;
+}
+
+/**
+ * Recounts a contact's strikes from the times of those that still stand, once
+ * one was found to be a mistake: it had also restarted the decay timer, so
+ * taking it off the count alone would leave the others lingering. The log can
+ * hold strikes this counter dropped before it kept track of resets, so
+ * `maxCount` caps the result. Returns the new count.
+ */
+export function recountStrikes(contactId: string, standingTimes: number[], maxCount: number): number {
+  const replayed = replayStrikes(standingTimes, Date.now(), getNumberSetting('STRIKE_DECAY_MS'));
+  const { count, updatedAt } = replayed.count <= maxCount ? replayed : { count: maxCount, updatedAt: readSettled(contactId).updatedAt };
+  getOrm().update(strikes).set({ count, updated_at: updatedAt }).where(eq(strikes.contact_id, contactId)).run();
+  emitControlEvent('roster');
+  return count;
 }

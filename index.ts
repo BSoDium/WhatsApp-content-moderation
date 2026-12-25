@@ -9,13 +9,14 @@ import { createOutageMonitor } from './src/alerts/outage-monitor.ts';
 import { readHealthRecord, writeHealthRecord } from './src/alerts/health-record.ts';
 import { createNotifier } from './src/alerts/notifier.ts';
 import { sendTestNoticeOnUrlChange } from './src/alerts/test-notice.ts';
-import { emitControlEvent } from './src/store/events.ts';
+import { emitControlEvent, onControlEvent } from './src/store/events.ts';
 import { createMessageBuffer } from './src/buffer/message-buffer.ts';
 import { handleBurst, pendingBursts } from './src/pipeline/moderation-pipeline.ts';
 import { handleCallEvent, pendingCallEvents } from './src/pipeline/call-pipeline.ts';
 import { startUnblockScheduler } from './src/pipeline/unblock-scheduler.ts';
 import { extractIncomingMessage } from './src/pipeline/incoming-message.ts';
 import { extractEditedMessage } from './src/pipeline/edited-message.ts';
+import { ownThumbsDownTarget, undoWarning } from './src/pipeline/warning-reaction.ts';
 import { extractOutgoingMessage, recordOutgoingMessage } from './src/pipeline/outgoing-message.ts';
 import { createManualOverride } from './src/override/manual-override.ts';
 import { createContactDirectory, canonicalContactId, canonicalMessageContactId } from './src/whatsapp/contact-directory.ts';
@@ -37,8 +38,11 @@ import {
   setBlockBackoffMax,
 } from './src/store/monitored-contacts.ts';
 import { getAuditLogPage, getAuditLogStats } from './src/store/audit-log.ts';
+import { removeCorrection } from './src/store/corrections.ts';
+import { createFeedback } from './src/override/feedback.ts';
+import { viewFeedback } from './src/override/feedback-view.ts';
 import { countActiveBlocks } from './src/store/blocks.ts';
-import { deleteForMe, sendWarning, block, unblock, rejectCall } from './src/whatsapp/actions.ts';
+import { deleteForEveryone, deleteForMe, sendToSelf, sendWarning, block, unblock, rejectCall } from './src/whatsapp/actions.ts';
 import type { WASocket } from '@whiskeysockets/baileys';
 import type { IncomingMessage } from './src/types.ts';
 
@@ -125,9 +129,25 @@ const manualOverride = createManualOverride({
   syncBlock: syncBlockState,
 });
 const contactDirectory = createContactDirectory();
+const feedback = createFeedback({
+  sendToSelf: (text) => sendToSelf(currentSocket(), text),
+  deleteForEveryone: (jid, waMessageId) => deleteForEveryone(currentSocket(), jid, waMessageId),
+  unblock: (jid) => unblock(currentSocket(), jid),
+  contactName: (jid) => contactDirectory.get(jid).name,
+});
 // A getter, not the socket itself — like currentSocket(), it must follow
 // reconnects, and a lookup while disconnected fails open instead of throwing.
 const profilePhotos = createProfilePhotos({ getSocket: () => sock });
+
+function finishUndos(): void {
+  feedback.retryPending().catch((err: unknown) => logger.error({ error: err instanceof Error ? err.message : String(err) }, 'finishing earlier undos failed'));
+}
+
+// A warning can only be withdrawn once its contact is unblocked, which can happen here, on a schedule or from the phone.
+onControlEvent((topic) => {
+  if (topic === 'roster' && getConnectionState().status === 'open') finishUndos();
+});
+
 const monitoredContacts = {
   list: listMonitored,
   isMonitored,
@@ -191,6 +211,7 @@ async function start() {
     profilePhotos,
     monitoredContacts,
     auditLog: { getPage: getAuditLogPage, getStats: getAuditLogStats },
+    feedback: { view: viewFeedback, give: feedback.give, remove: removeCorrection },
     blocks: { countActive: countActiveBlocks },
     allowedLogin: ALLOWED_TAILSCALE_LOGIN,
     getSelfId: selfContactId,
@@ -239,6 +260,15 @@ async function start() {
           buffer.push(contactId, edited);
         }
       });
+      s.ev.on('messages.reaction', (reactions) => {
+        for (const event of reactions) {
+          const warningId = ownThumbsDownTarget(event);
+          if (!warningId) continue;
+          undoWarning(warningId, feedback.give).catch((err: unknown) =>
+            logger.error({ error: err instanceof Error ? err.message : String(err) }, 'undoing a warning after a thumbs-down failed'),
+          );
+        }
+      });
       s.ev.on('call', (calls) => {
         // Group calls aren't something this app's 1:1 roster/strike model covers — skipped rather than mis-attributed to a group JID.
         for (const call of calls) {
@@ -263,6 +293,7 @@ async function start() {
       ]);
       // Only start once — its unblock(jid) closure always reads the current outer `sock`, so it survives reconnects on its own.
       unblockScheduler ??= startUnblockScheduler({ unblock: (jid) => unblock(currentSocket(), jid) });
+      finishUndos();
       blocklistSync?.reconcile().catch((err: unknown) => logger.error({ error: err instanceof Error ? err.message : String(err) }, 'blocklist reconcile failed'));
     },
     onReconnectFailed: () => setConnectionState('offline'),
@@ -283,7 +314,7 @@ async function shutdown(signal: string, exitCode = 0): Promise<void> {
   await controlServer?.close();
   await unblockScheduler?.stop();
   await buffer.flushAll();
-  await Promise.allSettled([...pendingBursts(), ...pendingCallEvents()]);
+  await Promise.allSettled([...pendingBursts(), ...pendingCallEvents(), ...feedback.pendingUndos()]);
   closeDb();
   process.exit(exitCode);
 }

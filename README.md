@@ -185,6 +185,21 @@ then choose it as the **Warning model**; it applies from the next warning, with 
 
 **Generate warnings** (experimental, off by default) has the warning model write each warning in the contact's language, saying how many messages were removed and why, instead of using the fixed per-language wording. Whenever generation fails, the fixed wording is sent, and the Activity page's warning row says which one was used. Measured on a 4-core, CPU-only machine (`npm run warnings:eval`): `llama3.2:3b` answers in about 9 s but writes unusable French; `qwen2.5:7b` writes fluent English, French, Spanish, German, Portuguese, Russian and Japanese, with a median of 16 s per warning and a cold start of about 35 s. Neither is reliable in low-resource languages such as Swahili or Arabic. Run the eval against your own model and hardware before enabling it.
 
+### Feedback on verdicts
+
+Every classified message on the Activity page takes a thumbs up or down. A thumbs-down on a removed message undoes the removal:
+
+- The removed text is posted to **your own chat** ("Message yourself"). WhatsApp can't put a message back in the chat it was deleted from.
+- The strike is given back, unless it has already decayed or been reset. When one warning covered several messages, its strike stands until all of them are marked wrong.
+- The warning goes with the strike: it is deleted for everyone and stops counting as a recent warning. A warning sent before this feature has no WhatsApp id on record, so that one stays in the chat.
+- A block that rested on the strike is lifted. A block you made or changed by hand stays, and so does one made before this feature.
+
+Reacting 👎 to a warning from your own phone does all of this for every message the warning covered. A contact's reaction never counts, and removing yours changes nothing.
+
+A step that fails, for instance because WhatsApp is disconnected, is tried again on each reconnect for two days. Feedback that restored a message is final; any other can be changed or taken back. Marking a message the classifier missed records the mistake but removes nothing and warns nobody.
+
+The classifier also learns from it, per contact (`src/classifier/feedback-match.ts`). The same text again gets your verdict without asking the model, except that a single word is never removed this way. Other wordings are compared with up to four of the verdicts you corrected, and adding a flag takes two comparisons that agree. `llama3.2:3b` still misses most paraphrases on new subjects. For something every contact should follow, write it in the policy.
+
 ### Moderation pipeline and block/unblock scheduler
 
 Incoming messages from monitored contacts are debounced, classified, and — if flagged — deleted locally, answered with a warning, and recorded as a strike — once per incident: further flagged messages in the same burst, or within the strike cooldown of the last warning, are deleted without a new strike or warning. A contact is blocked the first time their strike count reaches the strike threshold, then automatically unblocked after the configured duration (± jitter, to avoid a fixed, detectable cadence). Strikes decay with time — one is forgiven per full **strike decay** window (24 hours by default) since the last one earned — never because of clean messages. Unblocking from the phone closes the local block record too. Disabling a contact's **escalation** toggle skips only the block/unblock step — classification, delete-for-me, warnings, strikes, and the audit log all still run. Shadow mode skips all of the above and only logs. See [`docs/decisions.md`](docs/decisions.md#trigger-duration-and-jitter-issue-8-design) for the full design.
@@ -218,7 +233,7 @@ Runtime knobs outside the Settings page are environment variables: `CONTROL_PORT
 Sending real WhatsApp messages back and forth for every change is slow and, for block/unblock, requires a second WhatsApp account. Each layer can be exercised on its own instead:
 
 - **Generated warnings** (experimental, Ollama only): `npm run warnings:eval` runs `src/classifier/eval-warning-cases.ts` through the `WARNING_GENERATED` path and prints each warning with its latency (`OLLAMA_MODEL` and `WARNING_MODEL` pick the models); read the output, it is the go/no-go evidence
-- **Classifier** (no WhatsApp): `npm run classifier:test`; `npm run classifier:eval` runs the labelled cases in `src/classifier/eval-cases.ts` against the configured model, or each of `EVAL_MODELS` (comma-separated), and compares missed violations, wrong flags, errors and latency (`EVAL_POLICY_FILE`, `EVAL_CONTEXT_FILE` `EVAL_HELD_OUT=1` and `EVAL_HARD=1` tune it, the last adding harder cases that tell strong models apart; `LLM_BASE_URL`, `LLM_API_KEY` and `LLM_MODEL` point it at an API without saving anything)
+- **Classifier** (no WhatsApp): `npm run classifier:test`; `npm run classifier:eval` runs the labelled cases in `src/classifier/eval-cases.ts` against the configured model, or each of `EVAL_MODELS` (comma-separated), and compares missed violations, wrong flags, errors and latency (`EVAL_POLICY_FILE`, `EVAL_CONTEXT_FILE` `EVAL_HELD_OUT=1` and `EVAL_HARD=1` tune it, the last adding harder cases that tell strong models apart; `LLM_BASE_URL`, `LLM_API_KEY` and `LLM_MODEL` point it at an API without saving anything); `npm run feedback:eval` measures what feedback changes (`EVAL_HELD_OUT=1` and `EVAL_REGRESSION=1` add cases)
 - **Real conversations**: `npm run classifier:replay` classifies every message a contact sent in a JSON dump of `audit_log` rows, with the history the pipeline would have built, and lists where the verdict differs from what production recorded. `REPLAY_LOG`, `REPLAY_CONTACT`, `REPLAY_POLICY_FILE`, `REPLAY_CONTEXT_FILE`, `REPLAY_FROM_ID`, `OLLAMA_MODEL`, `OLLAMA_HOST`, `LLM_BASE_URL`, `LLM_API_KEY` and `LLM_MODEL` tune it; keep dumps under `data/replay/` (gitignored), they are real chats
 - **Buffer** (pure timers): `npm run buffer:test`
 - **Store** (SQLite, no WhatsApp): `npm run store:test`

@@ -72,6 +72,22 @@ const FULLY_MIGRATED_SHAPE = {
     columns: ['contact_id text', 'strike_count integer', 'unanswered_count integer', 'unanswered_updated_at integer', 'updated_at integer'],
     indexes: [],
   },
+  corrections: {
+    columns: ['audit_log_id integer', 'contact_id text', 'contact_unblocked text', 'created_at integer', 'id integer', 'kind text', 'message_restored text', 'note text', 'strike_reverted integer', 'warning_withdrawn text'],
+    indexes: ['corrections_audit_log_idx(audit_log_id)', 'corrections_contact_idx(contact_id,created_at)'],
+  },
+  blocks: {
+    ...EXPECTED_SHAPE.blocks,
+    columns: ['blocked_at integer', 'cause_audit_log_id integer', 'contact_id text', 'id integer', 'unblock_at integer', 'unblocked_at integer'],
+  },
+  strikes: {
+    columns: ['contact_id text', 'count integer', 'reset_at integer', 'updated_at integer'],
+    indexes: [],
+  },
+  audit_log: {
+    columns: ['action text', 'category text', 'classification_ok integer', 'contact_id text', 'created_at integer', 'direction text', 'error text', 'flagged integer', 'id integer', 'message text', 'reason text', 'wa_message_id text'],
+    indexes: ['audit_log_contact_cursor_idx(contact_id,id)', 'audit_log_contact_idx(contact_id,created_at)', 'audit_log_wa_message_idx(wa_message_id)'],
+  },
   monitored_contacts: {
     columns: ['added_at integer', 'block_backoff_max_ms integer', 'call_nuisance_threshold integer', 'contact_id text', 'context text', 'escalation_enabled integer'],
     indexes: [],

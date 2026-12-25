@@ -12,6 +12,7 @@ interface AuditLogInput {
   classification: Classification;
   action: string;
   createdAt?: number;
+  waMessageId?: string | null;
 }
 
 export interface AuditLogPageFilter {
@@ -54,7 +55,7 @@ const CLASSIFIER_ERROR_ACTION = 'classifier_error';
  *   history stays in chat order when classification finishes after a later
  *   message was already logged.
  */
-export function logMessage({ contactId, direction, message, classification, action, createdAt = Date.now() }: AuditLogInput): number {
+export function logMessage({ contactId, direction, message, classification, action, createdAt = Date.now(), waMessageId = null }: AuditLogInput): number {
   const { lastInsertRowid } = getOrm()
     .insert(auditLog)
     .values({
@@ -68,6 +69,7 @@ export function logMessage({ contactId, direction, message, classification, acti
       error: classification.ok ? null : classification.error,
       action,
       created_at: createdAt,
+      wa_message_id: waMessageId,
     })
     .run();
   emitControlEvent('audit-log');

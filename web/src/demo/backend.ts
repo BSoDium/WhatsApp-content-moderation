@@ -1,4 +1,5 @@
-import type { AuditLogEntry, AuditLogPage, BlockState, Contact, OverrideCommand, RosterEntry, ServerStatus, Setting, Stats } from '@/lib/types';
+import type { AuditLogEntry, AuditLogPage, BlockState, Contact, FeedbackKind, FeedbackUndo, OverrideCommand, RosterEntry, ServerStatus, Setting, Stats } from '@/lib/types';
+import { feedbackKinds, isRemoved } from '@/lib/feedback';
 import { DEMO_PEOPLE, SELF_ID, SELF_NAME, type DemoPerson } from './people';
 import { DEMO_POLICY_TEXT, DEMO_SETTINGS, validateSettingValue } from './settings';
 
@@ -18,6 +19,8 @@ export interface ContactState {
   lastStrikeAt: number | null;
   lastWarnAt: number | null;
   block: BlockState | null;
+  // The message that set off the current block, and the strikes that starting it wiped. null = blocked by hand or by calls.
+  blockCause: { entryId: number; strikeCount: number } | null;
   // `endsAt` is null while a block with no end date lasts.
   blockHistory: { startedAt: number; endsAt: number | null }[];
   callUnanswered: number;
@@ -71,6 +74,7 @@ export class DemoBackend {
         lastStrikeAt: null,
         lastWarnAt: null,
         block: null,
+        blockCause: null,
         blockHistory: [],
         callUnanswered: 0,
         lastUnansweredAt: null,
@@ -224,6 +228,61 @@ export class DemoBackend {
     return { entries, nextBefore: hasMore ? entries[entries.length - 1].id : null };
   }
 
+  giveFeedback(entryId: number, kind: FeedbackKind, note: string | undefined, now = Date.now()): CommandResult {
+    const entry = this.audit.find((candidate) => candidate.id === entryId);
+    if (!entry) return { ok: false, status: 404, error: 'audit log entry not found' };
+    if (entry.feedback?.undo) return { ok: false, status: 409, error: 'this message was already restored' };
+    if (!Object.values(feedbackKinds(entry) ?? {}).includes(kind)) return { ok: false, status: 422, error: `this message can't be marked as ${kind}` };
+
+    const undo = kind === 'false_positive' && isRemoved(entry) ? this.undoRemoval(entry, now) : null;
+    entry.feedback = { kind, note: note?.trim() || null, createdAt: now, undo };
+    this.emit('audit-log');
+    if (undo) this.emit('roster');
+    return { ok: true, body: { feedback: entry.feedback } };
+  }
+
+  removeFeedback(entryId: number): CommandResult {
+    const entry = this.audit.find((candidate) => candidate.id === entryId);
+    if (!entry?.feedback) return { ok: false, status: 404, error: 'no feedback on this message' };
+    if (entry.feedback.undo) return { ok: false, status: 409, error: 'this message was already restored' };
+    entry.feedback = null;
+    this.emit('audit-log');
+    return { ok: true, body: { feedback: null } };
+  }
+
+  // The demo sends each warning straight after the message that earned it, so a warning never covers a second one.
+  private undoRemoval(entry: AuditLogEntry, now: number): FeedbackUndo {
+    const undo: FeedbackUndo = { strikeReverted: false, messageRestored: 'done', warningWithdrawn: null, contactUnblocked: null, keepingStrike: 0 };
+    const state = this.contacts.get(entry.contactId);
+    if (!state || entry.action !== 'delete+warn') return undo;
+
+    if (state.block && state.blockCause?.entryId === entry.id) {
+      state.strikeCount = state.blockCause.strikeCount - 1;
+      state.block = null;
+      state.blockCause = null;
+      const lastBlock = state.blockHistory.at(-1);
+      if (lastBlock) lastBlock.endsAt = now;
+      undo.contactUnblocked = 'done';
+      undo.strikeReverted = true;
+    } else if (state.strikeCount > this.strikesEarnedAfter(entry)) {
+      state.strikeCount -= 1;
+      undo.strikeReverted = true;
+    }
+
+    const warning = this.audit.find((candidate) => candidate.contactId === entry.contactId && candidate.id > entry.id && candidate.action === 'warning_sent');
+    if (warning) {
+      warning.action = 'warning_withdrawn';
+      undo.warningWithdrawn = 'done';
+      if (state.lastWarnAt === entry.createdAt) state.lastWarnAt = null;
+    }
+    return undo;
+  }
+
+  // Same rule as src/store/corrections.ts: decay forgives the oldest strike first.
+  private strikesEarnedAfter(opener: AuditLogEntry): number {
+    return this.audit.filter((entry) => entry.contactId === opener.contactId && entry.id > opener.id && entry.action === 'delete+warn' && !entry.feedback?.undo?.strikeReverted).length;
+  }
+
   status(now: number): ServerStatus {
     return {
       version: 'demo',
@@ -315,6 +374,7 @@ export class DemoBackend {
     if (currentBlock) currentBlock.endsAt = unblockAt;
     else state.blockHistory.push({ startedAt: now, endsAt: unblockAt });
     state.block = { unblockAt };
+    state.blockCause = null;
     this.emit('roster');
     return { ok: true, body: this.rosterEntry(state) };
   }

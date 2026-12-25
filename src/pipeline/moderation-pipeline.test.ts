@@ -8,7 +8,9 @@ const { handleBurst } = await import('./moderation-pipeline.ts');
 const { getAuditLog, logMessage } = await import('../store/audit-log.ts');
 const { createBlock, getActiveBlock } = await import('../store/blocks.ts');
 const { addMonitored, setEscalationEnabled, setContext } = await import('../store/monitored-contacts.ts');
+const { getDb } = await import('../store/db.ts');
 const { setSetting } = await import('../store/settings.ts');
+const { getStrikeCount } = await import('../store/strikes.ts');
 
 setSetting('STRIKE_THRESHOLD', '2');
 setSetting('WARNING_MESSAGE', 'TEST_FALLBACK_WARNING');
@@ -577,4 +579,17 @@ test('a stale block on file is resynced before the threshold-crossing warning an
   await handleTwoViolations(contact, actions);
 
   assert.ok(synced.length >= 2 && synced.every((jid) => jid === contact));
+});
+
+test('a strike is never kept without its logged warning, which undoing it depends on', async () => {
+  const contact = 'atomic-strike@s.whatsapp.net';
+  getDb().exec("CREATE TRIGGER fail_warnings BEFORE INSERT ON audit_log WHEN NEW.action = 'warning_sent' BEGIN SELECT RAISE(ABORT, 'disk full'); END");
+  try {
+    await assert.rejects(handleBurst(burst(contact, ['bad']), { ...noopActions, classify: okFlag }));
+  } finally {
+    getDb().exec('DROP TRIGGER fail_warnings');
+  }
+
+  assert.equal(getStrikeCount(contact), 0);
+  assert.deepEqual(getAuditLog(contact).map((row) => row.action), ['delete']);
 });

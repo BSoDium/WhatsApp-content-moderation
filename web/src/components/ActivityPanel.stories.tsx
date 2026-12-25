@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { fn } from 'storybook/test';
-import { FIXTURE_AUDIT_LOG, FIXTURE_CONTACTS, FIXTURE_STATS } from '@/lib/fixtures';
+import { FIXTURE_AUDIT_LOG, FIXTURE_FEEDBACK_UNDONE, FIXTURE_CONTACTS, FIXTURE_STATS } from '@/lib/fixtures';
 import { withMockApi, type MockRoute } from '../../.storybook/withMockApi';
 import { ActivityPanel } from './ActivityPanel';
 
@@ -26,6 +26,17 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const Default: Story = {};
+
+export const WithFeedback: Story = {
+  decorators: [
+    withMockApi([
+      {
+        match: /^\/api\/audit-log/,
+        body: { entries: FIXTURE_AUDIT_LOG.map((entry) => (entry.id === 5 ? { ...entry, feedback: FIXTURE_FEEDBACK_UNDONE } : entry)), nextBefore: null },
+      },
+    ]),
+  ],
+};
 
 export const Empty: Story = {
   decorators: [withMockApi([{ match: /^\/api\/audit-log/, body: { entries: [], nextBefore: null } }])],
