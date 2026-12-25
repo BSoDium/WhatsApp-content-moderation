@@ -13,7 +13,7 @@ function prefixed(name: string, position: number): string {
 
 /**
  * Rewrites a JSON schema for Ollama, which makes the model fill the fields in
- * alphabetical order rather than the schema's own (seen on 0.40.25). Left
+ * alphabetical order rather than the schema's own (ollama/ollama#18717). Left
  * alone, the classifier's "flagged" comes before the answers meant to lead to
  * it. Numbering the names keeps the order on any version; `restore` takes the
  * numbers off a reply. Free text gets a length limit.

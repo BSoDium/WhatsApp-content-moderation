@@ -2455,8 +2455,10 @@ The local target is a small CPU-only machine, where `llama3.2:3b` is about the l
 ## Keeping the answer's fields in order on Ollama
 
 The classifier's schema asks who a message is aimed at, and why, before `flagged`, so a small
-model reaches its verdict through those questions. Ollama 0.40.25 has the model fill the
-fields in alphabetical order instead, which put `flagged` second and the reasoning after it.
+model reaches its verdict through those questions. Recent Ollama versions
+([ollama#18717](https://github.com/ollama/ollama/issues/18717), reported from 0.33.2 and seen
+here on 0.40.25) have the model fill the fields in alphabetical order instead, which put
+`flagged` second and the reasoning after it.
 
 - **`ollamaFormat` numbers the field names on the way out** and removes the numbers from the
   reply, so the order holds whichever way a version of Ollama sorts. Only the Ollama client
@@ -2466,3 +2468,6 @@ fields in alphabetical order instead, which put `flagged` second and the reasoni
 - **Measured** with `classifier:eval` on 124 cases (`EVAL_HARD=1 EVAL_HELD_OUT=1`, a
   plain harassment policy, 4 CPU cores), `llama3.2:3b` went from 96 to 111 right: 10 to 4
   missed, 18 to 9 wrongly flagged, and a median of 7.1 s to 6.0 s.
+- **It doesn't help every model.** `qwen3:4b` (4b-instruct-2507) went from 110 to 105 right,
+  with 4 to 14 wrongly flagged, though 4 of its earlier replies had timed out. The prompt and
+  its order were tuned on the default model, so measure again before changing it.
