@@ -10,7 +10,7 @@ import { useMediaQuery } from '@/lib/useMediaQuery';
 import { useTileGlide } from '@/lib/useTileGlide';
 import { useTitleBarArea } from '@/lib/useTitleBarArea';
 import { useViewportWidth } from '@/lib/useViewportWidth';
-import { browsingListPane, detailPaneTarget, detailPaneWidth, isWideViewport, listPaneTarget, PANE_SIDE_PADDING_PX } from '@/lib/paneLayout';
+import { browsingListPane, detailPaneTarget, isWideViewport, listPaneTarget, PANE_SIDE_PADDING_PX } from '@/lib/paneLayout';
 import { useAppUpdate } from '@/lib/useAppUpdate';
 import { useAnimatePanes } from '@/lib/useAnimatePanes';
 import { titleBarRowInsets, titleBarRowTop, type TitleBarArea } from '@/lib/titleBar';
