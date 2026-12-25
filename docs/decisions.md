@@ -2529,6 +2529,9 @@ The local target is a small CPU-only machine, where `llama3.2:3b` is about the l
 - **`WARNING_MODEL` is always an Ollama model.** An API writes warnings with its one model.
 - **The model picker takes names it doesn't list.** `/models` can list hundreds, and leaves out
   names that work, such as FreeLLMAPI's `auto:smart`.
+- **A named model is recommended over FreeLLMAPI's automatic choice.** On the author's server
+  `auto:smart` took 40 seconds or more, or never answered. `gpt-oss-120b` took 0.9 s and got
+  50 of 53 hard eval cases right, against 42 for `llama3.2:3b` at 7 s, with the same policy.
 - **Moving the base URL to another server clears the API key**, or the next request would
   hand the key to that server.
 - **`classifier:eval` never uses the fallback**, which would credit one model with
