@@ -41,7 +41,7 @@ export const LongFailure: Story = {
 
 export const SeveralFailed: Story = { args: { state: { phase: 'idle', pending: 0, failures: [FAILURE, { ...FAILURE, key: 'b' }] } } };
 
-export const UpdateAvailable: Story = { args: { update: { onUpdate: fn(), onDismiss: fn() } } };
+export const UpdateAvailable: Story = { args: { onUpdate: fn() } };
 
 export const Sequence: Story = {
   args: UpdateAvailable.args,
@@ -50,7 +50,7 @@ export const Sequence: Story = {
     const [step, setStep] = useState(0);
     return (
       <div className="flex flex-col items-center gap-4">
-        <SaveToast state={steps[step]} onDismiss={() => setStep(0)} update={args.update} />
+        <SaveToast state={steps[step]} onDismiss={() => setStep(0)} onUpdate={args.onUpdate} />
         <Button variant="outline" onClick={() => setStep((step + 1) % steps.length)}>
           Next state
         </Button>

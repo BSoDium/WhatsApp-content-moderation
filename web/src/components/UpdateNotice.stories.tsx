@@ -11,7 +11,7 @@ const meta = {
       </div>
     ),
   ],
-  args: { onUpdate: () => {}, onDismiss: () => {} },
+  args: { onUpdate: () => {} },
 } satisfies Meta<typeof UpdateNotice>;
 
 export default meta;
