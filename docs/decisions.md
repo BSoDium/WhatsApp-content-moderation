@@ -2451,3 +2451,18 @@ The local target is a small CPU-only machine, where `llama3.2:3b` is about the l
 - **`classifier:eval` never uses the fallback**, which would credit one model with
   another's answers. It counts missed violations apart from wrong flags, because they cost
   different things.
+
+## Keeping the answer's fields in order on Ollama
+
+The classifier's schema asks who a message is aimed at, and why, before `flagged`, so a small
+model reaches its verdict through those questions. Ollama 0.40.25 has the model fill the
+fields in alphabetical order instead, which put `flagged` second and the reasoning after it.
+
+- **`ollamaFormat` numbers the field names on the way out** and removes the numbers from the
+  reply, so the order holds whichever way a version of Ollama sorts. Only the Ollama client
+  does this; an API gets the schema as written.
+- **Free text is limited to 300 characters.** Nothing else stops a small model from explaining
+  itself until the 90-second timeout, which loses the verdict and lets the message through.
+- **Measured** with `classifier:eval` on 124 cases (`EVAL_HARD=1 EVAL_HELD_OUT=1`, a
+  plain harassment policy, 4 CPU cores), `llama3.2:3b` went from 96 to 111 right: 10 to 4
+  missed, 18 to 9 wrongly flagged, and a median of 7.1 s to 6.0 s.
