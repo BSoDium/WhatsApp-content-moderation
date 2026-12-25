@@ -11,6 +11,7 @@ import { useTileGlide } from '@/lib/useTileGlide';
 import { useTitleBarArea } from '@/lib/useTitleBarArea';
 import { useViewportWidth } from '@/lib/useViewportWidth';
 import { browsingListPane, detailPaneTarget, detailPaneWidth, isWideViewport, listPaneTarget, PANE_SIDE_PADDING_PX } from '@/lib/paneLayout';
+import { useAppUpdate } from '@/lib/useAppUpdate';
 import { useAnimatePanes } from '@/lib/useAnimatePanes';
 import { titleBarRowInsets, titleBarRowTop, type TitleBarArea } from '@/lib/titleBar';
 import { useMeta } from '@/lib/useMeta';
@@ -39,6 +40,7 @@ import { BannerReveal } from '@/components/BannerReveal';
 import { WhatsAppOutageBanner } from '@/components/WhatsAppOutageBanner';
 import { ErrorBanner } from '@/components/ErrorBanner';
 import { ShadowModeBanner } from '@/components/ShadowModeBanner';
+import { UpdateNotice } from '@/components/UpdateNotice';
 import { UnsavedChangesDialog } from '@/components/UnsavedChangesDialog';
 
 // Matches Tailwind's `lg:` breakpoint, where list/detail split side by side.
@@ -110,6 +112,7 @@ function App() {
   const { meta, settled: metaSettled } = useMeta();
   const { shadowMode, settled: shadowModeSettled } = useShadowMode();
   const outage = useWhatsAppOutage();
+  const updateAvailable = useAppUpdate();
   const strikeLimits = useStrikeLimits();
   const { stats, error: statsError, refresh: refreshStats } = useStats();
   const [openPanel, setOpenPanelState] = useState<PanelName | null>(initialUrlState.openPanel);
@@ -368,7 +371,7 @@ function App() {
             animate={listPane}
             transition={paneTransition}
             style={titleBar && !isDesktop ? { marginTop: titleBar.height, height: `calc(100vh - ${titleBar.height}px)` } : undefined}
-            className="isolate mt-(--safe-top) flex h-[calc(100vh-var(--safe-top))] w-full flex-col overflow-x-hidden overflow-y-auto pr-(--safe-right) pl-(--safe-left) [overflow-anchor:none] lg:min-w-[500px] lg:overflow-visible"
+            className="isolate mt-(--safe-top) flex h-[calc(100vh-var(--safe-top))] w-full flex-col overflow-x-hidden overflow-y-auto scroll-pb-(--keyboard-height) pr-(--safe-right) pl-(--safe-left) [overflow-anchor:none] lg:min-w-[500px] lg:overflow-visible"
           >
             {!isDesktop && <PhoneTitleBar ref={titleBarRef} title={heading.title} />}
             <motion.div
@@ -427,6 +430,11 @@ function App() {
                     <WhatsAppOutageBanner outage={outage} />
                   </BannerReveal>
                 )}
+                {updateAvailable && (
+                  <BannerReveal key="update-notice" animate={initialDataSettled}>
+                    <UpdateNotice onUpdate={() => window.location.reload()} />
+                  </BannerReveal>
+                )}
                 {/* In Settings the switch's own row says it. */}
                 {shadowMode && openPanel !== 'settings' && (
                   <BannerReveal key="shadow-mode-banner" animate={initialDataSettled}>
@@ -475,6 +483,7 @@ function App() {
               {openPanel === 'policy' && <PolicyEditor isDesktop={isDesktop} draft={policyDraft} onDraftChange={setPolicyDraft} contactName={contactName} />}
               {openPanel === 'activity' && <ActivityPanel key={activitySeq} isDesktop={isDesktop} initialContactId={activityContactId} contacts={contacts} stats={stats} statsError={statsError} onRefreshStats={refreshStats} />}
             </div>
+            <div aria-hidden="true" className="h-(--keyboard-height) flex-none lg:hidden" />
           </motion.section>
         </div>
 
@@ -533,7 +542,7 @@ function App() {
           className={cn(
             'pointer-events-none fixed right-0 z-20 flex justify-center px-4 transition-[bottom] duration-[250ms] ease-in-out lg:bottom-6',
             // On phones it rides above the tab bar, which an open contact covers.
-            panelOpen ? 'bottom-(--floating-bottom)' : 'bottom-[calc(var(--floating-bottom)+4.5rem)]',
+            panelOpen ? 'bottom-[max(var(--floating-bottom),calc(var(--keyboard-height)+0.5rem))]' : 'bottom-[max(calc(var(--floating-bottom)+4.5rem),calc(var(--keyboard-height)+0.5rem))]',
           )}
         >
           <SaveToast state={saveFeedbackState} onDismiss={saveFeedback.dismissFailures} />

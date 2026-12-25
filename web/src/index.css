@@ -98,6 +98,8 @@
     --safe-right: env(safe-area-inset-right, 0px);
     --safe-bottom: env(safe-area-inset-bottom, 0px);
     --safe-left: env(safe-area-inset-left, 0px);
+    /* Set by keyboardOverlay.ts while a phone's keyboard lies over the page. */
+    --keyboard-height: 0px;
     --floating-bottom: max(1rem, calc(var(--safe-bottom) + 0.5rem));
 }
 
@@ -150,6 +152,8 @@
   html {
     @apply font-sans;
     color-scheme: light;
+    /* Pulling down at the top would reload the app. `UpdateNotice` says when that is worth doing. */
+    overscroll-behavior-y: none;
     scrollbar-color: color-mix(in oklab, var(--foreground) 30%, transparent) transparent;
     }
   html.dark {

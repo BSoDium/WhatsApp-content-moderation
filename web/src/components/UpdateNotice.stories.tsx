@@ -1,0 +1,20 @@
+import type { Meta, StoryObj } from '@storybook/react-vite';
+import { UpdateNotice } from './UpdateNotice';
+
+const meta = {
+  title: 'Components/UpdateNotice',
+  component: UpdateNotice,
+  decorators: [
+    (Story) => (
+      <div className="max-w-lg">
+        <Story />
+      </div>
+    ),
+  ],
+  args: { onUpdate: () => {} },
+} satisfies Meta<typeof UpdateNotice>;
+
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+export const Default: Story = {};

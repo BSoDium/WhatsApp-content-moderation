@@ -278,7 +278,7 @@ export const ContactDetailPanel = forwardRef<ContactDetailPanelHandle, ContactDe
   }
 
   return (
-    <OverlayScrollArea className="size-full min-w-0 lg:min-w-[500px]" contentClassName="flex flex-col px-4 pt-4 pb-[calc(4rem+var(--safe-bottom)+var(--save-failure-room,0px))] lg:px-8 lg:pt-[27px]">
+    <OverlayScrollArea className="size-full min-w-0 lg:min-w-[500px]" contentClassName="flex flex-col px-4 pt-4 pb-[calc(4rem+var(--safe-bottom)+var(--save-failure-room,0px)+var(--keyboard-height))] lg:px-8 lg:pt-[27px]">
       <div className="mb-6 flex items-center gap-3">
         <Button variant="ghost" size="icon" onClick={onClose} aria-label="Back to contact list" className="-ml-2">
           <ArrowLeft />

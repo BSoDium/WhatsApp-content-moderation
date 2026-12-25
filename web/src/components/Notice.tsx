@@ -4,6 +4,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { cn } from '@/lib/utils';
 
 const TONES = {
+  info: { badge: 'bg-blue-500', role: 'status' },
   caution: { badge: 'bg-orange-500', role: 'status' },
   error: { badge: 'bg-red-500', role: 'alert' },
 };
