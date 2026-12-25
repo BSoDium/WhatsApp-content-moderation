@@ -3,6 +3,8 @@ import { handleDemoRequest } from './routes';
 
 const RESPONSE_DELAY_MS = 60;
 const API_PREFIX = '/api/';
+const UPDATE_PARAM = 'update';
+const NEXT_BUILD_PAGE = '<script src="/assets/next-build.js"></script>';
 
 function makeDemoEventSource(backend: DemoBackend): typeof EventSource {
   return class DemoEventSource {
@@ -28,12 +30,18 @@ function makeDemoEventSource(backend: DemoBackend): typeof EventSource {
   } as unknown as typeof EventSource;
 }
 
+/** `?update` in the demo's address offers a new version, to see the notice for it. */
+function offersUpdate(url: URL): boolean {
+  return url.pathname === '/' && new URLSearchParams(window.location.search).has(UPDATE_PARAM);
+}
+
 export function installDemoApi(backend: DemoBackend): void {
   const realFetch = window.fetch.bind(window);
 
   window.fetch = async (input, init) => {
     const rawUrl = typeof input === 'string' ? input : input instanceof Request ? input.url : input.toString();
     const url = new URL(rawUrl, window.location.origin);
+    if (offersUpdate(url)) return new Response(NEXT_BUILD_PAGE);
     if (!url.pathname.startsWith(API_PREFIX)) return realFetch(input, init);
 
     await new Promise((resolve) => setTimeout(resolve, RESPONSE_DELAY_MS));
