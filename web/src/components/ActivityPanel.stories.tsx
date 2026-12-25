@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { fn } from 'storybook/test';
-import { FIXTURE_AUDIT_LOG, FIXTURE_FEEDBACK_UNDONE, FIXTURE_CONTACTS, FIXTURE_STATS } from '@/lib/fixtures';
+import { FIXTURE_AUDIT_LOG, FIXTURE_AUDIT_LOG_LONG, FIXTURE_FEEDBACK_UNDONE, FIXTURE_CONTACTS, FIXTURE_STATS } from '@/lib/fixtures';
 import { withMockApi, type MockRoute } from '../../.storybook/withMockApi';
 import { ActivityPanel } from './ActivityPanel';
 
@@ -36,6 +36,11 @@ export const WithFeedback: Story = {
       },
     ]),
   ],
+};
+
+// Names, badges and model names at their longest, and feedback in each state.
+export const LongContent: Story = {
+  decorators: [withMockApi([{ match: /^\/api\/audit-log/, body: { entries: FIXTURE_AUDIT_LOG_LONG, nextBefore: null } }])],
 };
 
 export const Empty: Story = {

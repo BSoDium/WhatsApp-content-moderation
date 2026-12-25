@@ -15,7 +15,7 @@ export function ModelSourceLabel({ source, className }: { source: ModelSource; c
     <Popover>
       <PopoverTrigger
         className={cn(
-          'relative flex max-w-full items-center gap-1 rounded-sm text-xs text-muted-foreground outline-none after:absolute after:-inset-x-2 after:-inset-y-1 hover:text-foreground focus-visible:text-foreground focus-visible:underline data-[state=open]:text-foreground',
+          'relative flex max-w-full min-w-0 cursor-pointer items-center gap-1 rounded-sm text-xs text-muted-foreground outline-none after:absolute after:-inset-x-1.5 after:-inset-y-1 hover:text-foreground focus-visible:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 pointer-coarse:after:-inset-y-3.5 data-[state=open]:text-foreground',
           className,
         )}
         aria-label={`Judged by ${label}`}

@@ -275,6 +275,24 @@ export const FIXTURE_AUDIT_LOG: AuditLogEntry[] = [
   },
 ];
 
+const FIXTURE_FLAGGED = FIXTURE_AUDIT_LOG[0];
+
+export const FIXTURE_AUDIT_LOG_LONG: AuditLogEntry[] = [
+  {
+    ...FIXTURE_FLAGGED,
+    id: 15,
+    contactName: 'Bartholomew Featherstonehaugh-Cavendish',
+    action: 'delete',
+    judgedBy: { ...FIXTURE_SOURCE_ROUTED, answeredBy: 'nvidia/llama-3.1-nemotron-ultra-253b-v1:free' },
+  },
+  { ...FIXTURE_FLAGGED, id: 14, action: 'delete+warn', judgedBy: FIXTURE_SOURCE_FALLBACK, hasTrace: false, feedback: FIXTURE_FEEDBACK_UNDONE },
+  { ...FIXTURE_AUDIT_LOG[1], id: 13, hasTrace: true, feedback: { kind: 'confirmed_pass', note: null, createdAt: Date.now() - MINUTE_MS, undo: null } },
+  { ...FIXTURE_AUDIT_LOG[3], id: 12, feedback: { kind: 'false_negative', note: null, createdAt: Date.now() - MINUTE_MS, undo: null } },
+  { ...FIXTURE_AUDIT_LOG[5], id: 11, action: 'call_nuisance_warned', message: '[video call]', error: null },
+  { ...FIXTURE_AUDIT_LOG[4], id: 10, action: 'warning_sent', message: 'Please stop calling repeatedly without a reply. This is strike 2 of 3.' },
+  { ...FIXTURE_AUDIT_LOG[2], id: 9, message: 'https://example.com/a-very-long-link-with-no-spaces/that-has-to-break/somewhere/in-the-middle-of-the-row?utm_source=storybook', createdAt: Date.now() - 400 * 24 * HOUR_MS },
+];
+
 export const FIXTURE_USER: SignedInUser = {
   login: 'elliot@example.com',
   name: 'Elliot Négrel-Jerzy',
