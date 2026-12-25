@@ -84,6 +84,17 @@ export function formatTimestamp(ms: number): string {
   return DATE_TIME_FORMAT.format(new Date(ms));
 }
 
+const TIME_FORMAT = new Intl.DateTimeFormat('en', { timeStyle: 'short' });
+const DAY_TIME_FORMAT = new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+
+/** The timestamp without what today's date already tells: no day for today, no year for this year. */
+export function formatShortTimestamp(ms: number, now = Date.now()): string {
+  const date = new Date(ms);
+  const today = new Date(now);
+  if (date.toDateString() === today.toDateString()) return TIME_FORMAT.format(date);
+  return date.getFullYear() === today.getFullYear() ? DAY_TIME_FORMAT.format(date) : formatTimestamp(ms);
+}
+
 // Categories come from the classifier as snake_case labels (e.g. "unwanted_contact") — display-only
 // formatting, never sent back to the API. Sentence case (not CSS `capitalize`, which title-cases
 // every word) so this reads the same wherever it's used.

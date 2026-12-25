@@ -1,15 +1,15 @@
-import type { AuditLogEntry, ClassifierExchange } from '@/lib/types';
+import type { AuditLogEntry, ClassifierExchange, ModelSource } from '@/lib/types';
 
 const ANSWER_SECONDS = 5.8;
 const MS_PER_SECOND = 1000;
 
 /** A made-up record of the model call behind a demo entry, shaped like the real one. */
-export function demoTrace(entry: AuditLogEntry, policy: string, model: string): ClassifierExchange[] {
+export function demoTrace(entry: AuditLogEntry, policy: string, { backend, model, answeredBy }: ModelSource): ClassifierExchange[] {
   const { message, flagged, category, reason, error } = entry;
   return [
     {
       purpose: 'verdict',
-      backend: 'ollama',
+      backend,
       request: {
         model,
         messages: [
@@ -20,7 +20,7 @@ export function demoTrace(entry: AuditLogEntry, policy: string, model: string): 
       },
       reply: error ? null : JSON.stringify({ target: flagged ? 'user' : 'no_one', category, reason, flagged }),
       reasoning: null,
-      answeredBy: error ? null : model,
+      answeredBy: error ? null : answeredBy,
       error,
       durationMs: ANSWER_SECONDS * MS_PER_SECOND,
     },

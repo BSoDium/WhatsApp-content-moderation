@@ -239,7 +239,8 @@ export async function classifyMessage(
       category: typeof result.category === 'string' && result.category.trim() !== '' ? result.category : result.flagged ? UNNAMED_CATEGORY : 'none',
       reason: typeof result.reason === 'string' ? result.reason : '',
     };
-    return await applyFeedback(message, verdict, result.is_mutual_banter === true, reviewed, (request) => ollama.chat({ ...request, model, ...recordAs('feedback') }));
+    const settled = await applyFeedback(message, verdict, result.is_mutual_banter === true, reviewed, (request) => ollama.chat({ ...request, model, ...recordAs('feedback') }));
+    return response.source ? { ...settled, judgedBy: response.source } : settled;
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : String(err) };
   }

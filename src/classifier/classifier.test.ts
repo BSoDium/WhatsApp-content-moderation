@@ -1,6 +1,7 @@
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { rmSync } from 'node:fs';
+import type { ReviewedMessage } from './feedback-examples.ts';
 
 process.env.DB_PATH = 'data/test-classifier.test.sqlite';
 
@@ -218,4 +219,16 @@ test('onExchange hears about the verdict and the feedback comparisons, each labe
   await classifyMessage({ message: 'you absolute potato', reviewed }, { client, policy: POLICY, onExchange: (exchange) => heard.push(exchange) });
   assert.deepEqual(heard.map(({ purpose }) => purpose), ['verdict', 'feedback']);
   assert.equal(heard[0].reply, '{"category":"insult","reason":"r","flagged":true}');
+});
+
+test('the verdict names the model that gave it, even once feedback overrules it', async () => {
+  const source = { backend: 'ollama' as const, model: 'small', answeredBy: 'small', host: null, router: null, fallbackError: null };
+  const client = { chat: async () => ({ message: { content: JSON.stringify({ category: 'harassment', reason: 'an insult', flagged: true }) }, source }), listModels: async () => [] };
+  const reviewed = [{ text: 'you muppet', acceptable: true, mistake: true }] as ReviewedMessage[];
+
+  const result = await classifyMessage({ message: 'you muppet', reviewed }, { client, policy: POLICY });
+
+  assert.ok(result.ok);
+  assert.equal(result.flagged, false);
+  assert.deepEqual(result.judgedBy, source);
 });

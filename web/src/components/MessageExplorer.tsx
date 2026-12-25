@@ -5,28 +5,18 @@ import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Button } from '@/components/ui/button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { Skeleton } from '@/components/ui/skeleton';
 import type { FeedbackActions } from './FeedbackButtons';
-import { ActivityRow, WIDE_COLUMNS_HIDDEN, WIDE_COLUMNS_SHOWN } from './ActivityRow';
+import { ActivityRow } from './ActivityRow';
+import { ActivityRowSkeletons } from './ActivityRowSkeletons';
 import { ACTION_FILTER_OPTIONS, actionMeta } from '@/lib/activity';
+import { WIDE_HEADER } from '@/lib/activityLayout';
 import type { AuditLogEntry, Contact } from '@/lib/types';
 
 const ALL_CONTACTS = 'all';
 const ALL_ACTIONS = 'all';
-const SKELETON_ROW_COUNT = 6;
-
-function FullWidthCell({ className, children }: { className?: string; children: React.ReactNode }) {
-  return (
-    <>
-      <TableCell colSpan={4} className={cn('hidden', WIDE_COLUMNS_SHOWN, className)}>
-        {children}
-      </TableCell>
-      <TableCell colSpan={2} className={cn(WIDE_COLUMNS_HIDDEN, className)}>
-        {children}
-      </TableCell>
-    </>
-  );
-}
+const COLUMN_COUNT = 4;
+// The kit's greys are made for the page's own background, and fade into this one.
+const TABLE_SURFACE = 'bg-group [--muted-foreground:var(--group-muted-foreground)] [--muted:var(--group-selected)] [--secondary:var(--group-selected)]';
 
 interface MessageExplorerProps extends FeedbackActions {
   contacts: Contact[];
@@ -105,35 +95,28 @@ export function MessageExplorer({
         />
       </div>
 
-      <div className="@container rounded-xl border border-border">
+      <div className={cn('@container overflow-hidden rounded-2xl', TABLE_SURFACE)}>
         {/* table-fixed with explicit column widths: in auto layout, long unwrapped cells force the table wider than its container instead of wrapping. */}
-        <Table className="table-fixed">
-          <TableHeader>
-            <TableRow>
-              <TableHead className={cn('hidden w-44 px-4', WIDE_COLUMNS_SHOWN)}>When</TableHead>
-              <TableHead className={cn('hidden w-36 px-4', WIDE_COLUMNS_SHOWN)}>Contact</TableHead>
-              <TableHead className="w-40 px-4">Action</TableHead>
+        <Table className="table-fixed" aria-label="Messages" aria-busy={loading}>
+          <TableHeader className={WIDE_HEADER}>
+            <TableRow className="hover:bg-transparent">
+              <TableHead className="w-38 px-4">When</TableHead>
+              <TableHead className="w-36 px-4">Contact</TableHead>
+              <TableHead className="w-44 px-4">Action</TableHead>
               <TableHead className="px-4">Message</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
-            {loading &&
-              Array.from({ length: SKELETON_ROW_COUNT }, (_, i) => (
-                <TableRow key={i}>
-                  <FullWidthCell>
-                    <Skeleton className="h-5 w-full" />
-                  </FullWidthCell>
-                </TableRow>
-              ))}
+            {loading && <ActivityRowSkeletons />}
 
             {!loading && entries.length === 0 && (
-              <TableRow>
-                <FullWidthCell className="py-10 text-center text-muted-foreground">
+              <TableRow className="hover:bg-transparent">
+                <TableCell colSpan={COLUMN_COUNT} className="px-4 py-10 text-center text-muted-foreground">
                   <div className="flex flex-col items-center gap-2">
                     <SearchX className="size-5" aria-hidden="true" />
                     <span>No activity matches these filters.</span>
                   </div>
-                </FullWidthCell>
+                </TableCell>
               </TableRow>
             )}
 

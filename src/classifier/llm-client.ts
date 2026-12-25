@@ -6,7 +6,7 @@ import { extractJsonReply } from './json-reply.ts';
 import { asLive, createBackgroundClient } from './background-client.ts';
 import { createLogger } from '../cli/logger.ts';
 import { getBoolSetting, getNumberSetting, getRawSetting } from '../store/settings.ts';
-import type { ModelExchange } from '../types.ts';
+import type { ModelExchange, ModelSource } from '../types.ts';
 
 export interface ChatRequest {
   model: string;
@@ -26,6 +26,7 @@ export interface ChatResponse {
   model?: string;
   // 'length' when the reply stopped at the token limit rather than by itself.
   done_reason?: string;
+  source?: ModelSource;
 }
 
 export interface InstalledModel {
@@ -130,7 +131,8 @@ export function withFallback(primary: LlmClient, createFallback: () => LlmClient
         const error = errorMessage(err);
         logger.warn({ model: request.model, fallbackModel, error }, 'LLM API failed; asking the local model');
         try {
-          return { ...(await createFallback().chat({ ...request, model: fallbackModel })), model: fallbackModel };
+          const reply = await createFallback().chat({ ...request, model: fallbackModel });
+          return { ...reply, model: fallbackModel, source: { ...ollamaSource(fallbackModel, reply.model), fallbackError: error } };
         } catch (fallbackErr) {
           throw new Error(`${error}; local fallback: ${errorMessage(fallbackErr)}`, { cause: fallbackErr });
         }
@@ -140,14 +142,18 @@ export function withFallback(primary: LlmClient, createFallback: () => LlmClient
   };
 }
 
-async function ollamaChat(ollama: Ollama, request: OllamaChatRequest & { stream?: false }, onExchange: ChatRequest['onExchange']): Promise<OllamaChatResponse> {
+function ollamaSource(model: string, answeredBy?: string): ModelSource {
+  return { backend: 'ollama', model, answeredBy: answeredBy ?? null, host: null, router: null, fallbackError: null };
+}
+
+async function ollamaChat(ollama: Ollama, request: OllamaChatRequest & { stream?: false }, onExchange: ChatRequest['onExchange']): Promise<OllamaChatResponse & { source: ModelSource }> {
   const startedAt = Date.now();
   const record = (outcome: Pick<ModelExchange, 'reply' | 'reasoning' | 'answeredBy' | 'error'>) =>
     onExchange?.({ backend: 'ollama', request, ...outcome, durationMs: Date.now() - startedAt });
   try {
     const response = await ollama.chat(request);
     record({ reply: response.message.content, reasoning: response.message.thinking || null, answeredBy: response.model ?? null, error: null });
-    return response;
+    return { ...response, source: ollamaSource(request.model, response.model) };
   } catch (err) {
     record({ reply: null, reasoning: null, answeredBy: null, error: errorMessage(err) });
     throw err;

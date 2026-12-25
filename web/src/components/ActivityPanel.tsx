@@ -1,4 +1,6 @@
+import { KeepPlace } from './KeepPlace';
 import { Page } from './Page';
+import { PHONE_TITLE_BAR_PX } from './PhoneTitleBar';
 import { StatsCards } from './StatsCards';
 import { MessageExplorer } from './MessageExplorer';
 import { ErrorBanner } from './ErrorBanner';
@@ -28,26 +30,28 @@ export function ActivityPanel({ initialContactId, contacts, isDesktop, stats, st
 
   return (
     <Page label="Moderation activity" isDesktop={isDesktop}>
-      {loadError && <ErrorBanner error={{ title: "Couldn't load activity", description: loadError, retry }} />}
-      <StatsCards stats={stats} />
-      <div className="animate-in duration-200 fade-in-0">
-        <MessageExplorer
-          contacts={contacts}
-          entries={entries}
-          loading={loading}
-          loadingMore={loadingMore}
-          hasMore={nextBefore !== null}
-          contactId={contactId}
-          onContactIdChange={setContactId}
-          action={action}
-          onActionChange={setAction}
-          searchInput={searchInput}
-          onSearchInputChange={setSearchInput}
-          onLoadMore={loadMore}
-          onGiveFeedback={giveFeedback}
-          onRemoveFeedback={removeFeedback}
-        />
-      </div>
+      <KeepPlace coveredTopPx={isDesktop ? 0 : PHONE_TITLE_BAR_PX}>
+        {loadError && <ErrorBanner error={{ title: "Couldn't load activity", description: loadError, retry }} />}
+        <StatsCards stats={stats} />
+        <div className="animate-in duration-200 fade-in-0">
+          <MessageExplorer
+            contacts={contacts}
+            entries={entries}
+            loading={loading}
+            loadingMore={loadingMore}
+            hasMore={nextBefore !== null}
+            contactId={contactId}
+            onContactIdChange={setContactId}
+            action={action}
+            onActionChange={setAction}
+            searchInput={searchInput}
+            onSearchInputChange={setSearchInput}
+            onLoadMore={loadMore}
+            onGiveFeedback={giveFeedback}
+            onRemoveFeedback={removeFeedback}
+          />
+        </div>
+      </KeepPlace>
     </Page>
   );
 }

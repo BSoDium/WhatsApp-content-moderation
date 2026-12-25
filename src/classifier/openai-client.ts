@@ -1,7 +1,7 @@
 import { extractJsonReply, withoutReasoning } from './json-reply.ts';
 import { withTimeout } from './request-signal.ts';
 import type { ChatRequest, ChatResponse, InstalledModel, LlmClient } from './llm-client.ts';
-import type { ModelExchange } from '../types.ts';
+import type { ModelExchange, ModelSource } from '../types.ts';
 
 const ERROR_BODY_PREVIEW_CHARS = 200;
 const HTTP_BAD_REQUEST = 400;
@@ -11,6 +11,8 @@ const HTTP_UNPROCESSABLE = 422;
 const REFUSAL_STATUSES = new Set([HTTP_BAD_REQUEST, HTTP_NOT_FOUND, HTTP_UNPROCESSABLE]);
 // FreeLLMAPI answers 502 with this code when a model ignored the requested format.
 const FORMAT_IGNORED = /format_ignored/;
+// FreeLLMAPI alone sends this: '<provider>/<model>', or one word such as 'cache' when no provider was asked.
+const ROUTED_VIA_HEADER = 'x-routed-via';
 const REDACTED_KEY = '[key]';
 
 interface OpenAiClientConfig {
@@ -33,6 +35,17 @@ function textOrNull(value: unknown): string | null {
 
 function withoutTrailingSlashes(url: string): string {
   return url.replace(/\/+$/, '');
+}
+
+function routerOf(headers: Headers): ModelSource['router'] {
+  const routedVia = headers.get(ROUTED_VIA_HEADER);
+  if (routedVia === null) return null;
+  const slash = routedVia.indexOf('/');
+  return { name: 'FreeLLMAPI', provider: slash > 0 ? routedVia.slice(0, slash) : null };
+}
+
+function hostOf(url: string): string | null {
+  return URL.canParse(url) ? new URL(url).host : null;
 }
 
 type Downgrade = 'json_mode' | 'no_response_format' | 'no_temperature' | 'max_completion_tokens';
@@ -169,7 +182,8 @@ export function createOpenAiClient({ baseUrl, apiKey: rawKey, timeoutMs, signal:
       error: typeof content === 'string' ? null : 'no message content',
     });
     if (typeof content !== 'string') throw new Error('LLM provider returned no message content');
-    const result: ChatResponse = { message: { content } };
+    const source: ModelSource = { backend: 'api', model: request.model, answeredBy: textOrNull(completion.model), host: hostOf(root), router: routerOf(res.headers), fallbackError: null };
+    const result: ChatResponse = { message: { content }, source };
     if (choice?.finish_reason === 'length') result.done_reason = 'length';
     return result;
   }

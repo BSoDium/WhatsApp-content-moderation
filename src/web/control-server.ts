@@ -286,6 +286,7 @@ function auditLogEntry(row: AuditLogRecord, contactName: string, feedback: Feedb
     error: row.error,
     action: row.action,
     createdAt: row.created_at,
+    judgedBy: row.judged_by,
     feedback,
     hasTrace,
   };

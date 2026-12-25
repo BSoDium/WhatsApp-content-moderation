@@ -1,8 +1,22 @@
 import type { WAMessageKey } from '@whiskeysockets/baileys';
 
 export type Classification =
-  | { ok: true; flagged: boolean; category: string; reason: string }
+  | { ok: true; flagged: boolean; category: string; reason: string; judgedBy?: ModelSource }
   | { ok: false; error: string };
+
+// Which model gave a reply, and how it was reached.
+export interface ModelSource {
+  backend: 'ollama' | 'api';
+  // The model the settings name. A router such as FreeLLMAPI may answer with another one.
+  model: string;
+  answeredBy: string | null;
+  // The API's host, null for Ollama.
+  host: string | null;
+  // Set when the API is FreeLLMAPI: `provider` is the service it passed the request to, when it says.
+  router: { name: 'FreeLLMAPI'; provider: string | null } | null;
+  // Why the API gave no usable answer, when the local model stood in for it.
+  fallbackError: string | null;
+}
 
 // One request to a language model as it left the app, and what came back.
 export interface ModelExchange {
@@ -53,6 +67,7 @@ export interface AuditLogRecord {
   action: string;
   created_at: number;
   wa_message_id: string | null;
+  judged_by: ModelSource | null;
 }
 
 export interface ContactRecord {
