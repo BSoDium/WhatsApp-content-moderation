@@ -6,7 +6,7 @@ const meta = {
   component: UpdateNotice,
   decorators: [
     (Story) => (
-      <div className="max-w-4xl">
+      <div className="max-w-lg">
         <Story />
       </div>
     ),
