@@ -85,7 +85,8 @@ function serialize<T>(contactId: string, run: () => Promise<T>): Promise<T> {
  * goes out once the burst has been classified. Flagged messages arriving
  * within STRIKE_COOLDOWN_MS of the last warning are logged as 'delete' with no
  * new strike or warning. Strikes decay with time, not with clean
- * messages (see src/store/strikes.ts).
+ * messages (see src/store/strikes.ts). Messages missed during an outage arrive
+ * together, so the whole backlog is one incident too.
  *
  * Fails open per classifyMessage's { ok: false } contract: an
  * unclassifiable message is logged and left alone, never deleted, warned,
@@ -140,7 +141,7 @@ async function runBurst(
   { contactId, messages }: Burst,
   { deleteForMe, sendWarning, block, syncBlock, classify = classifyMessage, generateWarning = generateWarningMessage, isPaused = () => false }: BurstActions,
 ): Promise<{ strikeCount: number }> {
-  const history = loadHistory(contactId, Math.min(...messages.map((m) => m.timestamp)));
+  let history = loadHistory(contactId, Math.min(...messages.map((m) => m.timestamp)));
   let strikeCount = getStrikeCount(contactId);
   // Read once per burst, not once per message — a contact's context can't
   // change mid-burst since edits go through the roster, not this loop.
@@ -152,12 +153,15 @@ async function runBurst(
   // One violation drip-fed across several messages is one incident: once a strike has been recorded and the contact warned (in this burst or within STRIKE_COOLDOWN_MS of the last warning), further flagged messages are only deleted.
   let incidentOpen = isWithinStrikeCooldown(contactId);
   let incident: Incident | null = null;
+  // A catch-up can span hours, with the user's own replies in between, so each message gets the history of its own moment instead of the burst's.
+  const isCatchUp = messages.some(({ missed }) => missed);
 
   for (const { text, key, timestamp } of messages) {
     if (isPaused(contactId)) {
       logger.info({ contactId }, 'moderation paused; message left unclassified and unactioned');
       continue;
     }
+    if (isCatchUp) history = loadHistory(contactId, timestamp);
 
     // Stamped with the message's own time, not the time classification finished, so a slow classifier can't file it after a reply the user sent in the meantime.
     const logIncoming = (classification: Classification, action: string): number =>

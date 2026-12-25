@@ -121,11 +121,12 @@ Text messages the user sends to a monitored contact from their own phone are
 now logged to the audit log (`direction: 'me'`, action `outgoing`, never
 classified or acted on) so history reads as a real two-sided conversation.
 
-- **Only live `notify` deliveries are recorded.** Baileys tags this
-  socket's own sends — the bot's warning replies — as `append`, so the same
-  `type` guard that keeps `extractIncomingMessage` from re-classifying our
-  warnings also keeps them from being recorded as the user's words. Messages
-  replayed while the app was offline arrive as `append` and are skipped.
+- **This socket's own sends are never recorded.** The bot's warning replies
+  come back as an `echo` delivery (`src/pipeline/delivery.ts`), so the same
+  guard that keeps `extractIncomingMessage` from re-classifying our warnings
+  also keeps them from being recorded as the user's words. Messages the user
+  sent during an outage are recorded on reconnect (see
+  [Catching up after an outage](#catching-up-after-an-outage)).
 - **Warnings are labeled apart in the prompt** (`Me (automated warning, not
   written by me)`), since they share `direction: 'me'` with the user's own
   messages.
@@ -1937,10 +1938,9 @@ app can't assume operators did that.
 
 ## Alert when WhatsApp stops being moderated
 
-The session has dropped without anyone noticing, and everything received in
-the meantime went unmoderated for good: WhatsApp replays missed messages as
-`append` deliveries, which the pipeline ignores on purpose. The status popover
-only showed it to someone who opened it.
+The session has dropped without anyone noticing, and nothing received in the
+meantime was moderated. The status popover only showed it to someone who
+opened it.
 
 `src/alerts/outage-monitor.ts` checks every 30 seconds and reports an outage
 through a banner in the control app, a push notification on every device that
@@ -1963,6 +1963,41 @@ dependency or account, can be self-hosted, and works where a browser can't.
   gap. Nothing can be sent while the host is down; that needs an external
   monitor.
 - **No personal data leaves.** Notices hold a state and a duration only.
+
+## Catching up after an outage
+
+WhatsApp holds messages back while the device is disconnected and hands them
+over on reconnect. They used to be ignored for good, because Baileys emits them
+as `append`, the same type as this app's own sends, and moderating those would
+have the bot judge its own warnings.
+
+- **The raw stanza tells the two apart.** A held-back message carries an
+  `offline` attribute, and this socket's own sends never arrive as a stanza
+  (`src/whatsapp/replayed-messages.ts`). *Rejected: accepting any `append` that
+  isn't `fromMe`*, which would leave out the user's own replies. Without those,
+  hours of banter look one-sided and get flagged.
+- **Messages older than `MISSED_MESSAGE_MAX_AGE_MS` are left alone**, 24 hours by
+  default. That is the strike decay window: a strike for anything older would
+  have faded by now. The age comes from WhatsApp's server, not the sender.
+- **A contact's backlog is one incident**, normally one burst: every flagged message is
+  deleted, but it earns one strike and one warning. Reconnecting must not take
+  someone from no strikes to blocked.
+- **Each missed message is judged with the history of its own moment**, reloaded
+  from the audit log, since a backlog can span hours with replies in between.
+- **A message edited during the outage reaches the app already merged**, with its text
+  under `editedMessage`, so `extractMessageText` looks there too.
+
+Limits:
+
+- After a logout there is no held-back queue. Linking again only brings a history
+  sync, which isn't moderated.
+- An edit that reaches the app apart from its original is moderated whatever its age,
+  because Baileys reports edits without the stanza they came in.
+- A contact's live messages wait behind their backlog, which can take minutes with
+  a local model on a CPU.
+- Stopping the app during a catch-up can lose what is left of it, because WhatsApp
+  counts those messages as delivered.
+
 
 ## Keep libsignal session dumps out of the container logs
 

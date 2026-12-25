@@ -31,8 +31,8 @@ test('extracts extendedTextMessage text', () => {
   assert.equal(extractOutgoingMessage(msg)?.text, 'a reply');
 });
 
-test('ignores type "append" so the bot\'s own warning replies are never recorded as the user\'s', () => {
-  assert.equal(extractOutgoingMessage(ownMsg(), 'append'), null);
+test('ignores an echo so the bot\'s own warning replies are never recorded as the user\'s', () => {
+  assert.equal(extractOutgoingMessage(ownMsg(), 'echo'), null);
 });
 
 test('ignores messages from the contact', () => {
