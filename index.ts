@@ -40,6 +40,7 @@ import {
   setBlockBackoffMax,
 } from './src/store/monitored-contacts.ts';
 import { getAuditLogPage, getAuditLogStats } from './src/store/audit-log.ts';
+import { entriesWithTrace, getClassifierTrace } from './src/store/classifier-traces.ts';
 import { removeCorrection } from './src/store/corrections.ts';
 import { createFeedback } from './src/override/feedback.ts';
 import { viewFeedback } from './src/override/feedback-view.ts';
@@ -214,6 +215,7 @@ async function start() {
     monitoredContacts,
     auditLog: { getPage: getAuditLogPage, getStats: getAuditLogStats },
     feedback: { view: viewFeedback, give: feedback.give, remove: removeCorrection },
+    traces: { withTrace: entriesWithTrace, get: getClassifierTrace },
     blocks: { countActive: countActiveBlocks },
     allowedLogin: ALLOWED_TAILSCALE_LOGIN,
     getSelfId: selfContactId,

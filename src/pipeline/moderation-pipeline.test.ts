@@ -6,6 +6,7 @@ process.env.DB_PATH = 'data/test-moderation-pipeline.test.sqlite';
 
 const { handleBurst } = await import('./moderation-pipeline.ts');
 const { getAuditLog, logMessage } = await import('../store/audit-log.ts');
+const { getClassifierTrace } = await import('../store/classifier-traces.ts');
 const { createBlock, getActiveBlock } = await import('../store/blocks.ts');
 const { addMonitored, setEscalationEnabled, setContext } = await import('../store/monitored-contacts.ts');
 const { getDb } = await import('../store/db.ts');
@@ -657,4 +658,21 @@ test('a strike is never kept without its logged warning, which undoing it depend
 
   assert.equal(getStrikeCount(contact), 0);
   assert.deepEqual(getAuditLog(contact).map((row) => row.action), ['delete']);
+});
+
+test('debug mode keeps the model calls behind each message, failures included, and nothing when off', async () => {
+  const contactId = 'traced@s.whatsapp.net';
+  const exchange = { purpose: 'verdict', backend: 'ollama', request: { model: 'm' }, reply: null, reasoning: null, answeredBy: null, error: 'timeout', durationMs: 5 };
+  const classify = async (_input, { onExchange }) => {
+    onExchange?.(exchange);
+    return { ok: false, error: 'timeout' };
+  };
+
+  await handleBurst(burst(contactId, ['before']), { ...noopActions, classify });
+  setSetting('CLASSIFIER_DEBUG', '1');
+  await handleBurst(burst(contactId, ['during']), { ...noopActions, classify });
+  setSetting('CLASSIFIER_DEBUG', '0');
+
+  const traces = Object.fromEntries(getAuditLog(contactId).map((row) => [row.message, getClassifierTrace(row.id)]));
+  assert.deepEqual(traces, { before: null, during: [exchange] });
 });
