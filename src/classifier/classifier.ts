@@ -25,6 +25,8 @@ interface ClassifierInput {
   // per-call input that varies per contact, not a test-injection point like
   // ClassifierDependencies.policy below.
   contactContext?: string;
+  // What contacts call the user (see user-names.ts).
+  userNames?: string[];
   // This contact's messages the operator has given feedback on.
   reviewed?: ReviewedMessage[];
 }
@@ -117,12 +119,28 @@ const EXAMPLES = [
   'Recent conversation: (none). Newest message: "Contact: t\'es qu\'une merde" -> words_addressing_user "t\'es", target user, flagged true.',
 ];
 
-function buildSystemPrompt(policy = loadPolicy(), contactContext?: string, userSpoke = true): string {
+function quotedNames(userNames: string[]): string {
+  return userNames.map((name) => `"${name}"`).join(' or ');
+}
+
+// The second sentence matters as much as the first: told only that the name is the user, a small model flags complaints made to the user about somebody else.
+function nameRule(userNames: string[]): string[] {
+  if (userNames.length === 0) return [];
+  return [`The user is called ${quotedNames(userNames)}: that name in a Contact line means the user, not a third party. A message can call the user by name and still be about someone or something else.`];
+}
+
+// Said again beside the message, since a small model loses the rule above by the time it gets there.
+function nameNote(userNames: string[]): string {
+  return userNames.length > 0 ? `\n(${quotedNames(userNames)} is the user's own name.)` : '';
+}
+
+function buildSystemPrompt(policy = loadPolicy(), contactContext?: string, userSpoke = true, userNames: string[] = []): string {
   return [
     "You are a content moderation filter for one specific person's personal WhatsApp chat. Messages may be in any language.",
     '',
     '# Who is who',
     'Two people talk in this chat. "User" is the person you protect. "Contact" is the person being moderated. Every line is labelled with who wrote it, and the newest message is always written by Contact.',
+    ...nameRule(userNames),
     'Lines marked as automated warnings were sent by this system, not by the user.',
     'The policy and the contact-specific context below are written by the user in the first person: "me", "my" and "I" in them mean the user.',
     'In a Contact line, first-person words (I, me, my, je, moi, ma, yo, mi, ich, mein…) refer to Contact. Only second-person words (you, your, tu, toi, ton, vous, tú, ti, du, dein…) or the user\'s name refer to the user. A Contact line asking for help or talking about "my" feelings is Contact talking about themself.',
@@ -200,7 +218,7 @@ async function applyFeedback(message: string, verdict: Verdict, isBanter: FirstV
  * @returns {Promise<{ ok: true, flagged: boolean, category: string, reason: string } | { ok: false, error: string }>}
  */
 export async function classifyMessage(
-  { message, history = [], model = classifierModel(), contactContext, reviewed = [] }: ClassifierInput,
+  { message, history = [], model = classifierModel(), contactContext, userNames = [], reviewed = [] }: ClassifierInput,
   { client, policy, onExchange }: ClassifierDependencies = {},
 ): Promise<Classification> {
   const recordAs = (purpose: ClassifierExchange['purpose']) => (onExchange ? { onExchange: (exchange: ModelExchange) => onExchange({ ...exchange, purpose }) } : {});
@@ -211,10 +229,10 @@ export async function classifyMessage(
     const response = await ollama.chat({
       model,
       messages: [
-        { role: 'system', content: buildSystemPrompt(policy, contactContext, userSpoke) },
+        { role: 'system', content: buildSystemPrompt(policy, contactContext, userSpoke, userNames) },
         {
           role: 'user',
-          content: `# Recent conversation\n${formatHistory(history)}\n\n# Newest message to classify\nContact: ${message}${followUpNote(history)}`,
+          content: `# Recent conversation\n${formatHistory(history)}\n\n# Newest message to classify\nContact: ${message}${nameNote(userNames)}${followUpNote(history)}`,
         },
       ],
       format: responseSchema(userSpoke),

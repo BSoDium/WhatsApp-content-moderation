@@ -142,6 +142,23 @@ test('the protected person is "the user", never a capitalised "Me" that a model 
   assert.doesNotMatch(JSON.stringify(request.format), /\bme\b|_me\b/);
 });
 
+test("the prompt names the user, and says nothing about a name it doesn't know", async () => {
+  const prompts = [];
+  const client = {
+    chat: async ({ messages }) => {
+      prompts.push(messages.map((m) => m.content).join('\n'));
+      return { message: { content: JSON.stringify({ category: 'none', reason: '', flagged: false }) } };
+    },
+  };
+
+  await classifyMessage({ message: 'please', userNames: ['Sam', 'Sammy'] }, { client, policy: POLICY });
+  await classifyMessage({ message: 'please' }, { client, policy: POLICY });
+
+  assert.match(prompts[0], /The user is called "Sam" or "Sammy":/);
+  assert.match(prompts[0], /Contact: please\n\("Sam" or "Sammy" is the user's own name\.\)$/);
+  assert.doesNotMatch(prompts[1], /Sam|undefined|The user is called|own name/);
+});
+
 test('omitting contactContext leaves the system prompt without that section', async () => {
   let systemPrompt;
   const client = {

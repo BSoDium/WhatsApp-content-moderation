@@ -9,6 +9,7 @@ import { saveClassifierTrace } from '../store/classifier-traces.ts';
 import { atomically } from '../store/atomically.ts';
 import { getCorrectionsByAuditLogId, undoStrikeRecordedLate } from '../store/corrections.ts';
 import { loadFeedbackExamples } from '../classifier/feedback-examples.ts';
+import { resolveUserNames } from '../classifier/user-names.ts';
 import { getMonitored } from '../store/monitored-contacts.ts';
 import { getRawSetting, getNumberSetting, getBoolSetting } from '../store/settings.ts';
 import { toConversationHistory } from './history.ts';
@@ -28,6 +29,8 @@ interface BurstActions {
   syncBlock?: (contactId: string) => Promise<void>;
   classify?: typeof classifyMessage;
   generateWarning?: typeof generateWarningMessage;
+  // The user's own WhatsApp profile name, once connected.
+  profileName?: () => string | null | undefined;
   // Re-checked before acting on every message, not just once when the
   // message was first buffered (index.ts) — a burst can sit buffered for
   // several seconds, long enough for an operator's 'pause' override to land
@@ -145,13 +148,14 @@ export function pendingBursts(): Promise<unknown>[] {
 
 async function runBurst(
   { contactId, messages }: Burst,
-  { deleteForMe, sendWarning, block, syncBlock, classify = classifyMessage, generateWarning = generateWarningMessage, isPaused = () => false }: BurstActions,
+  { deleteForMe, sendWarning, block, syncBlock, classify = classifyMessage, generateWarning = generateWarningMessage, profileName = () => undefined, isPaused = () => false }: BurstActions,
 ): Promise<{ strikeCount: number }> {
   let history = loadHistory(contactId, Math.min(...messages.map((m) => m.timestamp)));
   let strikeCount = getStrikeCount(contactId);
   // Read once per burst, not once per message — a contact's context can't
   // change mid-burst since edits go through the roster, not this loop.
   const contactContext = getMonitored(contactId)?.context ?? undefined;
+  const userNames = resolveUserNames(profileName());
   const reviewed = loadFeedbackExamples(contactId);
   // Same reasoning: read once so the warning text ("N strikes remain") and
   // the actual block decision below always agree, even if this setting is
@@ -179,7 +183,7 @@ async function runBurst(
     };
 
     const onExchange = getBoolSetting('CLASSIFIER_DEBUG') ? (exchange: ClassifierExchange) => exchanges.push(exchange) : undefined;
-    const classification = await classify({ message: text, history, contactContext, reviewed }, { onExchange });
+    const classification = await classify({ message: text, history, contactContext, userNames, reviewed }, { onExchange });
     history.push({ from: 'them', text, removedAs: classification.ok && classification.flagged && !getBoolSetting('SHADOW_MODE') ? classification.category : undefined });
 
     if (!classification.ok) {
