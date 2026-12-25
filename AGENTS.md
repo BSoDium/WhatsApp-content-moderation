@@ -85,6 +85,9 @@ diff in this repo.
   into a panel) and main actions on `GlassActionPill`. Looks live in
   `web/src/lib/glassLook.ts`: one hairline and no kit lighting, which turns grey
   on white and draws several edges on black.
+- An icon beside text takes the stem width of that text, not lucide's default
+  stroke, which looks thin next to a semibold label. `PillButton` already does
+  this for its icons; elsewhere set it with `stroke-[…]`.
 - `web/src/demo/` is the fake backend behind the Vercel live demo
   (`web/demo.html`). Nothing in `main.tsx` or the real components may import
   from it, so it never reaches `web/dist/`; keep `web/src/demo/settings.ts` in

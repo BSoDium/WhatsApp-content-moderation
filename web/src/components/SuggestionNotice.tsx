@@ -9,7 +9,7 @@ function Bubble({ icon: Icon, order = 0, className }: { icon: LucideIcon; order?
       style={{ animationDelay: `${order * STAGGER_MS}ms` }}
       className={cn('flex size-9 animate-in items-center justify-center rounded-full bg-foreground/8 text-foreground duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] fill-mode-backwards fade-in zoom-in-50 motion-reduce:animate-none', className)}
     >
-      <Icon className="size-4" aria-hidden="true" />
+      <Icon className="size-4 stroke-[2.25]" aria-hidden="true" />
     </span>
   );
 }
