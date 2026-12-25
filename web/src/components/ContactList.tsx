@@ -170,7 +170,7 @@ export const ContactList = memo(function ContactList({ contacts: latestContacts,
             contentKey={contentKey}
             label="Contacts"
             busy={!initialLoadComplete}
-            className="@container relative pb-[calc(7rem+var(--safe-bottom)+var(--save-failure-room,0px))] lg:pb-[calc(2rem+var(--safe-bottom)+var(--save-failure-room,0px))]"
+            className="@container relative pb-[calc(7rem+var(--safe-bottom)+var(--pill-room,0px))] lg:pb-[calc(2rem+var(--safe-bottom)+var(--pill-room,0px))]"
           >
             {!initialLoadComplete && <ContactRowSkeletons />}
             {initialLoadComplete && filtered.length === 0 && (

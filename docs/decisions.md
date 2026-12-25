@@ -2351,6 +2351,10 @@ keeps its own title bar.
   running. The service worker's own update event was not used: it does not exist
   without HTTPS, and it also fires for a page that is already new. The app never
   reloads by itself, which could throw away an unsaved edit.
+- **The notice shares the save pill's spot** (`SaveToast`), which holds one message:
+  a failed save first, then a save under way, then the update. In the page it pushed
+  everything down when it arrived, and a second floating message could overlap the
+  first. Dismissed, it stays away until the app is next loaded.
 
 ## System bars of the installed app on Android
 

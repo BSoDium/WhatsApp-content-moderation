@@ -40,7 +40,6 @@ import { BannerReveal } from '@/components/BannerReveal';
 import { WhatsAppOutageBanner } from '@/components/WhatsAppOutageBanner';
 import { ErrorBanner } from '@/components/ErrorBanner';
 import { ShadowModeBanner } from '@/components/ShadowModeBanner';
-import { UpdateNotice } from '@/components/UpdateNotice';
 import { UnsavedChangesDialog } from '@/components/UnsavedChangesDialog';
 
 // Matches Tailwind's `lg:` breakpoint, where list/detail split side by side.
@@ -113,6 +112,8 @@ function App() {
   const { shadowMode, settled: shadowModeSettled } = useShadowMode();
   const outage = useWhatsAppOutage();
   const updateAvailable = useAppUpdate();
+  const [updateDismissed, setUpdateDismissed] = useState(false);
+  const offersUpdate = updateAvailable && !updateDismissed;
   const strikeLimits = useStrikeLimits();
   const { stats, error: statsError, refresh: refreshStats } = useStats();
   const [openPanel, setOpenPanelState] = useState<PanelName | null>(initialUrlState.openPanel);
@@ -362,7 +363,7 @@ function App() {
   return (
     <TooltipProvider>
       {/* A failed save stays on screen, so every page gets room to scroll its last controls clear of the pill. */}
-      <div style={pageWidth} className={cn('relative min-h-screen overflow-x-hidden bg-background text-foreground', saveFeedbackState.failures.length > 0 && '[--save-failure-room:4rem]')}>
+      <div style={pageWidth} className={cn('relative min-h-screen overflow-x-hidden bg-background text-foreground', (saveFeedbackState.failures.length > 0 || offersUpdate) && '[--pill-room:4rem]')}>
         {/* The detail pane below is deliberately not a flex item: an absolutely positioned one with a percentage right/width resolves against the wrong containing block in Chrome under this row's overflow-hidden. */}
         <div className="flex min-h-screen">
           <motion.section
@@ -428,11 +429,6 @@ function App() {
                 {outage && (
                   <BannerReveal key="whatsapp-outage-banner" animate={initialDataSettled}>
                     <WhatsAppOutageBanner outage={outage} />
-                  </BannerReveal>
-                )}
-                {updateAvailable && (
-                  <BannerReveal key="update-notice" animate={initialDataSettled}>
-                    <UpdateNotice onUpdate={() => window.location.reload()} />
                   </BannerReveal>
                 )}
                 {/* In Settings the switch's own row says it. */}
@@ -545,7 +541,7 @@ function App() {
             panelOpen ? 'bottom-[max(var(--floating-bottom),calc(var(--keyboard-height)+0.5rem))]' : 'bottom-[max(calc(var(--floating-bottom)+4.5rem),calc(var(--keyboard-height)+0.5rem))]',
           )}
         >
-          <SaveToast state={saveFeedbackState} onDismiss={saveFeedback.dismissFailures} />
+          <SaveToast state={saveFeedbackState} onDismiss={saveFeedback.dismissFailures} update={offersUpdate ? { onUpdate: () => window.location.reload(), onDismiss: () => setUpdateDismissed(true) } : undefined} />
         </motion.div>
 
         <UnsavedChangesDialog

@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import type { SaveFeedbackState } from '@/lib/saveFeedback';
 import { PillButton } from './PillButton';
+import { UpdateNotice, type UpdateOffer } from './UpdateNotice';
 
 const ENTER = { duration: 0.2, ease: 'easeOut' } as const;
 const EXIT = { duration: 0.15 };
@@ -13,6 +14,8 @@ const RISE_PX = 8;
 interface SaveToastProps {
   state: SaveFeedbackState;
   onDismiss: () => void;
+  // Waits while there is a save to report, and comes back after it.
+  update?: UpdateOffer;
 }
 
 function Progress({ saved }: { saved: boolean }) {
@@ -63,11 +66,12 @@ function Failure({ failures, onDismiss }: { failures: SaveFeedbackState['failure
   );
 }
 
-/** The one pill that reports every automatic save. It holds a single message, so quick edits never pile up, and a failure stays until it is dealt with. */
-export function SaveToast({ state, onDismiss }: SaveToastProps) {
+/** The one floating pill: it reports every automatic save, and offers an update the rest of the time. It holds a single message, so nothing piles up, and a failed save stays until it is dealt with. */
+export function SaveToast({ state, onDismiss, update }: SaveToastProps) {
   const { phase, pending, failures } = state;
   const reduceMotion = useReducedMotion();
-  const kind = failures.length > 0 ? 'failure' : phase === 'idle' ? null : 'progress';
+  const idleKind = update ? 'update' : null;
+  const kind = failures.length > 0 ? 'failure' : phase === 'idle' ? idleKind : 'progress';
 
   return (
     <>
@@ -81,13 +85,19 @@ export function SaveToast({ state, onDismiss }: SaveToastProps) {
             exit={{ opacity: 0, transition: reduceMotion ? INSTANT : EXIT }}
             className="pointer-events-auto flex min-h-10 max-w-[min(28rem,100%)] items-center rounded-[1.25rem] border border-black/10 bg-white py-1.5 text-sm font-medium text-foreground shadow-[0_4px_16px_rgb(0_0_0/0.08)] dark:border-white/15 dark:bg-[#1c1c1e]"
           >
-            {kind === 'failure' ? <Failure failures={failures} onDismiss={onDismiss} /> : <Progress saved={phase === 'saved'} />}
+            {kind === 'failure' && <Failure failures={failures} onDismiss={onDismiss} />}
+            {kind === 'progress' && <Progress saved={phase === 'saved'} />}
+            {kind === 'update' && update && <UpdateNotice {...update} />}
           </motion.div>
         )}
       </AnimatePresence>
       {/* Always mounted, and emptied while a save runs, so that a repeated "Saved" is read out again. */}
       <span role="status" className="sr-only">
         {phase === 'saved' && pending === 0 ? 'Saved' : ''}
+      </span>
+      {/* Apart from the pill, which comes back after each save and would be read out again. */}
+      <span role="status" className="sr-only">
+        {update ? 'Update available' : ''}
       </span>
     </>
   );

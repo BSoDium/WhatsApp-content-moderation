@@ -6,12 +6,12 @@ const meta = {
   component: UpdateNotice,
   decorators: [
     (Story) => (
-      <div className="max-w-lg">
+      <div className="w-fit rounded-[1.25rem] border border-border py-1.5 text-sm font-medium">
         <Story />
       </div>
     ),
   ],
-  args: { onUpdate: () => {} },
+  args: { onUpdate: () => {}, onDismiss: () => {} },
 } satisfies Meta<typeof UpdateNotice>;
 
 export default meta;
