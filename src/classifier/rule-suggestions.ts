@@ -1,11 +1,10 @@
 import { createLogger } from '../cli/logger.ts';
 import { emitControlEvent } from '../store/events.ts';
 import { suggestRule } from './rule-suggestion.ts';
-import type { RuleSuggestion } from './rule-suggestion.ts';
+import type { RuleSuggestion, SuggestionProgress } from './rule-suggestion.ts';
 
 export type RuleSuggestionState = { scope: string } & (
-  // `total` is 0 until the rule is written and the backtest starts.
-  | { status: 'running'; checked: number; total: number }
+  | ({ status: 'running' } & SuggestionProgress)
   | { status: 'failed'; error: string }
   | ({ status: 'ready' } & RuleSuggestion)
 );
@@ -33,8 +32,8 @@ export function createRuleSuggestions({ suggest = suggestRule }: { suggest?: typ
     const { signal } = thisRun;
     const outcome = await suggest(scope, {
       signal,
-      onProgress: (checked, total) => {
-        if (!signal.aborted) update({ scope, status: 'running', checked, total });
+      onProgress: (progress) => {
+        if (!signal.aborted) update({ scope, status: 'running', ...progress });
       },
     }).catch((err: unknown) => ({ ok: false as const, error: err instanceof Error ? err.message : String(err) }));
     if (signal.aborted) return;
@@ -55,7 +54,7 @@ export function createRuleSuggestions({ suggest = suggestRule }: { suggest?: typ
     start(scope: string): boolean {
       if (run) return false;
       run = new AbortController();
-      update({ scope, status: 'running', checked: 0, total: 0 });
+      update({ scope, status: 'running', rated: 0, others: 0, rule: null, test: null });
       void execute(scope, run);
       return true;
     },

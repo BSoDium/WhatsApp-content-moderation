@@ -1,6 +1,7 @@
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { rmSync } from 'node:fs';
+import type { BacktestProgress } from './rule-backtest.ts';
 
 process.env.DB_PATH = 'data/test-rule-backtest.test.sqlite';
 
@@ -38,14 +39,18 @@ test('scores both rules on the reviewed messages and reports the other messages 
   for (const { auditLogId, acceptable } of [missed, wrongFlag, stillMissed]) markCorrection(auditLogId, acceptable ? 'false_positive' : 'false_negative');
   log(contact, 'call me later', false, 3000);
   log(contact, 'thanks', false, 4000);
-  const progress: number[][] = [];
+  const progress: BacktestProgress[] = [];
 
-  const result = await backtestRule({ scope: 'contact', currentRule: 'see', candidate: 'call', classify, examples: [missed, wrongFlag, stillMissed], onProgress: (...step) => progress.push(step) });
+  const result = await backtestRule({ scope: 'contact', currentRule: 'see', candidate: 'call', classify, examples: [missed, wrongFlag, stillMissed], onProgress: (step) => progress.push(step) });
 
   assert.deepEqual(result.summary, { labelled: 3, correctBefore: 0, correctNow: 2, failed: 0, checkedUnlabelled: 2 });
   assert.deepEqual(result.stillWrong.map(({ message, nowFlagged }) => ({ message, nowFlagged })), [{ message: 'answer now', nowFlagged: false }]);
   assert.deepEqual(result.flips.map(({ message, nowFlagged }) => ({ message, nowFlagged })), [{ message: 'call me later', nowFlagged: true }]);
-  assert.deepEqual([progress[0], progress.at(-1)], [[0, 5], [5, 5]]);
+  assert.deepEqual(result.ratedOutcomes, [{ before: false, now: true }, { before: false, now: true }, { before: false, now: false }]);
+  assert.deepEqual(result.otherOutcomes, [false, true]);
+  assert.deepEqual(progress.map(({ judging }) => judging), ['call me back', 'see you', 'answer now', 'thanks', 'call me later', null]);
+  assert.deepEqual(progress.map(({ backtest }) => backtest.ratedOutcomes.length + backtest.otherOutcomes.length), [0, 1, 2, 3, 4, 5]);
+  assert.deepEqual(progress.map(({ msPerMessage }) => msPerMessage !== null), [false, false, false, true, true, true]);
 });
 
 test("scores today's rule, not the verdict recorded under an older one", async () => {
@@ -93,6 +98,7 @@ test('a classifier failure is counted as failed, never as a verdict or a flip', 
 
   assert.deepEqual(result.summary, { labelled: 1, correctBefore: 0, correctNow: 0, failed: 1, checkedUnlabelled: 0 });
   assert.deepEqual([result.stillWrong, result.flips], [[], []]);
+  assert.deepEqual([result.ratedOutcomes, result.otherOutcomes], [[null], [null, null]]);
 });
 
 test("a global rule is tested as the policy, together with each contact's own context and without feedback", async () => {

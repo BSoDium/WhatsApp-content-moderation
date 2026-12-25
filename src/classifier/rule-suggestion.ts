@@ -2,25 +2,37 @@ import { createBackgroundLlmClient } from './llm-client.ts';
 import { conversationBefore } from './example-context.ts';
 import { loadLabelledExamples } from './labelled-examples.ts';
 import { getPolicyText } from './policy.ts';
-import { backtestRule } from './rule-backtest.ts';
-import type { BacktestResult } from './rule-backtest.ts';
+import { backtestRule, unlabelledSample } from './rule-backtest.ts';
+import type { BacktestProgress, BacktestResult } from './rule-backtest.ts';
 import { createProposerClient, proposeRule } from './rule-proposer.ts';
 import { getMonitored } from '../store/monitored-contacts.ts';
 import { MAX_CONTEXT_LENGTH, MAX_POLICY_LENGTH } from '../store/rule-limits.ts';
 import { getNumberSetting } from '../store/settings.ts';
 
-export interface RuleSuggestion {
+export interface WrittenRule {
   currentRule: string;
   candidate: string;
   rationale: string;
+}
+
+export interface RuleSuggestion extends WrittenRule {
   backtest: BacktestResult;
+}
+
+export interface SuggestionProgress {
+  // How many reviewed and other messages the rule is tested on.
+  rated: number;
+  others: number;
+  // Null while the rule is being written.
+  rule: WrittenRule | null;
+  test: BacktestProgress | null;
 }
 
 export type RuleSuggestionResult = { ok: true; suggestion: RuleSuggestion } | { ok: false; error: string };
 
 interface RuleSuggestionOptions {
   signal: AbortSignal;
-  onProgress?: (checked: number, total: number) => void;
+  onProgress?: (progress: SuggestionProgress) => void;
   propose?: typeof proposeRule;
   backtest?: typeof backtestRule;
 }
@@ -44,6 +56,10 @@ export async function suggestRule(scope: string, { signal, onProgress, propose =
   const examples = loadLabelledExamples(contact?.contactId);
   if (examples.length === 0) return { ok: false, error: 'There is no feedback to learn from yet. Rate some verdicts in the activity list first.' };
 
+  const others = unlabelledSample(examples);
+  const size = { rated: examples.length, others: others.length };
+  onProgress?.({ ...size, rule: null, test: null });
+
   const kind = isGlobal ? 'global' : 'contact';
   const currentRule = isGlobal ? getPolicyText() : (contact?.context ?? '');
   const proposal = await propose(
@@ -63,7 +79,17 @@ export async function suggestRule(scope: string, { signal, onProgress, propose =
   );
   if (!proposal.ok) return { ok: false, error: `No rule was written: ${proposal.error}` };
 
+  const rule: WrittenRule = { currentRule, candidate: proposal.rule, rationale: proposal.rationale };
   const client = createBackgroundLlmClient({ timeoutMs: getNumberSetting('CLASSIFIER_TIMEOUT_MS') }, signal);
-  const result = await backtest({ scope: kind, currentRule, candidate: proposal.rule, examples, client, signal, onProgress });
-  return { ok: true, suggestion: { currentRule, candidate: proposal.rule, rationale: proposal.rationale, backtest: result } };
+  const result = await backtest({
+    scope: kind,
+    currentRule,
+    candidate: rule.candidate,
+    examples,
+    others,
+    client,
+    signal,
+    onProgress: (test) => onProgress?.({ ...size, rule, test }),
+  });
+  return { ok: true, suggestion: { ...rule, backtest: result } };
 }

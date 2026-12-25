@@ -1,6 +1,7 @@
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { rmSync } from 'node:fs';
+import type { SuggestionProgress } from './rule-suggestion.ts';
 
 process.env.DB_PATH = 'data/test-rule-suggestion.test.sqlite';
 
@@ -16,7 +17,7 @@ after(() => {
 });
 
 const PASSED = { ok: true, flagged: false, category: 'none', reason: '' } as const;
-const EMPTY_BACKTEST = { stillWrong: [], flips: [], summary: { labelled: 0, correctBefore: 0, correctNow: 0, failed: 0, checkedUnlabelled: 0 } };
+const EMPTY_BACKTEST = { ratedOutcomes: [], otherOutcomes: [], stillWrong: [], flips: [], summary: { labelled: 0, correctBefore: 0, correctNow: 0, failed: 0, checkedUnlabelled: 0 } };
 const { signal } = new AbortController();
 
 function review(contactId: string, message: string, kind: 'false_negative' | 'confirmed_pass' = 'false_negative', note?: string) {
@@ -56,6 +57,27 @@ test("writes a contact's rule from that contact's feedback and backtests it agai
   assert.deepEqual(result, { ok: true, suggestion: { currentRule: 'Flag demands.', candidate: 'Flag demands to answer.', rationale: 'covers it', backtest: EMPTY_BACKTEST } });
   assert.deepEqual(proposals, [{ scope: 'contact', currentRule: 'Flag demands.', examples: [{ message: 'answer me right now', conversation: [], acceptable: false, note: 'should be flagged', contactRules: undefined }] }]);
   assert.deepEqual(backtests, [{ scope: 'contact', currentRule: 'Flag demands.', candidate: 'Flag demands to answer.', messages: ['answer me right now'] }]);
+});
+
+test('the written rule is reported before it is tested', async () => {
+  const contact = 'sg-progress@s.whatsapp.net';
+  addMonitored(contact);
+  review(contact, 'answer me');
+  logMessage({ contactId: contact, direction: 'them', message: 'thanks', classification: PASSED, action: 'none' });
+  const progress: SuggestionProgress[] = [];
+  const test = { backtest: EMPTY_BACKTEST, judging: 'answer me', msPerMessage: null };
+
+  await suggestRule(contact, {
+    signal,
+    propose: async () => ({ ok: true, rule: 'new', rationale: 'why' }),
+    backtest: async ({ onProgress }) => (onProgress?.(test), EMPTY_BACKTEST),
+    onProgress: (step) => progress.push(step),
+  });
+
+  assert.deepEqual(progress, [
+    { rated: 1, others: 1, rule: null, test: null },
+    { rated: 1, others: 1, rule: { currentRule: '', candidate: 'new', rationale: 'why' }, test },
+  ]);
 });
 
 test("a global rule draws on every contact's feedback and knows their own rules", async () => {
@@ -98,13 +120,13 @@ test('one suggestion runs at a time and its result is kept until dismissed', asy
   let finish : (outcome: { ok: true; suggestion: typeof SUGGESTION }) => void = () => {};
   const suggestions = createRuleSuggestions({
     suggest: (_scope, { onProgress }) => {
-      onProgress?.(3, 9);
+      onProgress?.({ rated: 3, others: 6, rule: null, test: null });
       return new Promise((resolve) => (finish = resolve));
     },
   });
 
   assert.equal(suggestions.start('global'), true);
-  assert.deepEqual(suggestions.current(), { scope: 'global', status: 'running', checked: 3, total: 9 });
+  assert.deepEqual(suggestions.current(), { scope: 'global', status: 'running', rated: 3, others: 6, rule: null, test: null });
   assert.equal(suggestions.start('someone@s.whatsapp.net'), false);
 
   finish({ ok: true, suggestion: SUGGESTION });

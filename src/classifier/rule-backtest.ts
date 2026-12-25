@@ -16,8 +16,10 @@ export interface BacktestInput {
   examples: LabelledExample[];
   client?: LlmClient;
   classify?: typeof classifyMessage;
+  // Messages outside the feedback, to see what else the candidate would change.
+  others?: Replayable[];
   signal?: AbortSignal;
-  onProgress?: (checked: number, total: number) => void;
+  onProgress?: (progress: BacktestProgress) => void;
 }
 
 export interface Flip {
@@ -26,7 +28,17 @@ export interface Flip {
   nowFlagged: boolean;
 }
 
+// Whether each rule judges a reviewed message as the operator did.
+export interface RatedOutcome {
+  before: boolean;
+  now: boolean;
+}
+
 export interface BacktestResult {
+  // In the order tested, and null where the classifier failed.
+  ratedOutcomes: (RatedOutcome | null)[];
+  // Whether the candidate judges each unreviewed message differently, in the order tested, and null where the classifier failed.
+  otherOutcomes: (boolean | null)[];
   // Reviewed messages the candidate would still get wrong.
   stillWrong: Flip[];
   // Unreviewed messages the candidate judges differently from today's rule.
@@ -34,17 +46,28 @@ export interface BacktestResult {
   summary: { labelled: number; correctBefore: number; correctNow: number; failed: number; checkedUnlabelled: number };
 }
 
+export interface BacktestProgress {
+  // The result so far.
+  backtest: BacktestResult;
+  // The message being judged, or null once all are.
+  judging: string | null;
+  // The measured pace, or null until enough messages were judged for it to mean something.
+  msPerMessage: number | null;
+}
+
 const logger = createLogger('rule-backtest');
 
-type Replayable = Pick<LabelledExample, 'auditLogId' | 'contactId' | 'message' | 'createdAt'>;
+export type Replayable = Pick<LabelledExample, 'auditLogId' | 'contactId' | 'message' | 'createdAt'>;
 
 // Bounds how long a backtest can run at CPU decode speeds, where each classification takes seconds.
 const MAX_CONTACTS_CHECKED_FOR_FLIPS = 4;
 const MAX_UNLABELLED = 12;
 const UNLABELLED_LOOKBACK_ROWS = 60;
+const MIN_MESSAGES_FOR_PACE = 3;
 const CHECKABLE_ACTIONS = ['none', 'shadow', 'delete+warn', 'delete'];
 
-function unlabelledSample(examples: LabelledExample[]): Replayable[] {
+/** Recent unreviewed messages of the contacts the reviewed ones came from. */
+export function unlabelledSample(examples: LabelledExample[]): Replayable[] {
   const contacts = [...new Set(examples.map(({ contactId }) => contactId))].slice(0, MAX_CONTACTS_CHECKED_FOR_FLIPS);
   return contacts.flatMap((contactId) => {
     const recent = getAuditLog(contactId, UNLABELLED_LOOKBACK_ROWS);
@@ -66,7 +89,7 @@ function unlabelledSample(examples: LabelledExample[]): Replayable[] {
  * A message the classifier fails on is counted, never guessed: it is left out
  * of both scores and is never a flip.
  */
-export async function backtestRule({ scope, currentRule, candidate, examples, client, classify = classifyMessage, signal, onProgress }: BacktestInput): Promise<BacktestResult> {
+export async function backtestRule({ scope, currentRule, candidate, examples, client, classify = classifyMessage, others = unlabelledSample(examples), signal, onProgress }: BacktestInput): Promise<BacktestResult> {
   async function flaggedUnder(rule: string, row: Replayable): Promise<boolean | null> {
     const contactContext = scope === 'contact' ? rule : (getMonitored(row.contactId)?.context ?? undefined);
     const result = await classify({ message: row.message, history: conversationBefore(row), contactContext }, { client, policy: scope === 'global' ? rule : undefined });
@@ -75,28 +98,46 @@ export async function backtestRule({ scope, currentRule, candidate, examples, cl
     return null;
   }
 
-  const unlabelled = unlabelledSample(examples);
-  const total = examples.length + unlabelled.length;
-  const summary = { labelled: examples.length, correctBefore: 0, correctNow: 0, failed: 0, checkedUnlabelled: 0 };
-  const stillWrong: Flip[] = [];
-  const flips: Flip[] = [];
-  onProgress?.(0, total);
+  const queue = [...examples, ...others];
+  const result: BacktestResult = {
+    ratedOutcomes: [],
+    otherOutcomes: [],
+    stillWrong: [],
+    flips: [],
+    summary: { labelled: examples.length, correctBefore: 0, correctNow: 0, failed: 0, checkedUnlabelled: 0 },
+  };
+  const { summary, stillWrong, flips, ratedOutcomes, otherOutcomes } = result;
+  const startedAt = performance.now();
 
-  for (const [index, example] of examples.entries()) {
+  function report(): void {
+    const checked = ratedOutcomes.length + otherOutcomes.length;
+    onProgress?.({
+      backtest: structuredClone(result),
+      judging: queue[checked]?.message ?? null,
+      msPerMessage: checked < MIN_MESSAGES_FOR_PACE ? null : (performance.now() - startedAt) / checked,
+    });
+  }
+
+  report();
+
+  for (const example of examples) {
     if (signal?.aborted) break;
     const before = await flaggedUnder(currentRule, example);
     const now = before === null ? null : await flaggedUnder(candidate, example);
     if (before === null || now === null) {
       summary.failed += 1;
+      ratedOutcomes.push(null);
     } else {
-      if (before !== example.acceptable) summary.correctBefore += 1;
-      if (now !== example.acceptable) summary.correctNow += 1;
+      const outcome = { before: before !== example.acceptable, now: now !== example.acceptable };
+      if (outcome.before) summary.correctBefore += 1;
+      if (outcome.now) summary.correctNow += 1;
       else stillWrong.push({ auditLogId: example.auditLogId, message: example.message, nowFlagged: now });
+      ratedOutcomes.push(outcome);
     }
-    onProgress?.(index + 1, total);
+    report();
   }
 
-  for (const [index, row] of unlabelled.entries()) {
+  for (const row of others) {
     if (signal?.aborted) break;
     // Both rules are asked, because the recorded verdict may date from an older rule or model.
     const before = await flaggedUnder(currentRule, row);
@@ -105,8 +146,9 @@ export async function backtestRule({ scope, currentRule, candidate, examples, cl
       summary.checkedUnlabelled += 1;
       if (now !== before) flips.push({ auditLogId: row.auditLogId, message: row.message, nowFlagged: now });
     }
-    onProgress?.(examples.length + index + 1, total);
+    otherOutcomes.push(now === null ? null : now !== before);
+    report();
   }
 
-  return { stillWrong, flips, summary };
+  return result;
 }
