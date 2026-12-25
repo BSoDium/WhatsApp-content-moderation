@@ -22,9 +22,9 @@ export function CategoriesCard({ byCategory, className }: CategoriesCardProps) {
 
   return (
     <section className={cn('@container rounded-2xl bg-group p-3', className)} aria-busy={!byCategory}>
-      <div className="flex items-center gap-4">
+      <div className="flex items-center justify-between gap-5 pr-1 @min-[32rem]:justify-start">
         {byCategory ? <CategoryDonut slices={slices} highlighted={highlighted} onHighlight={setHighlighted} className={RING_SIZE} /> : <Skeleton className={cn('shrink-0 rounded-full bg-foreground/10', RING_SIZE)} />}
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0">
           <h2 className="truncate text-[0.9375rem] leading-5 font-medium text-muted-foreground">Most flagged categories</h2>
           {byCategory && slices.length === 0 && <p className="mt-1 text-sm">Nothing flagged yet</p>}
           <ul className="mt-1 grid gap-x-8 text-sm leading-5 @min-[24rem]:grid-flow-col @min-[24rem]:grid-cols-[repeat(2,minmax(0,max-content))] @min-[24rem]:grid-rows-2">
@@ -45,7 +45,7 @@ export function CategoriesCard({ byCategory, className }: CategoriesCardProps) {
                 <span className="truncate" title={label}>
                   {label}
                 </span>
-                <span className="tabular-nums text-muted-foreground">{count}</span>
+                <span className="ml-auto pl-2 tabular-nums text-muted-foreground">{count}</span>
               </li>
             ))}
           </ul>
