@@ -34,9 +34,10 @@ export function ActivityRow({ entry, ...feedbackActions }: FeedbackActions & { e
         {number}
       </TableCell>
       <TableCell className={WIDE_CELL}>
-        {/* As tall as the message's first line, which puts the label on the line below it. */}
         <div className="flex h-5">{badge}</div>
-        {entry.judgedBy && <ModelSourceLabel source={entry.judgedBy} className="mt-0.5" />}
+      </TableCell>
+      <TableCell className={WIDE_CELL}>
+        {entry.judgedBy && <ModelSourceLabel source={entry.judgedBy} className="h-5" />}
       </TableCell>
       <TableCell className={MESSAGE_CELL}>
         <div className={cn('flex h-5 items-center gap-2', NARROW_ONLY)}>

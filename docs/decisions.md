@@ -2632,6 +2632,9 @@ can come from very different models. Each verdict in Activity says where it came
   would relabel old verdicts after every change. Older messages have no label.
 - **FreeLLMAPI is recognised by its `X-Routed-Via` header**, since its address says nothing. The
   header also names the provider it used.
+- **It has its own column on desktop.** Under the action's badge, bare text sat against a pill
+  with nothing to line up with. The column takes room from the message, so tables under
+  1024 px use the phone's rows, which put the label beside the badge.
 
 ## The classifier knows the user's name
 

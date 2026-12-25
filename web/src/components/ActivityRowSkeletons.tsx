@@ -17,7 +17,9 @@ function ActivityRowSkeleton() {
       </TableCell>
       <TableCell className={WIDE_CELL}>
         <Skeleton className={cn('h-5 w-16 rounded-full', FILL)} />
-        <Skeleton className={cn('mt-1 h-3 w-20', FILL)} />
+      </TableCell>
+      <TableCell className={WIDE_CELL}>
+        <Skeleton className={cn('my-1 h-3 w-20', FILL)} />
       </TableCell>
       <TableCell className={MESSAGE_CELL}>
         <Skeleton className={cn('mt-0.5 mb-1.5 h-4 w-32', FILL, NARROW_ONLY)} />
