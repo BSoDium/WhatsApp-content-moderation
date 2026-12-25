@@ -1,7 +1,9 @@
 import type { proto, WAMessage } from '@whiskeysockets/baileys';
 
 export function extractMessageText(message: proto.IMessage | null | undefined): string | undefined {
-  return message?.conversation ?? message?.extendedTextMessage?.text ?? undefined;
+  // Baileys merges an edit into the original when both arrive in one batch, as they do after an outage, leaving the text only here.
+  const content = message?.editedMessage?.message ?? message;
+  return content?.conversation ?? content?.extendedTextMessage?.text ?? undefined;
 }
 
 export function extractMessageTimestamp(messageTimestamp: WAMessage['messageTimestamp']): number {

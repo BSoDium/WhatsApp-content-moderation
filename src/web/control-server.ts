@@ -25,7 +25,7 @@ import type { AuditLogPageFilter, AuditLogStats } from '../store/audit-log.ts';
 import { MAX_CONTEXT_LENGTH, MAX_POLICY_LENGTH } from '../store/rule-limits.ts';
 import type { CorrectionResult, RemovalResult } from '../store/corrections.ts';
 import type { FeedbackView } from '../override/feedback-view.ts';
-import type { AuditLogRecord, CorrectionKind } from '../types.ts';
+import type { AuditLogRecord, ClassifierExchange, CorrectionKind } from '../types.ts';
 import { getPolicyText, setPolicyText } from '../classifier/policy.ts';
 import { getNumberSetting, listSettings, setSetting } from '../store/settings.ts';
 import { listInstalledModels } from '../classifier/installed-models.ts';
@@ -59,6 +59,10 @@ interface ControlServerDependencies {
     remove: (auditLogId: number) => RemovalResult;
   };
   ruleSuggestions: RuleSuggestions;
+  traces: {
+    withTrace: (auditLogIds: number[]) => ReadonlySet<number>;
+    get: (auditLogId: number) => ClassifierExchange[] | null;
+  };
   blocks: {
     countActive: () => number;
   };
@@ -268,7 +272,7 @@ function isFeedbackKind(value: unknown): value is CorrectionKind {
 }
 
 // snake_case DB row -> camelCase API shape, matching every other endpoint's convention.
-function auditLogEntry(row: AuditLogRecord, contactName: string, feedback: FeedbackView | null) {
+function auditLogEntry(row: AuditLogRecord, contactName: string, feedback: FeedbackView | null, hasTrace: boolean) {
   return {
     id: row.id,
     contactId: row.contact_id,
@@ -283,6 +287,7 @@ function auditLogEntry(row: AuditLogRecord, contactName: string, feedback: Feedb
     action: row.action,
     createdAt: row.created_at,
     feedback,
+    hasTrace,
   };
 }
 
@@ -307,7 +312,7 @@ async function handleApi(
   searchParams: URLSearchParams,
   deps: ControlServerDependencies,
 ): Promise<boolean> {
-  const { manualOverride, contactDirectory, profilePhotos, monitoredContacts, auditLog, feedback, ruleSuggestions, blocks } = deps;
+  const { manualOverride, contactDirectory, profilePhotos, monitoredContacts, auditLog, feedback, ruleSuggestions, blocks, traces } = deps;
 
   // Server-Sent Events: pushes a `data: <topic>` line whenever contacts,
   // the roster, or the audit log changes (see src/store/events.ts), so the
@@ -396,9 +401,17 @@ async function handleApi(
       return name;
     };
     const pageFeedback = feedback.view(pageRows);
-    const entries = pageRows.map((row) => auditLogEntry(row, contactName(row.contact_id), pageFeedback.get(row.id) ?? null));
+    const traced = traces.withTrace(pageRows.map((row) => row.id));
+    const entries = pageRows.map((row) => auditLogEntry(row, contactName(row.contact_id), pageFeedback.get(row.id) ?? null, traced.has(row.id)));
     const nextBefore = hasMore ? pageRows[pageRows.length - 1].id : null;
     sendJson(res, 200, { entries, nextBefore });
+    return true;
+  }
+
+  if (req.method === 'GET' && segments.length === 3 && segments[0] === 'audit-log' && segments[2] === 'trace') {
+    const exchanges = traces.get(Number(segments[1]));
+    if (exchanges) sendJson(res, 200, { exchanges });
+    else sendJson(res, 404, { error: 'nothing was recorded for this message' });
     return true;
   }
 

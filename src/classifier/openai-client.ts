@@ -1,6 +1,7 @@
 import { extractJsonReply, withoutReasoning } from './json-reply.ts';
 import { withTimeout } from './request-signal.ts';
 import type { ChatRequest, ChatResponse, InstalledModel, LlmClient } from './llm-client.ts';
+import type { ModelExchange } from '../types.ts';
 
 const ERROR_BODY_PREVIEW_CHARS = 200;
 const HTTP_BAD_REQUEST = 400;
@@ -21,7 +22,13 @@ interface OpenAiClientConfig {
 }
 
 interface CompletionResponse {
-  choices?: { message?: { content?: unknown }; finish_reason?: unknown }[];
+  model?: unknown;
+  // Servers name the reasoning field either way.
+  choices?: { message?: { content?: unknown; reasoning_content?: unknown; reasoning?: unknown }; finish_reason?: unknown }[];
+}
+
+function textOrNull(value: unknown): string | null {
+  return typeof value === 'string' && value !== '' ? value : null;
 }
 
 function withoutTrailingSlashes(url: string): string {
@@ -125,11 +132,26 @@ export function createOpenAiClient({ baseUrl, apiKey: rawKey, timeoutMs, signal:
 
   // Sends the request, dropping whatever features the server says it refuses, and remembers each refusal.
   async function complete(request: ChatRequest, downgrades: Set<Downgrade>, cacheKey: string, signal: AbortSignal): Promise<ChatResponse> {
-    const send = () => call('/chat/completions', { method: 'POST', body: JSON.stringify(requestBody(request, downgrades)) }, signal);
+    let sent = { body: requestBody(request, downgrades), at: Date.now() };
+    const record = (outcome: Partial<Pick<ModelExchange, 'reply' | 'reasoning' | 'answeredBy' | 'error'>>) =>
+      request.onExchange?.({ backend: 'api', request: sent.body, reply: null, reasoning: null, answeredBy: null, error: null, ...outcome, durationMs: Date.now() - sent.at });
+    const recordingFailure = async <T>(attempt: Promise<T>): Promise<T> => {
+      try {
+        return await attempt;
+      } catch (err) {
+        record({ error: redacted(err instanceof Error ? err.message : String(err)) });
+        throw err;
+      }
+    };
+    const send = () => {
+      sent = { body: requestBody(request, downgrades), at: Date.now() };
+      return recordingFailure(call('/chat/completions', { method: 'POST', body: JSON.stringify(sent.body) }, signal));
+    };
 
     let res = await send();
     while (!res.ok) {
       const body = await res.text().catch(() => '');
+      record({ error: failure(res.status, body).message });
       const downgrade = REFUSAL_STATUSES.has(res.status) || FORMAT_IGNORED.test(body) ? nextDowngrade(body, request, downgrades) : null;
       if (!downgrade) throw failure(res.status, body);
       downgrades.add(downgrade);
@@ -137,8 +159,15 @@ export function createOpenAiClient({ baseUrl, apiKey: rawKey, timeoutMs, signal:
       res = await send();
     }
 
-    const choice = ((await res.json()) as CompletionResponse).choices?.[0];
+    const completion = (await recordingFailure(res.json())) as CompletionResponse;
+    const choice = completion.choices?.[0];
     const content = choice?.message?.content;
+    record({
+      reply: typeof content === 'string' ? content : null,
+      reasoning: textOrNull(choice?.message?.reasoning_content) ?? textOrNull(choice?.message?.reasoning),
+      answeredBy: textOrNull(completion.model),
+      error: typeof content === 'string' ? null : 'no message content',
+    });
     if (typeof content !== 'string') throw new Error('LLM provider returned no message content');
     const result: ChatResponse = { message: { content } };
     if (choice?.finish_reason === 'length') result.done_reason = 'length';

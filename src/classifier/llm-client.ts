@@ -1,4 +1,4 @@
-import type { Ollama } from 'ollama';
+import type { ChatRequest as OllamaChatRequest, ChatResponse as OllamaChatResponse, Ollama } from 'ollama';
 import { createOllamaClient } from './ollama-client.ts';
 import { ollamaFormat } from './ollama-format.ts';
 import { createOpenAiClient } from './openai-client.ts';
@@ -6,6 +6,7 @@ import { extractJsonReply } from './json-reply.ts';
 import { asLive, createBackgroundClient } from './background-client.ts';
 import { createLogger } from '../cli/logger.ts';
 import { getBoolSetting, getNumberSetting, getRawSetting } from '../store/settings.ts';
+import type { ModelExchange } from '../types.ts';
 
 export interface ChatRequest {
   model: string;
@@ -15,6 +16,8 @@ export interface ChatRequest {
   // The fields of `format` the caller can't do without; a reply lacking the others is still usable.
   requiredKeys?: readonly string[];
   options?: { temperature?: number; num_predict?: number; repeat_penalty?: number };
+  // Told about every request this call really sends, retries and the fallback included.
+  onExchange?: (exchange: ModelExchange) => void;
 }
 
 export interface ChatResponse {
@@ -137,12 +140,26 @@ export function withFallback(primary: LlmClient, createFallback: () => LlmClient
   };
 }
 
+async function ollamaChat(ollama: Ollama, request: OllamaChatRequest & { stream?: false }, onExchange: ChatRequest['onExchange']): Promise<OllamaChatResponse> {
+  const startedAt = Date.now();
+  const record = (outcome: Pick<ModelExchange, 'reply' | 'reasoning' | 'answeredBy' | 'error'>) =>
+    onExchange?.({ backend: 'ollama', request, ...outcome, durationMs: Date.now() - startedAt });
+  try {
+    const response = await ollama.chat(request);
+    record({ reply: response.message.content, reasoning: response.message.thinking || null, answeredBy: response.model ?? null, error: null });
+    return response;
+  } catch (err) {
+    record({ reply: null, reasoning: null, answeredBy: null, error: errorMessage(err) });
+    throw err;
+  }
+}
+
 export function ollamaLlmClient(ollama: Ollama): LlmClient {
   return {
-    chat: async ({ model, messages, format, options, requiredKeys }) => {
-      if (!format) return ollama.chat({ model, messages, options });
+    chat: async ({ model, messages, format, options, requiredKeys, onExchange }) => {
+      if (!format) return ollamaChat(ollama, { model, messages, options }, onExchange);
       const ordered = ollamaFormat(format);
-      const reply = await ollama.chat({ model, messages, format: ordered.format, options });
+      const reply = await ollamaChat(ollama, { model, messages, format: ordered.format, options }, onExchange);
       const json = extractJsonReply(reply.message.content, { format: ordered.format, requiredKeys: requiredKeys?.map(ordered.rename) });
       return json ? { ...reply, message: { content: ordered.restore(json) } } : reply;
     },

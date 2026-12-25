@@ -5,6 +5,7 @@ import { generateWarningMessage } from '../classifier/warning-message.ts';
 import type { WarningReason } from '../classifier/warning-message.ts';
 import { getStrikeCount, recordStrike } from '../store/strikes.ts';
 import { logMessage, getAuditLog, getLastActionAt, setLoggedAction } from '../store/audit-log.ts';
+import { saveClassifierTrace } from '../store/classifier-traces.ts';
 import { atomically } from '../store/atomically.ts';
 import { getCorrectionsByAuditLogId, undoStrikeRecordedLate } from '../store/corrections.ts';
 import { loadFeedbackExamples } from '../classifier/feedback-examples.ts';
@@ -13,7 +14,7 @@ import { getRawSetting, getNumberSetting, getBoolSetting } from '../store/settin
 import { toConversationHistory } from './history.ts';
 import { maybeBlockContact, blockOutlook, refreshStaleBlock } from './escalation.ts';
 import type { WAMessageKey } from '@whiskeysockets/baileys';
-import type { Classification, IncomingMessage } from '../types.ts';
+import type { Classification, ClassifierExchange, IncomingMessage } from '../types.ts';
 
 interface Burst {
   contactId: string;
@@ -90,7 +91,8 @@ function serialize<T>(contactId: string, run: () => Promise<T>): Promise<T> {
  * goes out once the burst has been classified. Flagged messages arriving
  * within STRIKE_COOLDOWN_MS of the last warning are logged as 'delete' with no
  * new strike or warning. Strikes decay with time, not with clean
- * messages (see src/store/strikes.ts).
+ * messages (see src/store/strikes.ts). Messages missed during an outage arrive
+ * together, so the whole backlog is one incident too.
  *
  * Fails open per classifyMessage's { ok: false } contract: an
  * unclassifiable message is logged and left alone, never deleted, warned,
@@ -145,7 +147,7 @@ async function runBurst(
   { contactId, messages }: Burst,
   { deleteForMe, sendWarning, block, syncBlock, classify = classifyMessage, generateWarning = generateWarningMessage, isPaused = () => false }: BurstActions,
 ): Promise<{ strikeCount: number }> {
-  const history = loadHistory(contactId, Math.min(...messages.map((m) => m.timestamp)));
+  let history = loadHistory(contactId, Math.min(...messages.map((m) => m.timestamp)));
   let strikeCount = getStrikeCount(contactId);
   // Read once per burst, not once per message — a contact's context can't
   // change mid-burst since edits go through the roster, not this loop.
@@ -158,18 +160,26 @@ async function runBurst(
   // One violation drip-fed across several messages is one incident: once a strike has been recorded and the contact warned (in this burst or within STRIKE_COOLDOWN_MS of the last warning), further flagged messages are only deleted.
   let incidentOpen = isWithinStrikeCooldown(contactId);
   let incident: Incident | null = null;
+  // A catch-up can span hours, with the user's own replies in between, so each message gets the history of its own moment instead of the burst's.
+  const isCatchUp = messages.some(({ missed }) => missed);
 
   for (const { text, key, timestamp } of messages) {
     if (isPaused(contactId)) {
       logger.info({ contactId }, 'moderation paused; message left unclassified and unactioned');
       continue;
     }
+    if (isCatchUp) history = loadHistory(contactId, timestamp);
 
     // Stamped with the message's own time, not the time classification finished, so a slow classifier can't file it after a reply the user sent in the meantime.
-    const logIncoming = (classification: Classification, action: string): number =>
-      logMessage({ contactId, direction: 'them', message: text, classification, action, createdAt: timestamp });
+    const exchanges: ClassifierExchange[] = [];
+    const logIncoming = (classification: Classification, action: string): number => {
+      const id = logMessage({ contactId, direction: 'them', message: text, classification, action, createdAt: timestamp });
+      if (exchanges.length > 0) saveClassifierTrace(id, exchanges);
+      return id;
+    };
 
-    const classification = await classify({ message: text, history, contactContext, reviewed });
+    const onExchange = getBoolSetting('CLASSIFIER_DEBUG') ? (exchange: ClassifierExchange) => exchanges.push(exchange) : undefined;
+    const classification = await classify({ message: text, history, contactContext, reviewed }, { onExchange });
     history.push({ from: 'them', text, removedAs: classification.ok && classification.flagged && !getBoolSetting('SHADOW_MODE') ? classification.category : undefined });
 
     if (!classification.ok) {

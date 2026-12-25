@@ -280,3 +280,31 @@ test('what a background call learns about a model never changes how live calls a
   await client().chat(request);
   assert.deepEqual(formats(), ['json_schema']);
 });
+
+test('onExchange hears about every request sent, with the body as sent and the raw reply', async () => {
+  const heard = [];
+  const rawReply = '```json\n{"flagged":true}\n```';
+  responder = ({ body }, res) =>
+    (body.response_format as { type: string }).type === 'json_schema'
+      ? reply(res, 400, { error: 'json_schema is not supported for sk-test' })
+      : reply(res, 200, { model: 'routed-model', choices: [{ message: { content: rawReply, reasoning_content: 'hmm' }, finish_reason: 'stop' }] });
+
+  await client().chat({ model: 'traced', messages: [{ role: 'user', content: 'hi' }], format: SCHEMA, onExchange: (exchange) => heard.push(exchange) });
+
+  assert.equal(heard.length, 2);
+  assert.match(heard[0].error, /returned 400/);
+  assert.deepEqual(JSON.parse(JSON.stringify(heard.map(({ request }) => request))), seen.map(({ body }) => body));
+  const { reply: answer, reasoning, answeredBy, error } = heard[1];
+  assert.deepEqual({ answer, reasoning, answeredBy, error }, { answer: rawReply, reasoning: 'hmm', answeredBy: 'routed-model', error: null });
+  assert.doesNotMatch(JSON.stringify(heard), /sk-test/);
+});
+
+test('onExchange hears about a request that never got a reply', async () => {
+  const heard = [];
+  responder = () => {};
+
+  await assert.rejects(client({ timeoutMs: 50 }).chat({ model: 'slow', messages: [], onExchange: (exchange) => heard.push(exchange) }));
+  assert.equal(heard.length, 1);
+  assert.equal(heard[0].reply, null);
+  assert.match(heard[0].error, /timeout|aborted/i);
+});

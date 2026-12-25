@@ -10,6 +10,9 @@ const logger = createLogger('settings');
 
 const DEFAULT_STRIKE_COOLDOWN_MS = 5 * 60 * 1000;
 const DEFAULT_STRIKE_DECAY_MS = 24 * 60 * 60 * 1000;
+const DEFAULT_MISSED_MESSAGE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+// A few MB, at 6 to 8 KB each with a short policy.
+export const MAX_CLASSIFIER_TRACES = 500;
 const DAYS_PER_WEEK = 7;
 const DEFAULT_BACKOFF_WEEK_MS = DAYS_PER_WEEK * DEFAULT_STRIKE_DECAY_MS;
 
@@ -47,6 +50,16 @@ export const SETTINGS: readonly SettingDef[] = [
     description: 'Classify and log every message without deleting, warning, or blocking. Review the activity log before turning this off.',
     type: 'bool',
     default: '1',
+  },
+  {
+    key: 'MISSED_MESSAGE_MAX_AGE_MS',
+    section: 'general',
+    label: 'Catch-up window (ms)',
+    description:
+      'Messages that arrive while WhatsApp is disconnected are moderated once it is back, unless they are older than this. 0 leaves all of them alone. Default: 24h.',
+    type: 'int',
+    default: String(DEFAULT_MISSED_MESSAGE_MAX_AGE_MS),
+    min: 0,
   },
   {
     key: 'LLM_PROVIDER',
@@ -166,6 +179,14 @@ export const SETTINGS: readonly SettingDef[] = [
     type: 'int',
     default: '600000',
     min: 0,
+  },
+  {
+    key: 'CLASSIFIER_DEBUG',
+    section: 'classifier',
+    label: 'Debug mode',
+    description: `Keep exactly what the model was sent and what it answered, to see in Activity why a message was judged the way it was. Covers new messages only, and keeps the last ${MAX_CLASSIFIER_TRACES}.`,
+    type: 'bool',
+    default: '0',
   },
   {
     key: 'WARNING_GENERATED',
