@@ -26,3 +26,7 @@ export const NothingElseChanges: Story = {
 export const ClassifierFailedOnSome: Story = {
   args: { backtest: { ...backtest, summary: { ...backtest.summary, correctBefore: 2, correctNow: 4, failed: 2 } } },
 };
+
+export const ClassifierFailedOnAll: Story = {
+  args: { backtest: { stillWrong: [], flips: [], summary: { labelled: 7, correctBefore: 0, correctNow: 0, failed: 7, checkedUnlabelled: 0 } } },
+};

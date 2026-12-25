@@ -21,3 +21,11 @@ export const LineDropped: Story = {
 export const NothingSavedYet: Story = {
   args: { saved: '' },
 };
+
+export const SameLinesReordered: Story = {
+  args: { suggested: SAVED.split('\n').reverse().join('\n') },
+};
+
+export const VeryLong: Story = {
+  args: { suggested: Array.from({ length: 40 }, (_, i) => `Flag a message when the contact asks me for favour number ${i + 1}.`).join('\n') },
+};

@@ -35,6 +35,7 @@ interface ContactDetailPanelProps {
   onSetCallNuisanceThreshold: (contactId: string, threshold: number | null) => Promise<boolean>;
   onSetBlockBackoffMax: (contactId: string, maxDurationMs: number | null) => Promise<boolean>;
   onViewHistory: (contactId: string) => void;
+  contactName?: (contactId: string) => string | undefined;
 }
 
 // Lets App.tsx check for unsaved state before a remount would silently lose the moderation-context draft.
@@ -208,7 +209,7 @@ function BlockBackoffMaxField({ contactId, maxDurationOverrideMs, effectiveMaxDu
 
 // Mounted with `key={contact.id}` so `message` resets on a new selection.
 export const ContactDetailPanel = forwardRef<ContactDetailPanelHandle, ContactDetailPanelProps>(function ContactDetailPanel(
-  { contact, entry, strikeLimits, onClose, onToggleMonitor, onRunCommand, onBlock, onSetEscalation, onSetContext, onSetCallNuisanceThreshold, onSetBlockBackoffMax, onViewHistory },
+  { contact, entry, strikeLimits, onClose, onToggleMonitor, onRunCommand, onBlock, onSetEscalation, onSetContext, onSetCallNuisanceThreshold, onSetBlockBackoffMax, onViewHistory, contactName },
   ref,
 ) {
   const [message, setMessage] = useState('');
@@ -439,8 +440,9 @@ export const ContactDetailPanel = forwardRef<ContactDetailPanelHandle, ContactDe
                 scope={contact.id}
                 savedRule={savedContext}
                 disabled={contextSave.state === 'saving'}
-                hasUnsavedEdits={contextDirty}
-                onUse={(rule) => {
+                draft={contextDirty ? contextDraft : null}
+                contactName={contactName}
+                onDraft={(rule) => {
                   contextSave.reset();
                   setContextDraft(rule);
                 }}

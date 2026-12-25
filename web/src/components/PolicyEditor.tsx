@@ -13,9 +13,10 @@ interface PolicyEditorProps {
   // Null when there is no unsaved edit. Held by the app, so that a look at another tab doesn't throw the edit away.
   draft: string | null;
   onDraftChange: Dispatch<SetStateAction<string | null>>;
+  contactName?: (contactId: string) => string | undefined;
 }
 
-export function PolicyEditor({ isDesktop, draft, onDraftChange }: PolicyEditorProps) {
+export function PolicyEditor({ isDesktop, draft, onDraftChange, contactName }: PolicyEditorProps) {
   const { text, loading, error, refresh, save } = usePolicy();
   const dirty = draft !== null;
 
@@ -45,16 +46,20 @@ export function PolicyEditor({ isDesktop, draft, onDraftChange }: PolicyEditorPr
         {saveButton.reason ? <FieldNote tone="error">Not saved. {saveButton.reason}</FieldNote> : dirty && saveButton.state !== 'saving' && <p className="text-sm text-muted-foreground">Unsaved changes</p>}
         <SaveButton state={saveButton.state} canSave={dirty && draft.trim().length > 0} onClick={handleSave} />
       </div>
-      <SuggestRule
-        scope="global"
-        savedRule={text}
-        disabled={loading}
-        hasUnsavedEdits={dirty}
-        onUse={(rule) => {
-          saveButton.reset();
-          onDraftChange(rule);
-        }}
-      />
+      <div className="rounded-2xl bg-group p-4">
+        <SuggestRule
+          scope="global"
+          // The policy is never empty, so an empty text means it isn't loaded.
+          savedRule={text || null}
+          draft={draft}
+          disabled={loading || saveButton.state === 'saving'}
+          contactName={contactName}
+          onDraft={(rule) => {
+            saveButton.reset();
+            onDraftChange(rule === text ? null : rule);
+          }}
+        />
+      </div>
     </Page>
   );
 }
