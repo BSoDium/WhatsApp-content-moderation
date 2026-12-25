@@ -1,8 +1,8 @@
-import { useId, useState, type ReactNode } from 'react';
-import { AnimatePresence } from 'motion/react';
+import { useId, type ReactNode } from 'react';
 import { ChevronDown } from 'lucide-react';
+import { Separator } from '@/components/ui/separator';
+import { useDisclosure } from '@/lib/useDisclosure';
 import { cn } from '@/lib/utils';
-import { BannerReveal } from './BannerReveal';
 import { FieldNote } from './FieldNote';
 
 interface AdvancedSectionProps {
@@ -13,19 +13,22 @@ interface AdvancedSectionProps {
   children: ReactNode;
 }
 
-/** Holds what most people never need, closed until asked for. */
+// Until `useDisclosure` takes over, in the same frame. Constant, so a re-render doesn't put it back.
+const INITIAL_STYLE = { height: 0 };
+
+/** A card that grows to show what most people never need, closed until asked for. */
 export function AdvancedSection({ description, attention, children }: AdvancedSectionProps) {
-  const [open, setOpen] = useState(false);
+  const { open, rendered, contentRef, toggle } = useDisclosure();
   const contentId = useId();
 
   return (
-    <div>
+    <section aria-label="Advanced" className="rounded-2xl bg-group">
       <button
         type="button"
         aria-expanded={open}
-        aria-controls={open ? contentId : undefined}
-        onClick={() => setOpen(!open)}
-        className="flex w-full items-center gap-4 rounded-2xl bg-group px-4 py-3.5 text-left transition-colors outline-none hover:bg-group-hover focus-visible:ring-3 focus-visible:ring-ring/50"
+        aria-controls={rendered ? contentId : undefined}
+        onClick={toggle}
+        className="group/advanced flex w-full items-center gap-4 rounded-2xl px-4 py-3.5 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
       >
         <span className="min-w-0 flex-1">
           <span className="block leading-6 font-medium">Advanced</span>
@@ -36,15 +39,16 @@ export function AdvancedSection({ description, attention, children }: AdvancedSe
             </span>
           )}
         </span>
-        <ChevronDown className={cn('size-5 shrink-0 text-muted-foreground transition-transform duration-350 motion-reduce:transition-none', open && 'rotate-180')} aria-hidden="true" />
+        <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-foreground/8 transition-colors group-hover/advanced:bg-foreground/12">
+          <ChevronDown className={cn('size-4 transition-transform duration-450 motion-reduce:transition-none', open && 'rotate-180')} aria-hidden="true" />
+        </span>
       </button>
-      <AnimatePresence initial={false}>
-        {open && (
-          <BannerReveal key="content" spacing="1.5rem">
-            <div id={contentId}>{children}</div>
-          </BannerReveal>
-        )}
-      </AnimatePresence>
-    </div>
+      {rendered && (
+        <div ref={contentRef} id={contentId} inert={!open} className="px-4" style={INITIAL_STYLE}>
+          <Separator />
+          {children}
+        </div>
+      )}
+    </section>
   );
 }

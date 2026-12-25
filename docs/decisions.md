@@ -2658,3 +2658,7 @@ page led with counters. Both made sense to whoever built them.
 - **Durations are an amount and a unit**, still stored in milliseconds. Choosing another
   unit only shows the same length differently, because settings save as they change and
   going from 24 hours to days would otherwise save a 24-day block on the way.
+- **Advanced is one card that grows**, with its groups on that same surface, so what opens
+  reads as part of it. Closing it moves the scroll position along with the height
+  (`useDisclosure.ts`): left to the browser, a page scrolled far down is cut short in a
+  single frame.

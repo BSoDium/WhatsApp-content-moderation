@@ -27,8 +27,8 @@ export function StrikesRow({ messageStrikes, callStrikes, unansweredCalls, limit
         description={`Messages and calls are counted separately. ${expiry}${unanswered}`}
         control={
           <div className="flex items-center gap-4">
-            <StrikeCounter icon={MessageSquareWarning} label="Message strikes" count={messageStrikes} limit={limits.messageThreshold} />
-            <StrikeCounter icon={PhoneMissed} label="Call strikes" count={callStrikes} limit={limits.callThreshold} />
+            <StrikeCounter size="lg" icon={MessageSquareWarning} label="Message strikes" count={messageStrikes} limit={limits.messageThreshold} />
+            <StrikeCounter size="lg" icon={PhoneMissed} label="Call strikes" count={callStrikes} limit={limits.callThreshold} />
           </div>
         }
       />

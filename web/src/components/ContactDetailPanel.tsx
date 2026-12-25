@@ -384,34 +384,32 @@ export const ContactDetailPanel = forwardRef<ContactDetailPanelHandle, ContactDe
 
           {entry && (
             <AdvancedSection description="Pausing, and limits just for this contact.">
-              <div className="rounded-2xl bg-group px-4">
-                <SettingRow
-                  title="Pause"
-                  description="Ignore their messages and calls for now, without losing strikes or lifting a block. Ends when the app restarts."
-                  control={
-                    <GlassSwitch
-                      label="Pause"
-                      checked={entry.paused}
-                      disabled={pending.has('pause')}
-                      onCheckedChange={(checked) => withPending('pause', () => runAndReport(checked ? 'pause' : 'resume'))}
-                    />
-                  }
-                />
-                <Separator />
-                <CallNuisanceThresholdField
-                  contactId={contact.id}
-                  thresholdOverride={entry.callNuisance.thresholdOverride}
-                  effectiveThreshold={entry.callNuisance.threshold}
-                  onSave={onSetCallNuisanceThreshold}
-                />
-                <Separator />
-                <BlockBackoffMaxField
-                  contactId={contact.id}
-                  maxDurationOverrideMs={entry.blockBackoff.maxDurationOverrideMs}
-                  effectiveMaxDurationMs={entry.blockBackoff.maxDurationMs}
-                  onSave={onSetBlockBackoffMax}
-                />
-              </div>
+              <SettingRow
+                title="Pause"
+                description="Ignore their messages and calls for now, without losing strikes or lifting a block. Ends when the app restarts."
+                control={
+                  <GlassSwitch
+                    label="Pause"
+                    checked={entry.paused}
+                    disabled={pending.has('pause')}
+                    onCheckedChange={(checked) => withPending('pause', () => runAndReport(checked ? 'pause' : 'resume'))}
+                  />
+                }
+              />
+              <Separator />
+              <CallNuisanceThresholdField
+                contactId={contact.id}
+                thresholdOverride={entry.callNuisance.thresholdOverride}
+                effectiveThreshold={entry.callNuisance.threshold}
+                onSave={onSetCallNuisanceThreshold}
+              />
+              <Separator />
+              <BlockBackoffMaxField
+                contactId={contact.id}
+                maxDurationOverrideMs={entry.blockBackoff.maxDurationOverrideMs}
+                effectiveMaxDurationMs={entry.blockBackoff.maxDurationMs}
+                onSave={onSetBlockBackoffMax}
+              />
             </AdvancedSection>
           )}
         </div>

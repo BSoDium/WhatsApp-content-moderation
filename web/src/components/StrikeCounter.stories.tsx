@@ -18,3 +18,5 @@ export const SomeStrikes: Story = { args: { count: 1 } };
 export const AtLimit: Story = { args: { icon: Phone, label: 'Call strikes', count: 3 } };
 
 export const HighLimit: Story = { args: { count: 4, limit: 12 } };
+
+export const Large: Story = { args: { count: 2, size: 'lg' } };

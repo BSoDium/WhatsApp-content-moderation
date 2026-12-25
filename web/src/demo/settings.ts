@@ -1,4 +1,5 @@
 import type { Setting } from '@/lib/types';
+import { SELF_NAME } from './people';
 
 const HOUR_MS = 60 * 60 * 1000;
 
@@ -35,6 +36,7 @@ export const DEMO_SETTINGS: Setting[] = [
       'What your contacts call you, nicknames included, separated by commas. It helps tell whether a message is aimed at you. Left blank, your WhatsApp name is used.',
     type: 'string',
     default: '',
+    value: SELF_NAME,
   }),
   setting({
     key: 'LLM_PROVIDER',

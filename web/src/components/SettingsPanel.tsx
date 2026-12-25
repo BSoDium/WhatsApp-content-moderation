@@ -17,6 +17,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { MissingModelHint } from './MissingModelHint';
 import { MODEL_SETTINGS, isModelMissing, type LlmProvider } from '@/lib/modelSettings';
 import { useInstalledModels, type ModelList } from '@/lib/useInstalledModels';
+import { cn } from '@/lib/utils';
 import { usePushAlerts } from '@/lib/usePushAlerts';
 import { useSaveFailure } from '@/lib/useSaveFeedback';
 import { settingSaveKey, useSettingsList } from '@/lib/useSettings';
@@ -294,11 +295,11 @@ export function SettingsPanel({ isDesktop }: SettingsPanelProps) {
 
   function renderColumns(columns: SettingsGroup[][], isMain: boolean) {
     return (
-      <div className="grid flex-none items-start gap-6 @min-[75rem]:grid-cols-2 @min-[75rem]:gap-3">
+      <div className={cn('grid flex-none items-start gap-6 @min-[75rem]:grid-cols-2', isMain ? '@min-[75rem]:gap-3' : '@min-[75rem]:gap-10')}>
         {columns.map((groups) => (
           <div key={groups[0].title} className="flex min-w-0 flex-col gap-6">
             {groups.map(({ title, settings: groupSettings }) => (
-              <RowGroup key={title} title={title}>
+              <RowGroup key={title} title={title} nested={!isMain}>
                 {isMain && title === NOTIFICATIONS_TITLE && pushAlerts.status !== 'hidden' && <PushAlertsRow {...pushAlerts} status={pushAlerts.status} />}
                 {groupSettings.map((setting) => (
                   <SettingItem key={setting.key} setting={setting} pending={pendingKeys.has(setting.key)} modelLists={modelLists} onSave={save} />
@@ -321,7 +322,7 @@ export function SettingsPanel({ isDesktop }: SettingsPanelProps) {
             description="Timeouts, fallbacks, warning wording and fine-tuning. The defaults suit most people."
             attention={hiddenMissingModel && `${hiddenMissingModel.label}: ${hiddenMissingModel.value} isn't installed.`}
           >
-            {renderColumns(advanced, false)}
+            <div className="py-5">{renderColumns(advanced, false)}</div>
           </AdvancedSection>
         </>
       )}
