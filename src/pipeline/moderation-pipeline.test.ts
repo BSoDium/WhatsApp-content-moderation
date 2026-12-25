@@ -581,6 +581,71 @@ test('a stale block on file is resynced before the threshold-crossing warning an
   assert.ok(synced.length >= 2 && synced.every((jid) => jid === contact));
 });
 
+test('a backlog missed during an outage deletes every flagged message for a single strike and warning', async () => {
+  const contact = 'backlog@s.whatsapp.net';
+  const hoursAgo = (hours: number) => Date.now() - hours * 60 * 60 * 1000;
+  const deleted: unknown[] = [];
+  let warnings = 0;
+
+  const { strikeCount } = await handleBurst(
+    {
+      contactId: contact,
+      messages: [9, 6, 3].map((hours, i) => ({ text: `bad ${i}`, key: { id: `m${i}` }, timestamp: hoursAgo(hours), missed: true })),
+    },
+    {
+      ...noopActions,
+      classify: okFlag,
+      deleteForMe: async (_contactId, key) => deleted.push(key.id),
+      sendWarning: async () => { warnings += 1; },
+    },
+  );
+
+  assert.deepEqual(deleted, ['m0', 'm1', 'm2']);
+  assert.equal(warnings, 1);
+  assert.equal(strikeCount, 1);
+  assert.equal(getActiveBlock(contact), undefined);
+});
+
+test("each missed message is judged with the history of its own moment, including the user's replies in between", async () => {
+  const contact = 'backlog-history@s.whatsapp.net';
+  const start = Date.now() - 6 * 60 * 60 * 1000;
+  const HOUR = 60 * 60 * 1000;
+  logMessage({
+    contactId: contact,
+    direction: 'me',
+    message: 'my reply',
+    classification: { ok: true, flagged: false, category: 'outgoing', reason: 'sent by the user' },
+    action: 'outgoing',
+    createdAt: start + HOUR,
+  });
+  const seen: { text: string; removedAs?: string }[][] = [];
+
+  await handleBurst(
+    {
+      contactId: contact,
+      messages: [
+        { text: 'first', key: { id: 'a' }, timestamp: start, missed: true },
+        { text: 'second', key: { id: 'b' }, timestamp: start + 2 * HOUR, missed: true },
+      ],
+    },
+    {
+      ...noopActions,
+      classify: async ({ message, history }) => {
+        seen.push(history.map(({ text, removedAs }) => ({ text, removedAs })));
+        return message === 'first' ? okFlag() : okPass();
+      },
+    },
+  );
+
+  assert.deepEqual(seen, [
+    [],
+    [
+      { text: 'first', removedAs: undefined },
+      { text: 'my reply', removedAs: undefined },
+    ],
+  ]);
+});
+
 test('a strike is never kept without its logged warning, which undoing it depends on', async () => {
   const contact = 'atomic-strike@s.whatsapp.net';
   getDb().exec("CREATE TRIGGER fail_warnings BEFORE INSERT ON audit_log WHEN NEW.action = 'warning_sent' BEGIN SELECT RAISE(ABORT, 'disk full'); END");

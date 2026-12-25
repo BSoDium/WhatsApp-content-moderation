@@ -5,6 +5,7 @@ import type { CloseInfo } from './src/whatsapp/connection.ts';
 import { getConnectionState, setConnectionState } from './src/whatsapp/connection-state.ts';
 import { createDnsFailureWatchdog } from './src/whatsapp/dns-failure-watchdog.ts';
 import { createDeliveryWatchdog } from './src/whatsapp/delivery-watchdog.ts';
+import { trackReplayedMessages } from './src/whatsapp/replayed-messages.ts';
 import { createOutageMonitor } from './src/alerts/outage-monitor.ts';
 import { readHealthRecord, writeHealthRecord } from './src/alerts/health-record.ts';
 import { createNotifier } from './src/alerts/notifier.ts';
@@ -14,6 +15,7 @@ import { createMessageBuffer } from './src/buffer/message-buffer.ts';
 import { handleBurst, pendingBursts } from './src/pipeline/moderation-pipeline.ts';
 import { handleCallEvent, pendingCallEvents } from './src/pipeline/call-pipeline.ts';
 import { startUnblockScheduler } from './src/pipeline/unblock-scheduler.ts';
+import { resolveDelivery } from './src/pipeline/delivery.ts';
 import { extractIncomingMessage } from './src/pipeline/incoming-message.ts';
 import { extractEditedMessage } from './src/pipeline/edited-message.ts';
 import { ownThumbsDownTarget, undoWarning } from './src/pipeline/warning-reaction.ts';
@@ -228,7 +230,10 @@ async function start() {
       contactDirectory.attach(s);
       deliveryWatchdog.attach(s);
       blocklistSync = attachBlocklistSync(s);
+      const replayedAt = trackReplayedMessages(s);
       s.ev.on('messages.upsert', ({ messages, type }) => {
+        let missedCount = 0;
+        let staleCount = 0;
         for (const msg of messages) {
           // Reconciled the same way the directory is (@lid vs. phone-number
           // JID) — otherwise a contact added to the roster under one form
@@ -237,14 +242,21 @@ async function start() {
           const contactId = canonicalMessageContactId(msg.key);
           if (!contactId || !isMonitored(contactId) || manualOverride.isPaused(contactId)) continue;
 
-          const incoming = extractIncomingMessage(msg, ALLOW_SELF, type);
+          const delivery = resolveDelivery(type, replayedAt(msg.key.id));
+          if (delivery === 'stale') staleCount += 1;
+
+          const incoming = extractIncomingMessage(msg, ALLOW_SELF, delivery);
           if (incoming) {
+            if (incoming.missed) missedCount += 1;
             buffer.push(contactId, incoming);
             continue;
           }
 
-          const outgoing = extractOutgoingMessage(msg, type);
+          const outgoing = extractOutgoingMessage(msg, delivery);
           if (outgoing) recordOutgoingMessage(contactId, outgoing);
+        }
+        if (missedCount > 0 || staleCount > 0) {
+          logger.info({ queued: missedCount, tooOld: staleCount }, 'received messages sent while WhatsApp was disconnected');
         }
       });
       // An edit is a fresh message as far as moderation goes: a benign message can be edited into a harmful one after it already passed.

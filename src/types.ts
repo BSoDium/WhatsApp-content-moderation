@@ -8,6 +8,8 @@ export interface IncomingMessage {
   text: string;
   key: WAMessageKey;
   timestamp: number;
+  // Sent while WhatsApp was disconnected and only handed over on reconnect.
+  missed?: true;
 }
 
 export interface BlockRecord {

@@ -18,6 +18,16 @@ export const DEMO_SETTINGS: Setting[] = [
     value: '0',
   }),
   setting({
+    key: 'MISSED_MESSAGE_MAX_AGE_MS',
+    section: 'general',
+    label: 'Catch-up window (ms)',
+    description:
+      'Messages that arrive while WhatsApp is disconnected are moderated once it is back, unless they are older than this. 0 leaves all of them alone. Default: 24h.',
+    type: 'int',
+    default: String(24 * HOUR_MS),
+    min: 0,
+  }),
+  setting({
     key: 'LLM_PROVIDER',
     section: 'classifier',
     label: 'LLM provider',
