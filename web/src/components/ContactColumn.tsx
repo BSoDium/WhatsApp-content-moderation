@@ -43,7 +43,7 @@ export function ContactColumn<Row extends VirtualRow>({ title, emptyText, loadin
             contentKey={contentKey}
             label={title}
             busy={loading}
-            className="@container relative pb-[calc(2rem+var(--safe-bottom)+var(--save-failure-room,0px))]"
+            className="@container relative pb-[calc(2rem+var(--safe-bottom)+var(--pill-room,0px))]"
           >
             {loading && <ContactRowSkeletons />}
             {!loading && rows.length === 0 && <li className="rounded-2xl bg-group px-4 py-6 text-center text-muted-foreground">{emptyText}</li>}

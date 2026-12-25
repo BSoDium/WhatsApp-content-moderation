@@ -2351,6 +2351,11 @@ keeps its own title bar.
   running. The service worker's own update event was not used: it does not exist
   without HTTPS, and it also fires for a page that is already new. The app never
   reloads by itself, which could throw away an unsaved edit.
+- **The notice shares the save pill's spot** (`SaveToast`), which holds one message:
+  a failed save first, then a save under way, then the update. In the page it pushed
+  everything down when it arrived, and a second floating message could overlap the
+  first. It can't be dismissed: updating is one tap, and an old page may not get along
+  with a newer server.
 
 ## System bars of the installed app on Android
 
@@ -2426,7 +2431,10 @@ carries the warning itself.
   which cleared the error and lost the edit.
 - Unblock and reset don't get a "Saved": an unblock that WhatsApp refuses still
   answers with a success status, and only its message says otherwise.
-- It is opaque, not glass, because it floats over scrolling content.
+- It is the glass of the phone's tab bar, tinted and frosted enough to read over a
+  list. An open contact shows the pill in its own pane instead of the page's one:
+  glass pictures only the layer it is on, so over the pane it would show the page
+  hidden beneath.
 
 *Rejected: sonner, shadcn's toast.* Its stacking, timers and swipe to dismiss would
 all have to be turned off, and it can't centre itself on the contact pane.

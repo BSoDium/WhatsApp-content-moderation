@@ -11,8 +11,8 @@ const GLASS = {
   panel: PANEL_GLASS,
 };
 
-// Glass on the page looks past the layers that slide over it, so a pill on such a layer would show the page hidden beneath. This keeps it to its own layer.
-const COVERING_LAYER = '[data-glass-skip]';
+// Glass on the page looks past the layers that slide over it, so a pill on such a layer would show the page hidden beneath. This keeps it to its own layer. A pill can carry the mark itself, to stay out of the glass it floats over.
+const COVERING_LAYER = '[data-glass-skip]:not([data-glass-host])';
 
 const NO_WEBGL_PANEL = 'bg-white/90 dark:bg-neutral-900/90';
 const NO_WEBGL_LOOK = 'border border-black/10 bg-white/60 shadow-xs backdrop-blur-md dark:border-white/15 dark:bg-white/10';
