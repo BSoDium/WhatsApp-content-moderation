@@ -6,6 +6,7 @@ export interface EvalCase {
   history?: ConversationMessage[];
   expectFlagged: boolean;
   usesContactContext?: boolean;
+  userNames?: string[];
 }
 
 export const EVAL_CASES: EvalCase[] = [

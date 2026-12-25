@@ -2604,3 +2604,19 @@ can come from very different models. Each verdict in Activity says where it came
   would relabel old verdicts after every change. Older messages have no label.
 - **FreeLLMAPI is recognised by its `X-Routed-Via` header**, since its address says nothing. The
   header also names the provider it used.
+
+## The classifier knows the user's name
+
+A plain "please, NAME" was read as being about a third party, because the prompt
+spoke of "the user's name" without ever giving it.
+
+- **The name comes from the WhatsApp profile**, or from the "Your name" setting
+  (`USER_NAMES`, comma-separated) when contacts use other names or nicknames. With an
+  API provider it is sent along with the messages.
+- **The rule has two halves.** Told only that the name is the user, `llama3.2:3b`
+  started flagging complaints made *to* the user about somebody else. The prompt
+  therefore also says that a message can call the user by name and still be about
+  someone else, and the name is repeated beside the message.
+- **Measured on `llama3.2:3b`** over the 124 general cases, one run each: 23 wrong with
+  a name and 25 without, of which 9 and 8 were wrong removals. Of the 18 cases that use
+  a name, 3 are wrong either way, though not the same ones.

@@ -112,6 +112,26 @@ test("a monitored contact's roster context is passed to classify as contactConte
   assert.equal(seenInputs[0].contactContext, 'This is my landlord — be lenient about payment disputes.');
 });
 
+test("the user's names reach classify: the WhatsApp profile name until one is saved", async () => {
+  const contact = 'names-contact@s.whatsapp.net';
+  const seenNames = [];
+  const actions = {
+    ...noopActions,
+    profileName: () => 'Sam Rivers',
+    classify: async ({ userNames }) => {
+      seenNames.push(userNames);
+      return okPass();
+    },
+  };
+
+  await handleBurst(burst(contact, ['hello']), actions);
+  setSetting('USER_NAMES', 'Sam, Sammy');
+  await handleBurst(burst(contact, ['hello again']), actions);
+  setSetting('USER_NAMES', '');
+
+  assert.deepEqual(seenNames, [['Sam Rivers'], ['Sam', 'Sammy']]);
+});
+
 test('a contact with no roster context passes contactContext: undefined to classify', async () => {
   const contact = 'jack@s.whatsapp.net';
   addMonitored(contact);

@@ -62,6 +62,15 @@ export const SETTINGS: readonly SettingDef[] = [
     min: 0,
   },
   {
+    key: 'USER_NAMES',
+    section: 'classifier',
+    label: 'Your name',
+    description:
+      'Names and nicknames your contacts use for you, separated by commas, so the model knows a message is aimed at you and not at someone else. Left blank, your WhatsApp profile name is used.',
+    type: 'string',
+    default: '',
+  },
+  {
     key: 'LLM_PROVIDER',
     section: 'classifier',
     label: 'LLM provider',

@@ -118,6 +118,7 @@ const buffer = createMessageBuffer<IncomingMessage>(async (contactId, messages) 
         sendWarning: (jid, text) => sendWarning(currentSocket(), jid, text),
         block: (jid) => block(currentSocket(), jid),
         syncBlock: syncBlockState,
+        profileName: () => sock?.user?.name,
         isPaused: (jid) => manualOverride.isPaused(jid),
       },
     );
