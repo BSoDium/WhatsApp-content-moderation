@@ -1,6 +1,8 @@
 import { createLogger } from '../cli/logger.ts';
 import { emitControlEvent } from '../store/events.ts';
 import { suggestRule } from './rule-suggestion.ts';
+import { estimateSuggestionCost } from './rule-suggestion-cost.ts';
+import type { SuggestionCost } from './rule-suggestion-cost.ts';
 import type { RuleSuggestion } from './rule-suggestion.ts';
 
 export type RuleSuggestionState = { scope: string } & (
@@ -50,6 +52,9 @@ export function createRuleSuggestions({ suggest = suggestRule }: { suggest?: typ
 
   return {
     current: (): RuleSuggestionState | null => state,
+
+    /** What starting one would roughly use. Null while one is running, when nothing can be started. */
+    estimate: (scope: string): SuggestionCost | null => (run ? null : estimateSuggestionCost(scope)),
 
     /** Starts a suggestion, replacing a finished one. False while another is running. */
     start(scope: string): boolean {

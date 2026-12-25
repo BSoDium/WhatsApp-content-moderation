@@ -5,6 +5,7 @@ const GLOBAL_SCOPE = 'global';
 const WRITING_MS = 1600;
 const CHECK_MS = 180;
 const OTHER_MESSAGES_CHECKED = 12;
+const TOKENS_PER_REQUEST = 2000;
 const FALLBACK_LINE = 'Leave alone venting about work, the weather or a broken machine, however harsh the words.';
 const PRESSURE_LINE = 'Flag a message when the contact pressures me to answer, call back or send money right away ("answer me", "réponds", "send it now").';
 
@@ -22,10 +23,21 @@ export class DemoRuleSuggestions {
     this.backend = backend;
   }
 
-  status(): RuleSuggestionStatus {
+  status(scope: string | null = null): RuleSuggestionStatus {
     const baseUrl = this.backend.settingValue('LLM_BASE_URL');
     const usesApi = this.backend.settingValue('LLM_PROVIDER') === 'openai';
-    return { apiHost: usesApi ? (URL.canParse(baseUrl) ? new URL(baseUrl).host : baseUrl) : null, suggestion: this.state };
+    return {
+      apiHost: usesApi ? (URL.canParse(baseUrl) ? new URL(baseUrl).host : baseUrl) : null,
+      estimate: usesApi && scope && this.state?.status !== 'running' ? this.estimate(scope) : null,
+      suggestion: this.state,
+    };
+  }
+
+  private estimate(scope: string): RuleSuggestionStatus['estimate'] {
+    const rated = this.backend.ratedMessages(scope === GLOBAL_SCOPE ? undefined : scope);
+    if (rated.length === 0) return null;
+    const requests = 1 + rated.length + OTHER_MESSAGES_CHECKED + rated.filter(isMistake).length;
+    return { requests, tokens: requests * TOKENS_PER_REQUEST };
   }
 
   start(scope: string): boolean {
