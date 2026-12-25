@@ -60,6 +60,29 @@ test("scores today's rule, not the verdict recorded under an older one", async (
   assert.deepEqual(result.flips, [], "today's rule already flags it, so the candidate changes nothing");
 });
 
+test("a message the candidate lets through again is a flip even when the recorded verdict let it through too", async () => {
+  const contact = 'bt-recorded@s.whatsapp.net';
+  const reviewed = example(contact, 'answer now', false, false, 1000);
+  markCorrection(reviewed.auditLogId, 'false_negative');
+  log(contact, 'call me later', false, 2000);
+
+  const result = await backtestRule({ scope: 'contact', currentRule: 'call', candidate: 'answer', classify, examples: [reviewed] });
+
+  assert.deepEqual(result.flips.map(({ message, nowFlagged }) => ({ message, nowFlagged })), [{ message: 'call me later', nowFlagged: false }]);
+});
+
+test("an unreviewed message only counts as checked when both rules were tried on it", async () => {
+  const contact = 'bt-half@s.whatsapp.net';
+  const reviewed = example(contact, 'answer now', false, false, 1000);
+  markCorrection(reviewed.auditLogId, 'false_negative');
+  log(contact, 'call me later', false, 2000);
+  const failsOnCurrentRule = (async ({ contactContext }: { contactContext?: string }) => (contactContext === 'old' ? { ok: false, error: 'timeout' } : FLAGGED)) as never;
+
+  const result = await backtestRule({ scope: 'contact', currentRule: 'old', candidate: 'new', classify: failsOnCurrentRule, examples: [reviewed] });
+
+  assert.equal(result.summary.checkedUnlabelled, 0);
+});
+
 test('a classifier failure is counted as failed, never as a verdict or a flip', async () => {
   const contact = 'bt-fail@s.whatsapp.net';
   const reviewed = example(contact, 'hello', false, true, 1000);

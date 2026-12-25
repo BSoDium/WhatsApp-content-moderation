@@ -96,7 +96,7 @@ export const DEMO_SETTINGS: Setting[] = [
     section: 'classifier',
     label: 'Rule suggestion model',
     description:
-      'Ollama model that writes a rule from the messages you reviewed. It only runs when you ask, so a larger, slower one is fine. Leave blank to use the classifier model. An API writes rules with its own model, and this one stands in when it fails.',
+      'Ollama model that writes a rule from the messages you reviewed. It only runs when you ask, so pick a larger one, such as a 7B: a 3B model writes poor rules. Leave blank to use the classifier model. An API writes rules with its own model, and this one stands in when it fails.',
     type: 'string',
     default: '',
   }),

@@ -44,7 +44,7 @@ const MAX_UNLABELLED = 12;
 const UNLABELLED_LOOKBACK_ROWS = 60;
 const CHECKABLE_ACTIONS = ['none', 'shadow', 'delete+warn', 'delete'];
 
-function unlabelledSample(examples: LabelledExample[]): (Replayable & { flagged: boolean })[] {
+function unlabelledSample(examples: LabelledExample[]): Replayable[] {
   const contacts = [...new Set(examples.map(({ contactId }) => contactId))].slice(0, MAX_CONTACTS_CHECKED_FOR_FLIPS);
   return contacts.flatMap((contactId) => {
     const recent = getAuditLog(contactId, UNLABELLED_LOOKBACK_ROWS);
@@ -52,7 +52,7 @@ function unlabelledSample(examples: LabelledExample[]): (Replayable & { flagged:
     return recent
       .filter((row) => row.direction === 'them' && row.classification_ok === 1 && CHECKABLE_ACTIONS.includes(row.action) && !reviewed.has(row.id))
       .slice(0, Math.floor(MAX_UNLABELLED / contacts.length))
-      .map((row) => ({ auditLogId: row.id, contactId, message: row.message, createdAt: row.created_at, flagged: row.flagged === 1 }));
+      .map((row) => ({ auditLogId: row.id, contactId, message: row.message, createdAt: row.created_at }));
   });
 }
 
@@ -98,11 +98,12 @@ export async function backtestRule({ scope, currentRule, candidate, examples, cl
 
   for (const [index, row] of unlabelled.entries()) {
     if (signal?.aborted) break;
-    const now = await flaggedUnder(candidate, row);
-    if (now !== null) summary.checkedUnlabelled += 1;
-    // What the classifier recorded may date from an older rule or model, so a difference only counts once today's rule disagrees too.
-    if (now !== null && now !== row.flagged && (await flaggedUnder(currentRule, row)) === !now) {
-      flips.push({ auditLogId: row.auditLogId, message: row.message, nowFlagged: now });
+    // Both rules are asked, because the recorded verdict may date from an older rule or model.
+    const before = await flaggedUnder(currentRule, row);
+    const now = before === null ? null : await flaggedUnder(candidate, row);
+    if (now !== null) {
+      summary.checkedUnlabelled += 1;
+      if (now !== before) flips.push({ auditLogId: row.auditLogId, message: row.message, nowFlagged: now });
     }
     onProgress?.(examples.length + index + 1, total);
   }

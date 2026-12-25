@@ -7,7 +7,7 @@ Status: built, with the departures below.
 - **Rule suggestions and their backtest: built**, in `src/classifier/rule-suggestion.ts` and the files around it. They differ from the proposal in these ways:
   - **A background job, not one request.** `POST /api/rules/suggestion` starts it, `GET` reads its progress or result, `DELETE` cancels or dismisses it. One runs at a time, in memory. On a CPU it outlasts what a browser waits for.
   - **It gives way to live moderation** (`src/classifier/background-client.ts`). Its calls wait until moderation is quiet, and are cut off and restarted when a message needs the model.
-  - **The "before" score is today's rule, run again**, not the recorded verdict, which may come from an older rule or model. A message outside the feedback is only judged with today's rule when the new verdict differs from the recorded one.
+  - **The "before" score is today's rule, run again**, not the recorded verdict, which may come from an older rule or model. Messages outside the feedback are judged with both rules too.
   - **Feedback is left out of the backtest.** The live classifier also applies earlier feedback, and with it each rated message would simply get its own answer back. Both scores can therefore be lower than live behaviour.
   - **A policy suggestion knows each contact's own context**, both when the rule is written and when it is tested.
   - **Accepting fills the editor.** The existing Save is still the only thing that changes a rule.
