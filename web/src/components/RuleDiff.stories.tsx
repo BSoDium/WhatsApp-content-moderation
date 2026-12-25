@@ -18,6 +18,10 @@ export const LineDropped: Story = {
   args: { suggested: 'Flag insults.\nFlag a message when the contact asks me for money, a loan or a gift card.' },
 };
 
+export const Resolving: Story = {
+  args: { resolving: true },
+};
+
 export const NothingSavedYet: Story = {
   args: { saved: '' },
 };

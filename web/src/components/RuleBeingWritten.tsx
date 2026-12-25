@@ -1,15 +1,33 @@
-const LINES = [
-  { width: '92%', delay: '0s' },
-  { width: '64%', delay: '0.35s' },
-];
+import { useLayoutEffect, useRef } from 'react';
+import { scramble, shuffle } from '@/lib/scramble';
+import { RuleLine } from './RuleLine';
 
-/** Stands where the rule will be while the model writes it. There is no telling how far it is, so nothing here looks like a percentage. */
+// About as long as a rule usually is, so that the box hardly changes when the real one arrives.
+const SHAPE = 'Flag a message when the contact keeps asking me to answer, call back or send money right now, in any wording.';
+const SHUFFLE_MS = 80;
+const SHUFFLE_SHARE = 0.25;
+
+/** Random letters where the rule will be while the model writes it, with a light passing over them. `ResolvingText` then settles them into the rule. */
 export function RuleBeingWritten() {
+  const ref = useRef<HTMLSpanElement>(null);
+
+  useLayoutEffect(() => {
+    const element = ref.current;
+    if (!element) return;
+    element.textContent = scramble(SHAPE);
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const timer = setInterval(() => (element.textContent = shuffle(element.textContent ?? '', SHUFFLE_SHARE)), SHUFFLE_MS);
+    return () => clearInterval(timer);
+  }, []);
+
   return (
-    <div aria-hidden="true" className="flex h-16 flex-col justify-center gap-2.5 rounded-xl border border-border bg-background px-3">
-      {LINES.map(({ width, delay }) => (
-        <span key={width} style={{ width, animationDelay: delay }} className="h-2 animate-[write-line_2.6s_cubic-bezier(0.45,0,0.2,1)_infinite_backwards] rounded-full bg-foreground/15" />
-      ))}
+    <div aria-hidden="true" className="overflow-hidden rounded-xl border border-border bg-background py-1">
+      <RuleLine change="added">
+        <span
+          ref={ref}
+          className="block animate-[sweep-light_2.2s_linear_infinite] mask-[linear-gradient(100deg,rgb(0_0_0/0.3)_35%,black_50%,rgb(0_0_0/0.3)_65%)] mask-size-[300%_100%] select-none motion-reduce:animate-none motion-reduce:mask-none motion-reduce:opacity-35"
+        />
+      </RuleLine>
     </div>
   );
 }

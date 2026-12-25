@@ -1,5 +1,5 @@
-import type { ReactNode } from 'react';
-import { PencilLine, X } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
+import { ArrowUp, X } from 'lucide-react';
 import type { RuleSuggestion } from '@/lib/types';
 import { countOf } from '@/lib/countOf';
 import { FieldNote } from './FieldNote';
@@ -40,6 +40,8 @@ export function SuggestedRule({ suggestion, savedRule, draft, disabled, failureN
   const ruleChanged = rule !== null && savedRule !== null && savedRule.trim() !== rule.currentRule.trim();
   const inEditor = ready !== null && (draft ?? savedRule) === ready.candidate;
   const written = rule ? 'written' : 'writing';
+  // Only a rule that was seen being written settles out of its letters.
+  const [seenWriting] = useState(rule === null);
 
   return (
     <div className="flex flex-col gap-3">
@@ -53,9 +55,7 @@ export function SuggestedRule({ suggestion, savedRule, draft, disabled, failureN
 
       <GlideHeight phase={written} onSettled={onSettled}>
         {rule ? (
-          <div className="animate-in duration-300 fade-in">
-            <RuleDiff saved={savedRule ?? rule.currentRule} suggested={rule.candidate} />
-          </div>
+          <RuleDiff saved={savedRule ?? rule.currentRule} suggested={rule.candidate} resolving={seenWriting} />
         ) : (
           <RuleBeingWritten />
         )}
@@ -76,7 +76,7 @@ export function SuggestedRule({ suggestion, savedRule, draft, disabled, failureN
                   <PillLabel icon={X} label="Discard" />
                 </PillButton>
                 <PillButton className="after:-inset-x-[3px]" disabled={disabled || savedRule === null || inEditor} onClick={() => onUse(ready.candidate)}>
-                  <PillLabel icon={PencilLine} label="Use as draft" />
+                  <PillLabel icon={ArrowUp} label="Use as draft" />
                 </PillButton>
               </div>
               {failureNote}

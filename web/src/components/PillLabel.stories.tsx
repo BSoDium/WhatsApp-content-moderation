@@ -1,11 +1,11 @@
 import { useState } from 'react';
-import { RotateCcw, Sparkles, X } from 'lucide-react';
+import { PenLine, RotateCcw, X } from 'lucide-react';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { PillButton } from './PillButton';
 import { PillLabel } from './PillLabel';
 
 const LABELS = [
-  { icon: Sparkles, label: 'Suggest' },
+  { icon: PenLine, label: 'Suggest' },
   { icon: X, label: 'Cancel' },
   { icon: RotateCcw, label: 'Retry' },
 ];

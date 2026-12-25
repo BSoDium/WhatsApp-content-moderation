@@ -75,6 +75,7 @@ beforeEach(() => {
   estimate = null;
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+  vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
   vi.stubGlobal('EventSource', FakeEventSource);
   vi.stubGlobal('fetch', fakeFetch);
   vi.spyOn(console, 'error').mockImplementation(() => {});

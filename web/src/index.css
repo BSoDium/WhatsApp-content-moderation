@@ -164,19 +164,13 @@
     }
 }
 
-/* A line of text being written, then wiped for the next pass. */
-@keyframes write-line {
-  0% {
-    clip-path: inset(0 100% 0 0 round 999px);
+/* Moves a mask three times as wide as its element, whose light starts and ends out of sight. */
+@keyframes sweep-light {
+  from {
+    mask-position: 100% 0;
   }
-  35%,
-  80% {
-    clip-path: inset(0 0 0 0 round 999px);
-    opacity: 1;
-  }
-  100% {
-    clip-path: inset(0 0 0 0 round 999px);
-    opacity: 0;
+  to {
+    mask-position: 0% 0;
   }
 }
 

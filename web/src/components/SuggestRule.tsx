@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { RotateCcw, Sparkles, X } from 'lucide-react';
+import { PenLine, RotateCcw, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import type { RuleSuggestion, RuleSuggestionStatus } from '@/lib/types';
 import { useFollowIntoView } from '@/lib/useFollowIntoView';
@@ -36,7 +36,7 @@ interface UsedRule {
 }
 
 const ABOUT = new Intl.NumberFormat('en-US', { maximumSignificantDigits: 2 });
-const SUGGEST = { icon: Sparkles, label: 'Suggest' };
+const SUGGEST = { icon: PenLine, label: 'Suggest' };
 const CANCEL = { icon: X, label: 'Cancel' };
 const RETRY = { icon: RotateCcw, label: 'Retry' };
 const DISMISS_AWAY = { opacity: 0, scale: 0.8, x: 16 };
