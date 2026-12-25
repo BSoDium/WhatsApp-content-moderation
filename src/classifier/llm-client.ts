@@ -44,6 +44,9 @@ export type LlmProvider = 'ollama' | 'openai';
 
 const logger = createLogger('llm-client');
 
+// About 15 requests a minute, half of what free API plans commonly allow.
+const BACKGROUND_API_GAP_MS = 4000;
+
 export function configuredProvider(): LlmProvider {
   return getRawSetting('LLM_PROVIDER') === 'openai' ? 'openai' : 'ollama';
 }
@@ -92,7 +95,8 @@ export function createLlmClient(timeoutMs: number, fallbackModel?: string): LlmC
 
 /** The configured client for work that must never hold up live moderation, until `cancelled`. */
 export function createBackgroundLlmClient(options: Omit<ConfiguredClientOptions, 'signal'>, cancelled: AbortSignal): LlmClient {
-  const { chat } = createBackgroundClient((signal) => createConfiguredClient({ ...options, signal }), cancelled);
+  const gapMs = configuredProvider() === 'openai' ? BACKGROUND_API_GAP_MS : 0;
+  const { chat } = createBackgroundClient((signal) => createConfiguredClient({ ...options, signal }), cancelled, { gapMs });
   return { chat, listModels: () => createConfiguredClient(options).listModels() };
 }
 

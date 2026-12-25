@@ -16,7 +16,7 @@ interface OpenAiClientConfig {
   baseUrl: string;
   apiKey: string;
   timeoutMs: number;
-  // Ends a request before its timeout.
+  // Ends a request before its timeout. Only background work passes one.
   signal?: AbortSignal;
 }
 
@@ -32,6 +32,8 @@ type Downgrade = 'json_mode' | 'no_response_format' | 'no_temperature' | 'max_co
 
 // Which request features a server/model pair has refused, so later calls skip the doomed first attempt instead of paying for it every time.
 const knownDowngrades = new Map<string, Set<Downgrade>>();
+// Kept apart, so a long background prompt that a model stumbles on never changes how live messages are judged.
+const backgroundDowngrades = new Map<string, Set<Downgrade>>();
 
 // Tried in order against a refusal's body: each names a parameter some servers or models reject (json_schema on many open servers, temperature and max_tokens on OpenAI reasoning models).
 const DOWNGRADE_TRIGGERS: readonly [Downgrade, RegExp][] = [
@@ -98,6 +100,7 @@ export function createOpenAiClient({ baseUrl, apiKey: rawKey, timeoutMs, signal:
   const apiKey = rawKey.trim();
   const keySpellings = apiKey ? spellings(apiKey) : [];
   const root = withoutTrailingSlashes(baseUrl.trim());
+  const learned = cancelled ? backgroundDowngrades : knownDowngrades;
 
   // Error text reaches the logs and the Settings page, and some servers quote the key they refuse.
   function redacted(text: string): string {
@@ -130,7 +133,7 @@ export function createOpenAiClient({ baseUrl, apiKey: rawKey, timeoutMs, signal:
       const downgrade = REFUSAL_STATUSES.has(res.status) || FORMAT_IGNORED.test(body) ? nextDowngrade(body, request, downgrades) : null;
       if (!downgrade) throw failure(res.status, body);
       downgrades.add(downgrade);
-      knownDowngrades.set(cacheKey, new Set(downgrades));
+      learned.set(cacheKey, new Set(downgrades));
       res = await send();
     }
 
@@ -148,7 +151,7 @@ export function createOpenAiClient({ baseUrl, apiKey: rawKey, timeoutMs, signal:
       // One budget for the whole call, retries included, so a call never outlasts the configured timeout.
       const signal = withTimeout(timeoutMs, cancelled);
       const cacheKey = `${root}|${request.model}`;
-      const downgrades = new Set(knownDowngrades.get(cacheKey));
+      const downgrades = new Set([...(knownDowngrades.get(cacheKey) ?? []), ...(learned.get(cacheKey) ?? [])]);
 
       const reply = await complete(request, downgrades, cacheKey, signal);
       if (request.format === undefined) return { ...reply, message: { content: withoutReasoning(reply.message.content) } };
@@ -162,7 +165,7 @@ export function createOpenAiClient({ baseUrl, apiKey: rawKey, timeoutMs, signal:
       const retried = await complete(request, downgrades, cacheKey, signal);
       const retriedJson = retried.done_reason === 'length' ? null : extractJsonReply(retried.message.content, request);
       if (retriedJson === null) return retried;
-      knownDowngrades.set(cacheKey, new Set(downgrades));
+      learned.set(cacheKey, new Set(downgrades));
       return { ...retried, message: { content: retriedJson } };
     },
 

@@ -43,13 +43,19 @@ async function waitForQuiet(quietMs: number, signal: AbortSignal): Promise<void>
  * judged, past the classifier's timeout at worst. Each call therefore waits
  * until live moderation is quiet, and is cut off and started over when live
  * moderation needs the model. `createClient` builds a client bound to a
- * signal; `cancelled` ends the work for good.
+ * signal; `cancelled` ends the work for good. Calls start at least `gapMs`
+ * apart, so that a fast API's rate limit is left for live moderation.
  */
-export function createBackgroundClient(createClient: (signal: AbortSignal) => LlmClient, cancelled: AbortSignal, quietMs = QUIET_MS): Pick<LlmClient, 'chat'> {
+export function createBackgroundClient(createClient: (signal: AbortSignal) => LlmClient, cancelled: AbortSignal, { quietMs = QUIET_MS, gapMs = 0 } = {}): Pick<LlmClient, 'chat'> {
+  let lastStartedAt = -Infinity;
   return {
     async chat(request: ChatRequest): Promise<ChatResponse> {
       for (;;) {
+        await sleep(Math.max(lastStartedAt + gapMs - performance.now(), 0), undefined, { signal: cancelled });
         await waitForQuiet(quietMs, cancelled);
+        // A live call can start between the wait ending and this line, too early for the listener below.
+        if (running > 0) continue;
+        lastStartedAt = performance.now();
         const preempted = new AbortController();
         const preempt = () => preempted.abort();
         liveCalls.once('start', preempt);
