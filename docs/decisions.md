@@ -2217,6 +2217,9 @@ width hook went with it.
 - An unsaved policy edit therefore lives in `App.tsx`. Closing the sheet used to
   discard it, but nobody expects switching tabs to.
 - The `openPanel` query parameter keeps its name so existing links still work.
+- A page opened over a contact is laid out at its final width from the first frame
+  (`--page-width`), and the moving pane uncovers it. Following the pane instead wrapped
+  the long Settings descriptions again on every frame, about 20 layouts in half a second.
 
 ## Two contact columns on wide screens
 
