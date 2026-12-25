@@ -1,17 +1,20 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
-import { ArrowLeft, History } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Separator } from '@/components/ui/separator';
 import { Textarea } from '@/components/ui/textarea';
+import { AdvancedSection } from './AdvancedSection';
 import { BlockSection } from './BlockSection';
 import { ContactChatLink } from './ContactChatLink';
 import { FieldNote } from './FieldNote';
 import { GlassSwitch } from './GlassSwitch';
 import { OverlayScrollArea } from './OverlayScrollArea';
+import { PillButton } from './PillButton';
 import { SaveButton } from './SaveButton';
 import { SelfModerationNotice } from './SelfModerationNotice';
 import { SettingRow } from './SettingRow';
+import { StrikesRow } from './StrikesRow';
 import { SuggestRule } from './SuggestRule';
 import { moderationState } from '@/lib/contact';
 import { blockCapSaveKey, callThresholdSaveKey } from '@/lib/contactSaveKeys';
@@ -63,12 +66,11 @@ interface CallNuisanceThresholdFieldProps {
   thresholdOverride: number | null;
   // The *effective* threshold (override ?? global default) — only usable as "the current default" in the placeholder/description when no override is set; once one is set this no longer reflects the global value at all, and the roster API doesn't separately expose the raw global setting.
   effectiveThreshold: number;
-  disabled: boolean;
   onSave: (contactId: string, threshold: number | null) => Promise<boolean>;
 }
 
 // A single-field, save-on-blur override (empty = "use the global default"), simpler than the moderation-context textarea above: one atomic value, no multi-line draft worth guarding against an accidental navigate-away.
-function CallNuisanceThresholdField({ contactId, thresholdOverride, effectiveThreshold, disabled, onSave }: CallNuisanceThresholdFieldProps) {
+function CallNuisanceThresholdField({ contactId, thresholdOverride, effectiveThreshold, onSave }: CallNuisanceThresholdFieldProps) {
   const [draft, setDraft] = useState(thresholdOverride !== null ? String(thresholdOverride) : '');
   const lastSynced = useRef(thresholdOverride);
   const [error, setError] = useState<string | null>(null);
@@ -98,14 +100,12 @@ function CallNuisanceThresholdField({ contactId, thresholdOverride, effectiveThr
     else setDraft(thresholdOverride !== null ? String(thresholdOverride) : '');
   }
 
-  const description =
-    thresholdOverride === null
-      ? `Unanswered calls tolerated before further calls count as nuisance. Empty uses the global default (currently ${effectiveThreshold}).`
-      : 'Unanswered calls tolerated before further calls count as nuisance. Empty uses the global default.';
+  const usual = thresholdOverride === null ? ` (${effectiveThreshold})` : '';
+  const description = `More calls than this without an answer count as a nuisance. Leave empty for the limit in Settings${usual}.`;
 
   return (
     <SettingRow
-      title="Unanswered call threshold"
+      title="Unanswered calls allowed"
       description={description}
       control={
         <div className="flex items-center gap-2">
@@ -114,10 +114,10 @@ function CallNuisanceThresholdField({ contactId, thresholdOverride, effectiveThr
             min={0}
             step={1}
             placeholder={String(effectiveThreshold)}
-            aria-label="Unanswered call threshold"
-            className="w-20"
+            aria-label="Unanswered calls allowed"
+            className="w-18 bg-background tabular-nums"
             value={draft}
-            disabled={disabled || saving}
+            disabled={saving}
             aria-invalid={error !== null || undefined}
             onChange={(e) => {
               setDraft(e.target.value);
@@ -136,7 +136,6 @@ interface BlockBackoffMaxFieldProps {
   contactId: string;
   maxDurationOverrideMs: number | null;
   effectiveMaxDurationMs: number;
-  disabled: boolean;
   onSave: (contactId: string, maxDurationMs: number | null) => Promise<boolean>;
 }
 
@@ -144,7 +143,7 @@ function hoursFromMs(ms: number): string {
   return String(Number((ms / HOUR_MS).toFixed(9)));
 }
 
-function BlockBackoffMaxField({ contactId, maxDurationOverrideMs, effectiveMaxDurationMs, disabled, onSave }: BlockBackoffMaxFieldProps) {
+function BlockBackoffMaxField({ contactId, maxDurationOverrideMs, effectiveMaxDurationMs, onSave }: BlockBackoffMaxFieldProps) {
   const [draft, setDraft] = useState(maxDurationOverrideMs !== null ? hoursFromMs(maxDurationOverrideMs) : '');
   const lastSynced = useRef(maxDurationOverrideMs);
   const [error, setError] = useState<string | null>(null);
@@ -162,7 +161,7 @@ function BlockBackoffMaxField({ contactId, maxDurationOverrideMs, effectiveMaxDu
     const trimmed = draft.trim();
     const hours = trimmed === '' ? null : Number(trimmed);
     if (hours !== null && (!Number.isFinite(hours) || hours <= 0 || !Number.isSafeInteger(Math.round(hours * HOUR_MS)) || Math.round(hours * HOUR_MS) < 1)) {
-      setError('Enter a positive number of hours, or leave empty to use the global cap.');
+      setError('Enter a positive number of hours, or leave empty for the limit in Settings.');
       return;
     }
     const next = hours === null ? null : Math.round(hours * HOUR_MS);
@@ -175,11 +174,12 @@ function BlockBackoffMaxField({ contactId, maxDurationOverrideMs, effectiveMaxDu
     else setDraft(maxDurationOverrideMs !== null ? hoursFromMs(maxDurationOverrideMs) : '');
   }
 
-  const description = `Caps a growing block's base length before jitter, which can shift the actual time. Empty uses the global cap (currently ${hoursFromMs(effectiveMaxDurationMs)} hours). Applies when Growing blocks is enabled.`;
+  const usual = maxDurationOverrideMs === null ? ` (${formatDuration(effectiveMaxDurationMs)})` : '';
+  const description = `The most a block can last when "Longer blocks each time" is on in Settings. Leave empty for the limit there${usual}.`;
 
   return (
     <SettingRow
-      title="Growing-block cap (hours)"
+      title="Longest block"
       description={description}
       control={
         <div className="flex items-center gap-2">
@@ -188,11 +188,11 @@ function BlockBackoffMaxField({ contactId, maxDurationOverrideMs, effectiveMaxDu
             min="0.01"
             step="0.25"
             placeholder={hoursFromMs(effectiveMaxDurationMs)}
-            className="w-24"
+            className="w-18 bg-background tabular-nums"
             value={draft}
-            disabled={disabled || saving}
+            disabled={saving}
             aria-invalid={error !== null || undefined}
-            aria-label="Growing-block cap in hours"
+            aria-label="Longest block, in hours"
             onChange={(e) => {
               setDraft(e.target.value);
               if (error) setError(null);
@@ -254,7 +254,6 @@ export const ContactDetailPanel = forwardRef<ContactDetailPanelHandle, ContactDe
   const callStrikeCount = entry?.callNuisance.strikeCount ?? 0;
   const unansweredCount = entry?.callNuisance.unansweredCount ?? 0;
   const hasStrikes = strikeCount > 0 || callStrikeCount > 0 || unansweredCount > 0;
-  const decayDescription = strikeLimits.decayMs > 0 ? `Each counter drops by one after ${formatDuration(strikeLimits.decayMs)} without a new strike.` : 'Strikes never expire.';
   // Only blocks turning it ON: an already-monitored self (TEST_ALLOW_SELF turned back off) must stay switch-off-able.
   const selfBlocked = contact.isSelf && !contact.allowSelf && !monitored;
 
@@ -290,15 +289,13 @@ export const ContactDetailPanel = forwardRef<ContactDetailPanelHandle, ContactDe
         <SelfModerationNotice />
       ) : (
         <div className="space-y-4">
-          <section className="rounded-xl border border-border bg-muted/40 px-4">
+          <section aria-label="Moderation" className="rounded-2xl bg-group px-4">
             <SettingRow
               title="Moderate this contact"
               description={
                 contact.isSelf && !contact.allowSelf && monitored
                   ? 'This was enabled for self-testing (TEST_ALLOW_SELF=1) — you can turn it off, but re-enabling it needs that setting again.'
-                  : monitored
-                    ? undefined
-                    : 'Start tracking strikes and enable auto-blocking for this contact.'
+                  : 'Messages that break your policy are removed, and the contact is warned.'
               }
               control={
                 <GlassSwitch
@@ -308,119 +305,54 @@ export const ContactDetailPanel = forwardRef<ContactDetailPanelHandle, ContactDe
                   onCheckedChange={(checked) => withPending('monitor', () => onToggleMonitor(contact.id, checked))}
                 />
               }
+              note={entry?.paused ? <FieldNote tone="caution">Paused for now. You can resume under Advanced.</FieldNote> : undefined}
             />
-          </section>
-
-          <BlockSection
-            block={block}
-            automatic={monitored && entry?.escalationEnabled !== false}
-            canBlock={!contact.isSelf}
-            onBlock={(unblockAt) => onBlock(contactId, unblockAt)}
-            onUnblock={() => runAndReport('unblock')}
-          />
-
-          <section className="rounded-xl border border-border bg-card px-4">
-            <SettingRow
-              title="Message strikes"
-              description={`One per flagged message or burst of messages. ${decayDescription}`}
-              control={<span className="tabular-nums">{strikeCount} of {strikeLimits.messageThreshold}</span>}
-            />
-            <Separator />
-            <SettingRow
-              title="Call strikes"
-              description="One per nuisance call, counted separately from message strikes."
-              control={<span className="tabular-nums">{callStrikeCount} of {strikeLimits.callThreshold}</span>}
-            />
-            <Separator />
-            <SettingRow
-              title="Reset counters"
-              description="Sets message strikes, call strikes and unanswered calls back to zero."
-              control={
-                <Button variant="outline" size="sm" disabled={!hasStrikes || pending.has('reset-strikes')} onClick={() => withPending('reset-strikes', () => runAndReport('reset-strikes'))}>
-                  Reset
-                </Button>
-              }
-            />
-            <Separator />
-            <SettingRow
-              title="Message history"
-              description="Includes anything already deleted."
-              control={
-                <Button variant="outline" size="sm" onClick={() => onViewHistory(contact.id)}>
-                  <History data-icon="inline-start" />
-                  View
-                </Button>
-              }
-            />
-          </section>
-
-          {entry && (
-            <section className="rounded-xl border border-border bg-card px-4">
-              <BlockBackoffMaxField
-                contactId={contact.id}
-                maxDurationOverrideMs={entry.blockBackoff.maxDurationOverrideMs}
-                effectiveMaxDurationMs={entry.blockBackoff.maxDurationMs}
-                disabled={!monitored}
-                onSave={onSetBlockBackoffMax}
-              />
-            </section>
-          )}
-
-          <section className="rounded-xl border border-border bg-card px-4">
-            <SettingRow
-              title="Unanswered calls"
-              description="Calls that rang out without an answer, forgotten over time and cleared when you answer one. Past the threshold below, further calls are rejected and earn a call strike."
-              control={<span className="tabular-nums">{unansweredCount}</span>}
-            />
-            <Separator />
-            <CallNuisanceThresholdField
-              contactId={contact.id}
-              thresholdOverride={entry?.callNuisance.thresholdOverride ?? null}
-              effectiveThreshold={entry?.callNuisance.threshold ?? 0}
-              disabled={!monitored}
-              onSave={onSetCallNuisanceThreshold}
-            />
-          </section>
-
-          <section className="rounded-xl border border-border bg-card px-4">
-            <SettingRow
-              title="Paused"
-              description="Temporarily ignore this contact's messages and calls. Unlike turning moderation off, strikes and any block are kept (strikes still expire over time), and it resets when the app restarts."
-              control={
-                <GlassSwitch
-                  label="Paused"
-                  checked={Boolean(entry?.paused)}
-                  disabled={!monitored || pending.has('pause')}
-                  onCheckedChange={(checked) => withPending('pause', () => runAndReport(checked ? 'pause' : 'resume'))}
+            {entry && (
+              <>
+                <Separator />
+                <SettingRow
+                  title="Block automatically"
+                  description="Blocks them for a while once their strikes reach the limit."
+                  control={
+                    <GlassSwitch
+                      label="Block automatically"
+                      checked={entry.escalationEnabled}
+                      disabled={pending.has('escalation')}
+                      onCheckedChange={(checked) => withPending('escalation', () => onSetEscalation(contact.id, checked))}
+                    />
+                  }
                 />
-              }
-            />
-            <Separator />
-            <SettingRow
-              title="Escalation"
-              description="Automatically block this contact when message strikes or call strikes reach their limit."
-              control={
-                <GlassSwitch
-                  label="Escalation"
-                  checked={entry?.escalationEnabled ?? true}
-                  disabled={!monitored || pending.has('escalation')}
-                  onCheckedChange={(checked) => withPending('escalation', () => onSetEscalation(contact.id, checked))}
+              </>
+            )}
+            {(monitored || hasStrikes) && (
+              <>
+                <Separator />
+                <StrikesRow
+                  messageStrikes={strikeCount}
+                  callStrikes={callStrikeCount}
+                  unansweredCalls={unansweredCount}
+                  limits={strikeLimits}
+                  resetting={pending.has('reset-strikes')}
+                  onReset={() => withPending('reset-strikes', () => runAndReport('reset-strikes'))}
                 />
-              }
-            />
+              </>
+            )}
+            <Separator />
+            <SettingRow title="Message history" description="Includes removed messages." control={<PillButton onClick={() => onViewHistory(contact.id)}>View</PillButton>} />
           </section>
+
+          <BlockSection block={block} canBlock={!contact.isSelf} onBlock={(unblockAt) => onBlock(contactId, unblockAt)} onUnblock={() => runAndReport('unblock')} />
 
           {monitored && (
-            <section className="rounded-xl border border-border bg-card px-4 py-3.5">
-              <p className="font-medium leading-6">Moderation context</p>
-              <p className="mt-0.5 text-sm text-muted-foreground">
-                Extra guidance folded into the classifier prompt for this contact only, alongside the global policy. Be concrete: name the topics, words or requests to flag, e.g. "flag any mention of my mother (mom, maman) or requests to contact her." Vague rules are easy for a small model to miss."
-              </p>
+            <section aria-label="Rules for this contact" className="rounded-2xl bg-group px-4 py-3.5">
+              <p className="font-medium leading-6">Rules for this contact</p>
+              <p className="mt-0.5 text-sm text-foreground/70">Added to your policy, for this contact only. Name the exact words, topics or requests, e.g. "flag any mention of my mother (mom, maman)".</p>
               <Textarea
                 id="moderation-context"
-                className="mt-3"
+                className="mt-3 bg-background"
                 rows={3}
-                placeholder="No extra context for this contact."
+                placeholder="No extra rules."
+                aria-label="Rules for this contact"
                 value={contextDraft}
                 disabled={contextSave.state === 'saving'}
                 aria-describedby="moderation-context-status"
@@ -448,6 +380,39 @@ export const ContactDetailPanel = forwardRef<ContactDetailPanelHandle, ContactDe
                 }}
               />
             </section>
+          )}
+
+          {entry && (
+            <AdvancedSection description="Pausing, and limits just for this contact.">
+              <div className="rounded-2xl bg-group px-4">
+                <SettingRow
+                  title="Pause"
+                  description="Ignore their messages and calls for now, without losing strikes or lifting a block. Ends when the app restarts."
+                  control={
+                    <GlassSwitch
+                      label="Pause"
+                      checked={entry.paused}
+                      disabled={pending.has('pause')}
+                      onCheckedChange={(checked) => withPending('pause', () => runAndReport(checked ? 'pause' : 'resume'))}
+                    />
+                  }
+                />
+                <Separator />
+                <CallNuisanceThresholdField
+                  contactId={contact.id}
+                  thresholdOverride={entry.callNuisance.thresholdOverride}
+                  effectiveThreshold={entry.callNuisance.threshold}
+                  onSave={onSetCallNuisanceThreshold}
+                />
+                <Separator />
+                <BlockBackoffMaxField
+                  contactId={contact.id}
+                  maxDurationOverrideMs={entry.blockBackoff.maxDurationOverrideMs}
+                  effectiveMaxDurationMs={entry.blockBackoff.maxDurationMs}
+                  onSave={onSetBlockBackoffMax}
+                />
+              </div>
+            </AdvancedSection>
           )}
         </div>
       )}

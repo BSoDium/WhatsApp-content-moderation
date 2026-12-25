@@ -1,0 +1,27 @@
+import { Children, Fragment, type ReactNode } from 'react';
+import { Separator } from '@/components/ui/separator';
+
+interface RowGroupProps {
+  title: string;
+  // One row each; empty ones are skipped.
+  children: ReactNode;
+}
+
+/** Rows that belong together, on one card under their heading. */
+export function RowGroup({ title, children }: RowGroupProps) {
+  const rows = Children.toArray(children);
+  if (rows.length === 0) return null;
+  return (
+    <section aria-label={title}>
+      <h2 className="px-4 pb-2 font-semibold">{title}</h2>
+      <div className="rounded-2xl bg-group px-4">
+        {rows.map((row, i) => (
+          <Fragment key={i}>
+            {i > 0 && <Separator />}
+            {row}
+          </Fragment>
+        ))}
+      </div>
+    </section>
+  );
+}

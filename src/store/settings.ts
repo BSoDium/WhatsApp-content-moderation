@@ -47,14 +47,14 @@ export const SETTINGS: readonly SettingDef[] = [
     key: 'SHADOW_MODE',
     section: 'general',
     label: 'Shadow mode',
-    description: 'Classify and log every message without deleting, warning, or blocking. Review the activity log before turning this off.',
+    description: 'A safe way to try things out: messages are checked and logged, but nothing is removed and nobody is warned or blocked.',
     type: 'bool',
     default: '1',
   },
   {
     key: 'MISSED_MESSAGE_MAX_AGE_MS',
     section: 'general',
-    label: 'Catch-up window (ms)',
+    label: 'Catch-up window',
     description:
       'Messages that arrive while WhatsApp is disconnected are moderated once it is back, unless they are older than this. 0 leaves all of them alone. Default: 24h.',
     type: 'int',
@@ -66,16 +66,16 @@ export const SETTINGS: readonly SettingDef[] = [
     section: 'classifier',
     label: 'Your name',
     description:
-      'Names and nicknames your contacts use for you, separated by commas, so the model knows a message is aimed at you and not at someone else. Left blank, your WhatsApp profile name is used.',
+      'What your contacts call you, nicknames included, separated by commas. It helps tell whether a message is aimed at you. Left blank, your WhatsApp name is used.',
     type: 'string',
     default: '',
   },
   {
     key: 'LLM_PROVIDER',
     section: 'classifier',
-    label: 'LLM provider',
+    label: 'Where messages are checked',
     description:
-      'Ollama runs the model on your own machine. An API (FreeLLMAPI, OpenRouter, vLLM, OpenAI...) can offer far stronger models, but receives every classified message and recent conversation, so only choose one you trust with these chats.',
+      'On your own machine, messages stay with you. Another service (FreeLLMAPI, OpenRouter, OpenAI...) can use a far stronger model, but receives every checked message and the recent conversation, so only pick one you trust with these chats.',
     type: 'string',
     default: 'ollama',
     options: ['ollama', 'openai'],
@@ -83,7 +83,7 @@ export const SETTINGS: readonly SettingDef[] = [
   {
     key: 'LLM_BASE_URL',
     section: 'classifier',
-    label: 'API base URL',
+    label: 'API address',
     description:
       'The OpenAI-compatible address that serves /chat/completions, e.g. https://openrouter.ai/api/v1. Moving it to another server clears the saved key.',
     type: 'string',
@@ -94,7 +94,7 @@ export const SETTINGS: readonly SettingDef[] = [
     section: 'classifier',
     label: 'API key',
     description:
-      'Sent as a bearer token to the API above. Stored in the local database and never shown again once saved. Leave blank for a server that needs none.',
+      'Stored on this server and never shown again once saved. Leave blank if the API needs none.',
     type: 'string',
     default: '',
     secret: true,
@@ -111,7 +111,7 @@ export const SETTINGS: readonly SettingDef[] = [
   {
     key: 'LLM_TIMEOUT_MS',
     section: 'classifier',
-    label: 'API timeout (ms)',
+    label: 'API timeout',
     description: 'How long to wait for the API before the local fallback takes over.',
     type: 'int',
     default: '45000',
@@ -122,7 +122,7 @@ export const SETTINGS: readonly SettingDef[] = [
     section: 'classifier',
     label: 'Local fallback',
     description:
-      'Ask the Ollama model below when the API fails, is rate limited or gives an unusable answer. Without it, that message goes through unmoderated.',
+      'Ask the local model below when the API fails, is rate limited or gives an unusable answer. Without it, that message goes through unmoderated.',
     type: 'bool',
     default: '1',
   },
@@ -138,9 +138,9 @@ export const SETTINGS: readonly SettingDef[] = [
   {
     key: 'OLLAMA_MODEL',
     section: 'classifier',
-    label: 'Ollama model',
+    label: 'Local model',
     description:
-      'The local model that classifies messages against the policy, or stands in when the API fails.',
+      'The model that runs on your own machine.',
     type: 'string',
     default: 'llama3.2:3b',
   },
@@ -156,7 +156,7 @@ export const SETTINGS: readonly SettingDef[] = [
   {
     key: 'RULE_PROPOSER_TIMEOUT_MS',
     section: 'classifier',
-    label: 'Rule suggestion timeout (ms)',
+    label: 'Rule suggestion timeout',
     description: 'How long to wait for the model, local or API, to write a rule before giving up.',
     type: 'int',
     default: '300000',
@@ -165,7 +165,7 @@ export const SETTINGS: readonly SettingDef[] = [
   {
     key: 'CLASSIFIER_TIMEOUT_MS',
     section: 'classifier',
-    label: 'Classifier timeout (ms)',
+    label: 'Classifier timeout',
     description: 'How long to wait for a classification before failing open. An API has its own timeout, and this one applies to the local fallback.',
     type: 'int',
     default: '90000',
@@ -183,7 +183,7 @@ export const SETTINGS: readonly SettingDef[] = [
   {
     key: 'REMOVED_CONTEXT_WINDOW_MS',
     section: 'classifier',
-    label: 'Removal context window (ms)',
+    label: 'Removal context window',
     description: 'How long a removed message keeps shaping how the contact\'s next messages are judged. After this, it is just an earlier message.',
     type: 'int',
     default: '600000',
@@ -216,7 +216,7 @@ export const SETTINGS: readonly SettingDef[] = [
   {
     key: 'WARNING_TIMEOUT_MS',
     section: 'warning',
-    label: 'Warning timeout (ms)',
+    label: 'Warning timeout',
     description: 'How long to wait for each model call while generating a warning (language detection, then the warning itself) before falling back to the static message below.',
     type: 'int',
     default: '90000',
@@ -270,8 +270,8 @@ export const SETTINGS: readonly SettingDef[] = [
   {
     key: 'STRIKE_THRESHOLD',
     section: 'strikes',
-    label: 'Strike threshold',
-    description: 'Strikes before a block is triggered.',
+    label: 'Strikes before a block',
+    description: 'A contact usually gets one strike each time a message of theirs is removed.',
     type: 'int',
     default: '3',
     min: 1,
@@ -279,7 +279,7 @@ export const SETTINGS: readonly SettingDef[] = [
   {
     key: 'STRIKE_COOLDOWN_MS',
     section: 'strikes',
-    label: 'Strike cooldown (ms)',
+    label: 'Strike cooldown',
     description:
       'After a contact is warned, further flagged messages within this window are still deleted but add no strike and send no new warning, so a contact who sends one violation across several messages is not struck once per message. 0 disables it. Default: 5 min.',
     type: 'int',
@@ -289,9 +289,9 @@ export const SETTINGS: readonly SettingDef[] = [
   {
     key: 'STRIKE_DECAY_MS',
     section: 'strikes',
-    label: 'Strike decay (ms)',
+    label: 'Strikes last',
     description:
-      'One message strike and one call strike are forgiven for every full window since the contact last earned one. Clean messages and answered calls never erase strikes. 0 disables decay. Default: 24h.',
+      'A contact loses one strike each time this long passes without a new one. 0 keeps strikes forever.',
     type: 'int',
     default: String(DEFAULT_STRIKE_DECAY_MS),
     min: 0,
@@ -299,8 +299,8 @@ export const SETTINGS: readonly SettingDef[] = [
   {
     key: 'BLOCK_DURATION_MS',
     section: 'strikes',
-    label: 'Block duration (ms)',
-    description: 'Block length before auto-unblock is scheduled. Default: 24h.',
+    label: 'Block length',
+    description: 'Blocks end by themselves. The exact time varies a little on purpose, so that it looks less automatic to WhatsApp.',
     type: 'int',
     default: String(24 * 60 * 60 * 1000),
     min: 1,
@@ -308,17 +308,17 @@ export const SETTINGS: readonly SettingDef[] = [
   {
     key: 'BLOCK_BACKOFF',
     section: 'strikes',
-    label: 'Growing blocks',
+    label: 'Longer blocks each time',
     description:
-      'Lengthen the block each time the same contact is blocked again, instead of always using the fixed block duration above. A contact who stays clear of blocks for the reset window starts over at the first step.',
+      'Each new block of the same contact lasts longer than the one before.',
     type: 'bool',
     default: '0',
   },
   {
     key: 'BLOCK_BACKOFF_BASE_MS',
     section: 'strikes',
-    label: 'Backoff first block (ms)',
-    description: 'Length of the first block when growing blocks are on. Default: 3h.',
+    label: 'First block length',
+    description: 'How long the first block lasts, give or take a little. The next ones are longer.',
     type: 'int',
     default: String(3 * 60 * 60 * 1000),
     min: 1,
@@ -326,7 +326,7 @@ export const SETTINGS: readonly SettingDef[] = [
   {
     key: 'BLOCK_BACKOFF_FACTOR',
     section: 'strikes',
-    label: 'Backoff factor',
+    label: 'Block growth factor',
     description: 'Each repeat block lasts this many times as long as the previous one. Default: 2 (3h, 6h, 12h, 24h...).',
     type: 'float',
     default: '2',
@@ -335,8 +335,8 @@ export const SETTINGS: readonly SettingDef[] = [
   {
     key: 'BLOCK_BACKOFF_MAX_MS',
     section: 'strikes',
-    label: 'Global backoff cap (ms)',
-    description: 'Global cap for the base length of a growing block, before jitter. A contact can override this from its details. Default: 7 days.',
+    label: 'Longest block',
+    description: 'The most a growing block can last, before random variation. You can set another limit for a single contact. Default: 7 days.',
     type: 'int',
     default: String(DEFAULT_BACKOFF_WEEK_MS),
     min: 1,
@@ -344,7 +344,7 @@ export const SETTINGS: readonly SettingDef[] = [
   {
     key: 'BLOCK_BACKOFF_RESET_MS',
     section: 'strikes',
-    label: 'Backoff reset (ms)',
+    label: 'Back to the first block length after',
     description: 'Time a contact must go without being blocked, counted from the end of their last block, before the next block starts over at the first step. Default: 7 days.',
     type: 'int',
     default: String(DEFAULT_BACKOFF_WEEK_MS),
@@ -353,7 +353,7 @@ export const SETTINGS: readonly SettingDef[] = [
   {
     key: 'BLOCK_JITTER_MS',
     section: 'strikes',
-    label: 'Block jitter (ms)',
+    label: 'Random variation',
     description: '+/- randomization applied to the block duration; capped at a quarter of it when growing blocks are on. Default: 4h.',
     type: 'int',
     default: String(4 * 60 * 60 * 1000),
@@ -362,7 +362,7 @@ export const SETTINGS: readonly SettingDef[] = [
   {
     key: 'UNBLOCK_POLL_INTERVAL_MS',
     section: 'strikes',
-    label: 'Unblock poll interval (ms)',
+    label: 'Unblock poll interval',
     description: 'How often the unblock scheduler checks for expired blocks.',
     type: 'int',
     default: String(2 * 60 * 1000),
@@ -371,7 +371,7 @@ export const SETTINGS: readonly SettingDef[] = [
   {
     key: 'BUFFER_WINDOW_MS',
     section: 'strikes',
-    label: 'Buffer window (ms)',
+    label: 'Buffer window',
     description: 'Debounce window messages are buffered for before classification.',
     type: 'int',
     default: '7000',
@@ -380,8 +380,8 @@ export const SETTINGS: readonly SettingDef[] = [
   {
     key: 'NUISANCE_CALL_THRESHOLD',
     section: 'calls',
-    label: 'Nuisance call threshold',
-    description: 'Unanswered calls tolerated before further calls from that contact are treated as harassment. Overridable per contact.',
+    label: 'Unanswered calls allowed',
+    description: 'More calls than this without an answer count as a nuisance. You can set another limit for a single contact.',
     type: 'int',
     default: '2',
     min: 0,
@@ -389,7 +389,7 @@ export const SETTINGS: readonly SettingDef[] = [
   {
     key: 'UNANSWERED_CALL_DECAY_MS',
     section: 'calls',
-    label: 'Unanswered call decay (ms)',
+    label: 'Unanswered call decay',
     description:
       'One unanswered call is forgotten for every full window since the contact last called without being answered, so a contact calling once a day never reaches the threshold. Answering a call still clears the count at once. 0 disables decay. Default: 24h.',
     type: 'int',
@@ -399,8 +399,8 @@ export const SETTINGS: readonly SettingDef[] = [
   {
     key: 'NUISANCE_CALL_STRIKE_THRESHOLD',
     section: 'calls',
-    label: 'Nuisance call strike threshold',
-    description: 'Nuisance-flagged calls before a block is triggered — independent from the message strike threshold.',
+    label: 'Call strikes before a block',
+    description: 'Each nuisance call is one strike, counted separately from message strikes.',
     type: 'int',
     default: '3',
     min: 1,
@@ -408,8 +408,8 @@ export const SETTINGS: readonly SettingDef[] = [
   {
     key: 'NUISANCE_CALL_AUTO_REJECT',
     section: 'calls',
-    label: 'Auto-reject nuisance calls',
-    description: 'Reject the call itself once it crosses the threshold, in addition to sending the warning. Turn off to only ever send the warning and let the call keep ringing.',
+    label: 'Reject nuisance calls',
+    description: 'Hang up on calls past that limit and warn the contact. When off, the phone keeps ringing and they are only warned.',
     type: 'bool',
     default: '1',
   },
@@ -417,7 +417,7 @@ export const SETTINGS: readonly SettingDef[] = [
     key: 'NUISANCE_CALL_WARNING_MESSAGE',
     section: 'calls',
     label: 'Nuisance call fallback warning',
-    description: "Sent instead of a generated, same-language warning when generation fails or the contact has no recent messages to match a language from. {strikes} and {threshold} are replaced with the contact's current call-strike count and NUISANCE_CALL_STRIKE_THRESHOLD.",
+    description: "Sent instead of a generated, same-language warning when generation fails or the contact has no recent messages to match a language from. {strikes} and {threshold} are replaced with the contact's current call-strike count and the number that leads to a block.",
     type: 'string',
     default: "Please stop calling repeatedly without a reply — this is strike {strikes} of {threshold}. Further calls may result in you being blocked.",
     required: true,

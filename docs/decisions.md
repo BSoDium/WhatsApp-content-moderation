@@ -2640,3 +2640,21 @@ spoke of "the user's name" without ever giving it.
 - **Measured on `llama3.2:3b`** over the 124 general cases, one run each: 23 wrong with
   a name and 25 without, of which 9 and 8 were wrong removals. Of the 18 cases that use
   a name, 3 are wrong either way, though not the same ones.
+
+## Settings and contact pages for a first-time user
+
+Settings listed all of its 43 entries at once, durations in milliseconds, and the contact
+page led with counters. Both made sense to whoever built them.
+
+- **The page is sorted by need, not by subsystem.** `settingsLayout.ts` names the settings
+  a new user may want, and the rest sit under a closed **Advanced** part. A setting it
+  doesn't know ends up there too, so adding one on the server never hides it.
+- **Settings without effect are left out**: the API's own while messages are checked
+  locally, and the growing-block ones while blocks don't grow. The block length shown is
+  the one that applies.
+- **A closed Advanced part still speaks up** when a model chosen inside it isn't
+  installed. A paused contact is flagged on its moderation switch, since pausing moved
+  to Advanced: next to the switch, two ways to stop moderating looked like one too many.
+- **Durations are an amount and a unit**, still stored in milliseconds. Choosing another
+  unit only shows the same length differently, because settings save as they change and
+  going from 24 hours to days would otherwise save a 24-day block on the way.

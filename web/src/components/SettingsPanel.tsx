@@ -1,45 +1,34 @@
-import { Fragment, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Separator } from '@/components/ui/separator';
+import { AdvancedSection } from './AdvancedSection';
+import { DurationInput } from './DurationInput';
 import { ErrorBanner } from './ErrorBanner';
 import { FieldNote } from './FieldNote';
 import { Page } from './Page';
 import { GlassSwitch } from './GlassSwitch';
+import { RowGroup } from './RowGroup';
 import { SettingRow } from './SettingRow';
 import { PushAlertsRow } from './PushAlertsRow';
 import { ModelSelect } from './ModelSelect';
 import { ModelPicker } from './ModelPicker';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { MissingModelHint } from './MissingModelHint';
-import { API_SETTINGS, MODEL_SETTINGS, isModelMissing, type LlmProvider } from '@/lib/modelSettings';
+import { MODEL_SETTINGS, isModelMissing, type LlmProvider } from '@/lib/modelSettings';
 import { useInstalledModels, type ModelList } from '@/lib/useInstalledModels';
 import { usePushAlerts } from '@/lib/usePushAlerts';
 import { useSaveFailure } from '@/lib/useSaveFeedback';
 import { settingSaveKey, useSettingsList } from '@/lib/useSettings';
+import { layOutSettings, NOTIFICATIONS_TITLE, type SettingsGroup } from '@/lib/settingsLayout';
 import { SHADOW_MODE_KEY } from '@/lib/useShadowMode';
 import type { Setting } from '@/lib/types';
-
-const NTFY_URL_KEY = 'ALERT_NTFY_URL';
 
 interface SettingsPanelProps {
   isDesktop: boolean;
 }
 
-const SECTION_TITLES: Record<Setting['section'], string> = {
-  general: 'General',
-  classifier: 'Classifier',
-  warning: 'Warning messages',
-  strikes: 'Strikes & blocking',
-  calls: 'Nuisance calls',
-};
-
-// Stacked, or side by side on a wide page. Fixed rather than balanced by CSS columns, so a note can't push a section across while it is being edited.
-const SECTION_COLUMNS: Setting['section'][][] = [
-  ['general', 'classifier', 'warning'],
-  ['strikes', 'calls'],
-];
+const DURATION_SUFFIX = '_MS';
 
 // Mirrors validateValue() in src/store/settings.ts; the server's check stays authoritative.
 function clientValidationError(setting: Setting, raw: string): string | undefined {
@@ -50,6 +39,7 @@ function clientValidationError(setting: Setting, raw: string): string | undefine
   const num = Number(raw);
   if (raw.trim() === '' || Number.isNaN(num) || !Number.isFinite(num)) return 'Must be a number.';
   if (setting.type === 'int' && !Number.isInteger(num)) return 'Must be a whole number.';
+  if (setting.key.endsWith(DURATION_SUFFIX) && setting.min !== undefined && num < setting.min) return setting.min === 0 ? "Can't be negative." : 'Must be longer than 0.';
   if (setting.min !== undefined && num < setting.min) return `Must be at least ${setting.min}.`;
   return undefined;
 }
@@ -58,8 +48,8 @@ function clientValidationError(setting: Setting, raw: string): string | undefine
 const KEY_REFUSED = /returned 40[13]/;
 
 const OPTION_LABELS: Record<string, string> = {
-  ollama: 'Ollama (local)',
-  openai: 'API',
+  ollama: 'This machine (Ollama)',
+  openai: 'Another service (API)',
 };
 
 // The server only sends a mask for a secret, and typing after a mask would save the mask as part of the key, so its field starts empty.
@@ -173,6 +163,25 @@ function SettingField({ setting, pending, modelLists, invalid, noteId, onSave, o
     );
   }
 
+  if (setting.key.endsWith(DURATION_SUFFIX)) {
+    return (
+      <DurationInput
+        label={setting.label}
+        ms={Number(setting.value)}
+        disabled={pending}
+        invalid={invalid}
+        describedBy={noteId}
+        onEdit={() => onValidationChange(undefined)}
+        onCommit={async (ms) => {
+          const next = ms === null ? '' : String(ms);
+          const validationError = clientValidationError(setting, next);
+          onValidationChange(validationError);
+          return validationError === undefined && onSave(setting, next);
+        }}
+      />
+    );
+  }
+
   const input = (
     <Input
       value={draft}
@@ -185,7 +194,7 @@ function SettingField({ setting, pending, modelLists, invalid, noteId, onSave, o
       aria-label={setting.label}
       aria-invalid={invalid || undefined}
       aria-describedby={noteId}
-      className={setting.type === 'string' ? 'w-48 bg-background sm:w-56' : 'w-40 bg-background'}
+      className={setting.type === 'string' ? 'w-48 bg-background sm:w-56' : 'w-18 bg-background tabular-nums'}
       onChange={(e) => {
         setDraft(e.target.value);
         onValidationChange(undefined);
@@ -277,41 +286,44 @@ export function SettingsPanel({ isDesktop }: SettingsPanelProps) {
   };
   const pushAlerts = usePushAlerts();
 
-  function renderSection(section: Setting['section']) {
-    const sectionSettings = settings.filter((s) => s.section === section && (provider === 'openai' || !API_SETTINGS.includes(s.key)));
-    if (sectionSettings.length === 0) return null;
+  const { main, advanced } = layOutSettings(settings);
+  const hiddenMissingModel = advanced
+    .flat()
+    .flatMap((group) => group.settings)
+    .find((setting) => isModelMissing(setting, modelLists.ollama.models));
+
+  function renderColumns(columns: SettingsGroup[][], isMain: boolean) {
     return (
-      <section key={section}>
-        <h2 className="px-4 pb-2 font-semibold">{SECTION_TITLES[section]}</h2>
-        <div className="rounded-2xl bg-group px-4">
-          {sectionSettings.map((setting, i) => (
-            <Fragment key={setting.key}>
-              {i > 0 && <Separator />}
-              {setting.key === NTFY_URL_KEY && pushAlerts.status !== 'hidden' && (
-                <>
-                  <PushAlertsRow {...pushAlerts} status={pushAlerts.status} />
-                  <Separator />
-                </>
-              )}
-              <SettingItem setting={setting} pending={pendingKeys.has(setting.key)} modelLists={modelLists} onSave={save} />
-            </Fragment>
-          ))}
-        </div>
-      </section>
+      <div className="grid flex-none items-start gap-6 @min-[75rem]:grid-cols-2 @min-[75rem]:gap-3">
+        {columns.map((groups) => (
+          <div key={groups[0].title} className="flex min-w-0 flex-col gap-6">
+            {groups.map(({ title, settings: groupSettings }) => (
+              <RowGroup key={title} title={title}>
+                {isMain && title === NOTIFICATIONS_TITLE && pushAlerts.status !== 'hidden' && <PushAlertsRow {...pushAlerts} status={pushAlerts.status} />}
+                {groupSettings.map((setting) => (
+                  <SettingItem key={setting.key} setting={setting} pending={pendingKeys.has(setting.key)} modelLists={modelLists} onSave={save} />
+                ))}
+              </RowGroup>
+            ))}
+          </div>
+        ))}
+      </div>
     );
   }
 
   return (
     <Page label="Settings" isDesktop={isDesktop}>
       {error && <ErrorBanner error={{ title: "Couldn't load settings", description: error, retry: refresh }} />}
-      {!loading && (
-        <div className="grid flex-none items-start gap-6 @min-[75rem]:grid-cols-2 @min-[75rem]:gap-3">
-          {SECTION_COLUMNS.map((sections) => (
-            <div key={sections[0]} className="flex min-w-0 flex-col gap-6">
-              {sections.map(renderSection)}
-            </div>
-          ))}
-        </div>
+      {!loading && settings.length > 0 && (
+        <>
+          {renderColumns(main, true)}
+          <AdvancedSection
+            description="Timeouts, fallbacks, warning wording and fine-tuning. The defaults suit most people."
+            attention={hiddenMissingModel && `${hiddenMissingModel.label}: ${hiddenMissingModel.value} isn't installed.`}
+          >
+            {renderColumns(advanced, false)}
+          </AdvancedSection>
+        </>
       )}
     </Page>
   );
