@@ -226,6 +226,17 @@ describe('rule suggestions', () => {
     expect(backend.ruleSuggestions.status().suggestion).toMatchObject({ status: 'ready', scope: flagged.contactId, backtest: { summary: { labelled: 1, correctBefore: 0, correctNow: 1 } } });
   });
 
+  it('shows the rule before testing it, on messages rated in the seeded history', () => {
+    const { ruleSuggestions } = createSeededBackend(NOW);
+    ruleSuggestions.start('global');
+    expect(ruleSuggestions.status().suggestion).toMatchObject({ status: 'running', rated: 9, others: 12, rule: null, test: null });
+
+    vi.advanceTimersToNextTimer();
+    expect(ruleSuggestions.status().suggestion).toMatchObject({ status: 'running', rule: { currentRule: expect.any(String) }, test: { backtest: { ratedOutcomes: [] } } });
+    vi.runAllTimers();
+    expect(ruleSuggestions.status().suggestion).toMatchObject({ status: 'ready', backtest: { summary: { labelled: 9, correctNow: 8, checkedUnlabelled: 12 } } });
+  });
+
   it('stops for good when cancelled', () => {
     const { backend, flagged } = backendWithStrikes(1);
     backend.giveFeedback(flagged.id, 'confirmed_flag', undefined, NOW);
