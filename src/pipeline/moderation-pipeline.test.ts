@@ -696,3 +696,20 @@ test('debug mode keeps the model calls behind each message, failures included, a
   const traces = Object.fromEntries(getAuditLog(contactId).map((row) => [row.message, getClassifierTrace(row.id)]));
   assert.deepEqual(traces, { before: null, during: [exchange] });
 });
+
+test("a merged contact's other number gets the removal and the warning, and the person gets the strike", async () => {
+  const [person, chatId] = ['person@s.whatsapp.net', 'second-number@s.whatsapp.net'];
+  const reached: string[] = [];
+
+  await handleBurst({ ...burst(person, ['bad']), chatId }, {
+    ...noopActions,
+    classify: okFlag,
+    deleteForMe: async (jid) => void reached.push(jid),
+    sendWarning: async (jid) => void reached.push(jid),
+  });
+
+  assert.deepEqual(reached, [chatId, chatId]);
+  assert.equal(getStrikeCount(person), 1);
+  assert.equal(getStrikeCount(chatId), 0);
+  assert.ok(getAuditLog(person).every((row) => row.chat_id === chatId));
+});

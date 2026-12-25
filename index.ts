@@ -45,6 +45,10 @@ import { removeCorrection } from './src/store/corrections.ts';
 import { createFeedback } from './src/override/feedback.ts';
 import { viewFeedback } from './src/override/feedback-view.ts';
 import { createRuleSuggestions } from './src/classifier/rule-suggestions.ts';
+import { listMergedNumbers, personOf } from './src/store/contact-links.ts';
+import { refileAfterMerge } from './src/store/contact-merge.ts';
+import { createContactMerging } from './src/override/contact-merging.ts';
+import { blockPerson, unblockPerson } from './src/whatsapp/person-block.ts';
 import { countActiveBlocks } from './src/store/blocks.ts';
 import { deleteForEveryone, deleteForMe, sendToSelf, sendWarning, block, unblock, rejectCall } from './src/whatsapp/actions.ts';
 import type { WASocket } from '@whiskeysockets/baileys';
@@ -109,14 +113,19 @@ const syncBlockState = async (jid: string): Promise<void> => {
   await blocklistSync?.reconcileContact(jid);
 };
 
-const buffer = createMessageBuffer<IncomingMessage>(async (contactId, messages) => {
+const blockContact = (contactId: string) => blockPerson(contactId, (jid) => block(currentSocket(), jid));
+const unblockContact = (contactId: string) => unblockPerson(contactId, (jid) => unblock(currentSocket(), jid));
+
+// One buffer per chat, since that is where a warning has to go.
+const buffer = createMessageBuffer<IncomingMessage>(async (chatId, messages) => {
+  const contactId = personOf(chatId);
   try {
     const { strikeCount } = await handleBurst(
-      { contactId, messages },
+      { contactId, chatId, messages },
       {
         deleteForMe: (jid, key, timestamp) => deleteForMe(currentSocket(), jid, key, timestamp),
         sendWarning: (jid, text) => sendWarning(currentSocket(), jid, text),
-        block: (jid) => block(currentSocket(), jid),
+        block: blockContact,
         syncBlock: syncBlockState,
         profileName: () => sock?.user?.name,
         isPaused: (jid) => manualOverride.isPaused(jid),
@@ -126,19 +135,27 @@ const buffer = createMessageBuffer<IncomingMessage>(async (contactId, messages) 
   } catch (err) {
     logger.error({ contactId, error: err instanceof Error ? err.message : String(err) }, 'handleBurst failed');
   }
+  refileAfterMerge(chatId, contactId);
 });
 
 const manualOverride = createManualOverride({
-  block: (jid) => block(currentSocket(), jid),
-  unblock: (jid) => unblock(currentSocket(), jid),
+  block: blockContact,
+  unblock: unblockContact,
   syncBlock: syncBlockState,
+});
+const contactMerging = createContactMerging({
+  block: blockContact,
+  syncBlock: syncBlockState,
+  isPaused: manualOverride.isPaused,
+  pause: (contactId) => manualOverride.runCommand(contactId, 'pause'),
+  resume: (contactId) => manualOverride.runCommand(contactId, 'resume'),
 });
 const contactDirectory = createContactDirectory();
 const ruleSuggestions = createRuleSuggestions();
 const feedback = createFeedback({
   sendToSelf: (text) => sendToSelf(currentSocket(), text),
   deleteForEveryone: (jid, waMessageId) => deleteForEveryone(currentSocket(), jid, waMessageId),
-  unblock: (jid) => unblock(currentSocket(), jid),
+  unblock: unblockContact,
   contactName: (jid) => contactDirectory.get(jid).name,
 });
 // A getter, not the socket itself — like currentSocket(), it must follow
@@ -168,7 +185,7 @@ const monitoredContacts = {
 const callActions = {
   rejectCall: (callId: string, callFrom: string) => rejectCall(currentSocket(), callId, callFrom),
   sendWarning: (jid: string, text: string) => sendWarning(currentSocket(), jid, text),
-  block: (jid: string) => block(currentSocket(), jid),
+  block: blockContact,
   syncBlock: syncBlockState,
 };
 
@@ -216,6 +233,7 @@ async function start() {
     contactDirectory,
     profilePhotos,
     monitoredContacts,
+    merging: { ...contactMerging, personOf, listMerged: listMergedNumbers },
     auditLog: { getPage: getAuditLogPage, getStats: getAuditLogStats },
     feedback: { view: viewFeedback, give: feedback.give, remove: removeCorrection },
     ruleSuggestions,
@@ -245,7 +263,8 @@ async function start() {
           // JID) — otherwise a contact added to the roster under one form
           // never matches a message addressed by the other, and gets
           // silently dropped here before classification ever runs.
-          const contactId = canonicalMessageContactId(msg.key);
+          const chatId = canonicalMessageContactId(msg.key);
+          const contactId = chatId && personOf(chatId);
           if (!contactId || !isMonitored(contactId) || manualOverride.isPaused(contactId)) continue;
 
           const delivery = resolveDelivery(type, replayedAt(msg.key.id));
@@ -254,12 +273,12 @@ async function start() {
           const incoming = extractIncomingMessage(msg, ALLOW_SELF, delivery);
           if (incoming) {
             if (incoming.missed) missedCount += 1;
-            buffer.push(contactId, incoming);
+            buffer.push(chatId, incoming);
             continue;
           }
 
           const outgoing = extractOutgoingMessage(msg, delivery);
-          if (outgoing) recordOutgoingMessage(contactId, outgoing);
+          if (outgoing) recordOutgoingMessage(contactId, outgoing, chatId);
         }
         if (missedCount > 0 || staleCount > 0) {
           logger.info({ queued: missedCount, tooOld: staleCount }, 'received messages sent while WhatsApp was disconnected');
@@ -271,11 +290,12 @@ async function start() {
           const edited = extractEditedMessage(update, ALLOW_SELF);
           if (!edited) continue;
 
-          const contactId = canonicalMessageContactId(update.key);
+          const chatId = canonicalMessageContactId(update.key);
+          const contactId = chatId && personOf(chatId);
           if (!contactId || !isMonitored(contactId) || manualOverride.isPaused(contactId)) continue;
 
           logger.info({ contactId }, 'message edited; queued for reclassification');
-          buffer.push(contactId, edited);
+          buffer.push(chatId, edited);
         }
       });
       s.ev.on('messages.reaction', (reactions) => {
@@ -291,12 +311,13 @@ async function start() {
         // Group calls aren't something this app's 1:1 roster/strike model covers — skipped rather than mis-attributed to a group JID.
         for (const call of calls) {
           if (call.isGroup) continue;
-          const contactId = canonicalContactId({ id: call.chatId, phoneNumber: call.callerPn });
+          const chatId = canonicalContactId({ id: call.chatId, phoneNumber: call.callerPn });
+          const contactId = personOf(chatId);
           if (!contactId || !isMonitored(contactId) || manualOverride.isPaused(contactId)) continue;
 
-          handleCallEvent({ contactId, call }, callActions).catch((err) =>
-            logger.error({ contactId, error: err instanceof Error ? err.message : String(err) }, 'handleCallEvent failed'),
-          );
+          handleCallEvent({ contactId, chatId, call }, callActions)
+            .catch((err) => logger.error({ contactId, error: err instanceof Error ? err.message : String(err) }, 'handleCallEvent failed'))
+            .finally(() => refileAfterMerge(chatId, contactId));
         }
       });
     },
@@ -310,7 +331,7 @@ async function start() {
         'This terminal is now just showing live logs — press Ctrl+C anytime, the app keeps running in the background.',
       ]);
       // Only start once — its unblock(jid) closure always reads the current outer `sock`, so it survives reconnects on its own.
-      unblockScheduler ??= startUnblockScheduler({ unblock: (jid) => unblock(currentSocket(), jid) });
+      unblockScheduler ??= startUnblockScheduler({ unblock: unblockContact });
       finishUndos();
       blocklistSync?.reconcile().catch((err: unknown) => logger.error({ error: err instanceof Error ? err.message : String(err) }, 'blocklist reconcile failed'));
     },

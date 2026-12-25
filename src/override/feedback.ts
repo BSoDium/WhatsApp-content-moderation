@@ -1,6 +1,7 @@
 import { createLogger } from '../cli/logger.ts';
 import { withContactLock } from '../pipeline/contact-lock.ts';
 import { resolveUnblock } from '../pipeline/unblock-resolution.ts';
+import { chatOf } from '../store/audit-log.ts';
 import { getActiveBlock } from '../store/blocks.ts';
 import { findCorrection, listPendingUndos, loadUndo, markCorrection, saveUndoSteps } from '../store/corrections.ts';
 import type { CorrectionResult } from '../store/corrections.ts';
@@ -84,7 +85,7 @@ export function createFeedback({ sendToSelf, deleteForEveryone, unblock, contact
     }
     const warningId = incident?.warning.wa_message_id;
     if (correction.warning_withdrawn === 'pending' && warningId && !getActiveBlock(entry.contact_id)) {
-      saveUndoSteps(auditLogId, { warning_withdrawn: await attempt('withdraw warning', entry, () => deleteForEveryone(entry.contact_id, warningId)) });
+      saveUndoSteps(auditLogId, { warning_withdrawn: await attempt('withdraw warning', entry, () => deleteForEveryone(chatOf(entry), warningId)) });
     }
     if (correction.message_restored === 'pending') {
       const text = restoredText(contactName(entry.contact_id), entry.message);

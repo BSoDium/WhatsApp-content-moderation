@@ -17,6 +17,8 @@ import type { ConnectionState } from '../whatsapp/connection-state.ts';
 import type { Outage } from '../alerts/outage-monitor.ts';
 import { onControlEvent } from '../store/events.ts';
 import { NON_INDIVIDUAL_JID_SUFFIXES } from '../whatsapp/contact-directory.ts';
+import { chatOf } from '../store/audit-log.ts';
+import type { createContactMerging } from '../override/contact-merging.ts';
 import type { createManualOverride } from '../override/manual-override.ts';
 import type { createContactDirectory } from '../whatsapp/contact-directory.ts';
 import type { createProfilePhotos } from '../whatsapp/profile-photos.ts';
@@ -48,6 +50,10 @@ interface ControlServerDependencies {
     setContext: (contactId: string, context: string | null) => boolean;
     setCallNuisanceThreshold: (contactId: string, threshold: number | null) => boolean;
     setBlockBackoffMax: (contactId: string, maxMs: number | null) => boolean;
+  };
+  merging: ReturnType<typeof createContactMerging> & {
+    personOf: (contactId: string) => string;
+    listMerged: () => Map<string, string[]>;
   };
   auditLog: {
     getPage: (filter: AuditLogPageFilter) => AuditLogRecord[];
@@ -272,10 +278,11 @@ function isFeedbackKind(value: unknown): value is CorrectionKind {
 }
 
 // snake_case DB row -> camelCase API shape, matching every other endpoint's convention.
-function auditLogEntry(row: AuditLogRecord, contactName: string, feedback: FeedbackView | null, hasTrace: boolean) {
+function auditLogEntry(row: AuditLogRecord, contactName: string, feedback: FeedbackView | null, hasTrace: boolean, hasSeveralNumbers: boolean) {
   return {
     id: row.id,
     contactId: row.contact_id,
+    chatId: hasSeveralNumbers ? chatOf(row) : null,
     contactName,
     direction: row.direction,
     message: row.message,
@@ -313,7 +320,7 @@ async function handleApi(
   searchParams: URLSearchParams,
   deps: ControlServerDependencies,
 ): Promise<boolean> {
-  const { manualOverride, contactDirectory, profilePhotos, monitoredContacts, auditLog, feedback, ruleSuggestions, blocks, traces } = deps;
+  const { manualOverride, contactDirectory, profilePhotos, monitoredContacts, auditLog, feedback, ruleSuggestions, blocks, traces, merging } = deps;
 
   // Server-Sent Events: pushes a `data: <topic>` line whenever contacts,
   // the roster, or the audit log changes (see src/store/events.ts), so the
@@ -344,8 +351,13 @@ async function handleApi(
     const monitoredIds = new Set(monitoredContacts.list().map(({ contactId }) => contactId));
     const overviewOf = manualOverride.getOverview();
     const photoPathOf = profilePhotos.photoPaths();
-    const contacts = contactDirectory.list().map((c) => ({
+    const merged = merging.listMerged();
+    const known = new Map(contactDirectory.list().map((contact) => [contact.id, contact]));
+    const hidden = new Set([...merged].flatMap(([personId, numbers]) => (known.has(personId) ? numbers : [])));
+    const contacts = [...known.values()].filter(({ id }) => !hidden.has(id)).map((c) => ({
       ...c,
+      lastMessageAt: Math.max(...[c.id, ...(merged.get(c.id) ?? [])].map((id) => known.get(id)?.lastMessageAt ?? 0)) || null,
+      numbers: [c.id, ...(merged.get(c.id) ?? [])],
       monitored: monitoredIds.has(c.id),
       isSelf: c.id === selfId,
       allowSelf: deps.allowSelf,
@@ -353,6 +365,30 @@ async function handleApi(
       photoUrl: photoPathOf(c.id),
     }));
     sendJson(res, 200, contacts);
+    return true;
+  }
+
+  if (req.method === 'POST' && segments.length === 3 && segments[0] === 'contacts' && (segments[2] === 'merge' || segments[2] === 'separate')) {
+    if (!requireJsonContentType(req, res)) return true;
+    const body = await readValidatedJsonBody(req, res);
+    if (body === undefined) return true;
+    const other = typeof body === 'object' && body !== null && 'contactId' in body ? body.contactId : undefined;
+    const personId = merging.personOf(segments[1]);
+    if (typeof other !== 'string' || ![personId, other].every(isIndividualJid)) {
+      sendJson(res, 400, { error: 'contactId must be an individual contact, not a group or broadcast list' });
+      return true;
+    }
+    if ([personId, merging.personOf(other)].includes(deps.getSelfId() ?? '')) {
+      sendJson(res, 400, { error: "You can't merge your own account" });
+      return true;
+    }
+    if (segments[2] === 'separate' && merging.personOf(other) !== personId) {
+      sendJson(res, CONFLICT, { error: 'This number is not merged into this contact' });
+      return true;
+    }
+    const outcome = segments[2] === 'merge' ? await merging.merge(personId, other) : await merging.separate(other);
+    if (outcome.ok) sendJson(res, 200, { numbers: outcome.numbers });
+    else sendJson(res, outcome.reason === 'refused' ? CONFLICT : INTERNAL_ERROR, { error: outcome.error });
     return true;
   }
 
@@ -380,11 +416,12 @@ async function handleApi(
   }
 
   if (req.method === 'GET' && segments.length === 1 && segments[0] === 'audit-log') {
+    const contactFilter = searchParams.get('contactId');
     const limit = clampAuditLogLimit(searchParams.get('limit'));
     // Fetch one extra row so a page that exactly fills `limit` can be told apart from
     // one that's actually the last page, instead of always assuming there's a next page.
     const rows = auditLog.getPage({
-      contactId: searchParams.get('contactId') ?? undefined,
+      contactId: contactFilter ? merging.personOf(contactFilter) : undefined,
       action: searchParams.get('action') ?? undefined,
       search: searchParams.get('search') ?? undefined,
       before: parseAuditLogCursor(searchParams.get('before')),
@@ -402,8 +439,9 @@ async function handleApi(
       return name;
     };
     const pageFeedback = feedback.view(pageRows);
+    const merged = merging.listMerged();
     const traced = traces.withTrace(pageRows.map((row) => row.id));
-    const entries = pageRows.map((row) => auditLogEntry(row, contactName(row.contact_id), pageFeedback.get(row.id) ?? null, traced.has(row.id)));
+    const entries = pageRows.map((row) => auditLogEntry(row, contactName(row.contact_id), pageFeedback.get(row.id) ?? null, traced.has(row.id), merged.has(row.contact_id)));
     const nextBefore = hasMore ? pageRows[pageRows.length - 1].id : null;
     sendJson(res, 200, { entries, nextBefore });
     return true;
@@ -566,8 +604,9 @@ async function handleApi(
       sendJson(res, 400, { error: 'Moderating your own account is disabled — set TEST_ALLOW_SELF=1 to enable it for testing' });
       return true;
     }
-    monitoredContacts.add(body.contactId);
-    const contact = monitoredContacts.get(body.contactId);
+    const personId = merging.personOf(body.contactId);
+    monitoredContacts.add(personId);
+    const contact = monitoredContacts.get(personId);
     if (!contact) {
       sendJson(res, 500, { error: 'monitored contact could not be loaded' });
       return true;
@@ -577,7 +616,7 @@ async function handleApi(
   }
 
   if (segments.length === 2 && req.method === 'DELETE') {
-    const removed = monitoredContacts.remove(segments[1]);
+    const removed = monitoredContacts.remove(merging.personOf(segments[1]));
     if (!removed) {
       sendJson(res, 404, { error: 'not monitored' });
       return true;
@@ -587,8 +626,9 @@ async function handleApi(
   }
 
   if (segments.length === 3 && req.method === 'POST') {
-    const [, contactId, action] = segments;
-    if (!contactId || !action) return false;
+    const [, requestedId, action] = segments;
+    if (!requestedId || !action) return false;
+    const contactId = merging.personOf(requestedId);
 
     if (isOverrideCommand(action)) {
       // Strikes and a block outlive the roster row (removeMonitored leaves them), so clearing them must work for a contact no longer moderated.

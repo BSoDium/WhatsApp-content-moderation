@@ -20,6 +20,7 @@ import { warmGlassControls } from '@/lib/warmGlassControls';
 import { clamp01, useScrollLinkedStyle } from '@/lib/useScrollLinkedStyle';
 import { saveFeedback } from '@/lib/saveFeedback';
 import { useSaveFeedback } from '@/lib/useSaveFeedback';
+import { numbersOf } from '@/lib/contact';
 import { openingScrollTop } from '@/lib/pageScroll';
 import { planPopState } from '@/lib/popStatePlan';
 import { historyIndex, popUrlStateIfPrevious, readUrlState, sameUrlState, toUrlState, writeUrlState, type PanelName, type UrlState } from '@/lib/urlState';
@@ -99,6 +100,8 @@ function App() {
     setContext,
     setCallNuisanceThreshold,
     setBlockBackoffMax,
+    mergeContact,
+    separateNumber,
     initialLoadComplete,
     lastRefreshedAt,
     streamLive,
@@ -124,7 +127,7 @@ function App() {
 
   useEffect(warmGlassControls, []);
 
-  const selectedContact = contacts.find((contact) => contact.id === selectedId) ?? null;
+  const selectedContact = contacts.find((contact) => selectedId !== null && numbersOf(contact).includes(selectedId)) ?? null;
   const contactName = (contactId: string) => contacts.find((contact) => contact.id === contactId)?.name;
   // Driven by the id, not the resolved contact, so a deep-linked load doesn't animate open once contacts arrive. The contact belongs to the Contacts page: another page hides it, and coming back shows it again, draft included.
   const panelOpen = selectedId !== null && openPanel === null;
@@ -519,6 +522,7 @@ function App() {
             ref={detailPanelRef}
             key={displayedContact?.id}
             contact={displayedContact}
+            contacts={contacts}
             entry={displayedEntry}
             strikeLimits={strikeLimits}
             onClose={() => requestSelectContact(null)}
@@ -529,6 +533,8 @@ function App() {
             onSetContext={setContext}
             onSetCallNuisanceThreshold={setCallNuisanceThreshold}
             onSetBlockBackoffMax={setBlockBackoffMax}
+            onMerge={mergeContact}
+            onSeparate={separateNumber}
             onViewHistory={viewHistory}
             contactName={contactName}
           />

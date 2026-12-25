@@ -42,6 +42,8 @@ export const auditLog = sqliteTable(
   {
     id: integer().primaryKey({ autoIncrement: true }),
     contact_id: text().notNull(),
+    // The number a message came from or went to, when it is not contact_id's own but one merged into it.
+    chat_id: text(),
     direction: text().$type<'me' | 'them'>().notNull(),
     message: text().notNull(),
     classification_ok: integer().notNull(),
@@ -109,6 +111,17 @@ export const contacts = sqliteTable('contacts', {
   photo_url: text(),
   photo_fetched_at: integer(),
 });
+
+// Numbers the operator merged into another contact. Everything else is keyed by person_id while the link stands.
+export const contactLinks = sqliteTable(
+  'contact_links',
+  {
+    contact_id: text().primaryKey(),
+    person_id: text().notNull(),
+    merged_at: integer().notNull(),
+  },
+  (table) => [index('contact_links_person_idx').on(table.person_id)],
+);
 
 export const settings = sqliteTable('settings', {
   key: text().primaryKey(),

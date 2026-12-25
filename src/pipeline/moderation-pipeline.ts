@@ -19,6 +19,8 @@ import type { Classification, ClassifierExchange, IncomingMessage } from '../typ
 
 interface Burst {
   contactId: string;
+  // The number the messages came from, when the contact has several.
+  chatId?: string;
   messages: IncomingMessage[];
 }
 
@@ -147,7 +149,7 @@ export function pendingBursts(): Promise<unknown>[] {
 }
 
 async function runBurst(
-  { contactId, messages }: Burst,
+  { contactId, chatId = contactId, messages }: Burst,
   { deleteForMe, sendWarning, block, syncBlock, classify = classifyMessage, generateWarning = generateWarningMessage, profileName = () => undefined, isPaused = () => false }: BurstActions,
 ): Promise<{ strikeCount: number }> {
   let history = loadHistory(contactId, Math.min(...messages.map((m) => m.timestamp)));
@@ -177,7 +179,7 @@ async function runBurst(
     // Stamped with the message's own time, not the time classification finished, so a slow classifier can't file it after a reply the user sent in the meantime.
     const exchanges: ClassifierExchange[] = [];
     const logIncoming = (classification: Classification, action: string): number => {
-      const id = logMessage({ contactId, direction: 'them', message: text, classification, action, createdAt: timestamp });
+      const id = logMessage({ contactId, chatId, direction: 'them', message: text, classification, action, createdAt: timestamp });
       if (exchanges.length > 0) saveClassifierTrace(id, exchanges);
       return id;
     };
@@ -203,7 +205,7 @@ async function runBurst(
     }
 
     try {
-      await deleteForMe(contactId, key, timestamp);
+      await deleteForMe(chatId, key, timestamp);
     } catch (err) {
       logger.error({ contactId, deleteError: String(err) }, 'deleteForMe failed');
       logIncoming(classification, 'delete_failed');
@@ -235,7 +237,7 @@ async function runBurst(
       logger.info({ contactId }, 'removed messages were restored before the warning went out; no warning, no strike');
       return { strikeCount };
     }
-    const warning = await sendComposedWarning(contactId, composed, sendWarning);
+    const warning = await sendComposedWarning(chatId, composed, sendWarning);
     if (warning === null) {
       setLoggedAction(openerRowId, 'warn_failed');
     } else {
@@ -243,6 +245,7 @@ async function runBurst(
         setLoggedAction(openerRowId, 'delete+warn');
         logMessage({
           contactId,
+          chatId,
           direction: 'me',
           message: warning.text,
           classification: { ok: true, flagged: false, category: 'warning', reason: `automated warning sent (${warning.detail})` },

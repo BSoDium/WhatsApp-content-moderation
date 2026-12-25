@@ -56,12 +56,16 @@ function digitsOnly(value: string): string {
   return value.replace(/\D/g, '');
 }
 
+export function numbersOf(contact: Contact): string[] {
+  return contact.numbers ?? [contact.id];
+}
+
 // A JID never contains the '+' a user naturally types, so numbers match on digits-only strings instead of substring.
 export function matchesQuery(contact: Contact, query: string): boolean {
   if (!query) return true;
   if (contact.name.toLowerCase().includes(query)) return true;
   const digits = digitsOnly(query);
-  return digits.length > 0 && contact.id.split('@')[0].includes(digits);
+  return digits.length > 0 && numbersOf(contact).some((number) => number.split('@')[0].includes(digits));
 }
 
 const PHONE_JID_SUFFIX = '@s.whatsapp.net';
@@ -69,6 +73,25 @@ const PHONE_JID_SUFFIX = '@s.whatsapp.net';
 // WhatsApp only links to a chat by phone number. A contact known by their private `@lid` id alone has none to link to.
 export function chatUrl(contactId: string): string | null {
   return contactId.endsWith(PHONE_JID_SUFFIX) ? `https://wa.me/${contactId.slice(0, -PHONE_JID_SUFFIX.length)}` : null;
+}
+
+export function numberLabel(contactId: string): string {
+  return contactId.endsWith(PHONE_JID_SUFFIX) ? `+${contactId.slice(0, -PHONE_JID_SUFFIX.length)}` : 'Hidden number';
+}
+
+function comparableName(name: string): string {
+  return name.trim().toLowerCase();
+}
+
+export function haveSameName(a: Contact, b: Contact): boolean {
+  return comparableName(a.name) === comparableName(b.name);
+}
+
+/** The contacts this one can be merged with, those of the same name first. */
+export function mergeCandidates(contact: Contact, contacts: Contact[]): Contact[] {
+  return contacts
+    .filter((other) => other.id !== contact.id && !other.isSelf)
+    .sort((a, b) => Number(haveSameName(contact, b)) - Number(haveSameName(contact, a)) || (b.lastMessageAt ?? 0) - (a.lastMessageAt ?? 0) || a.name.localeCompare(b.name));
 }
 
 // Strikes and a block outlive the roster row, so a contact switched off after being blocked is only described by the contacts feed.

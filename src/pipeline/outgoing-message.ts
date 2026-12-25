@@ -31,9 +31,10 @@ export function extractOutgoingMessage(msg: WAMessage, delivery: Delivery = 'liv
  * Logs the user's own message to the audit log so it appears as `Me:` in the
  * classifier's history. Never classified or acted on.
  */
-export function recordOutgoingMessage(contactId: string, { text, timestamp }: OutgoingMessage): void {
+export function recordOutgoingMessage(contactId: string, { text, timestamp }: OutgoingMessage, chatId = contactId): void {
   logMessage({
     contactId,
+    chatId,
     direction: 'me',
     message: text,
     classification: { ok: true, flagged: false, category: 'outgoing', reason: 'sent by the user' },
