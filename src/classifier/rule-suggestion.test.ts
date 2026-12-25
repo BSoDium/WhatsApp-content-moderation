@@ -33,6 +33,7 @@ test('refuses without feedback, or for a contact that is not moderated, without 
   const notModerated = await suggestRule('sg-unknown@s.whatsapp.net', { signal, propose });
 
   assert.match(withoutFeedback.ok ? '' : withoutFeedback.error, /no feedback/);
+  assert.equal(!withoutFeedback.ok && withoutFeedback.noFeedback, true);
   assert.match(notModerated.ok ? '' : notModerated.error, /not moderated/);
 });
 
@@ -150,6 +151,6 @@ test('a cancelled suggestion never comes back, and a crash is shown as a failure
   const crashing = createRuleSuggestions({ suggest: async () => { throw new Error('database is locked'); } });
   crashing.start('global');
   await settle();
-  assert.deepEqual(crashing.current(), { scope: 'global', status: 'failed', error: 'database is locked' });
+  assert.deepEqual(crashing.current(), { scope: 'global', status: 'failed', error: 'database is locked', noFeedback: false });
   assert.equal(crashing.start('global'), true, 'a failure can be retried');
 });

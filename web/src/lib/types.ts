@@ -230,7 +230,8 @@ export interface RuleTestProgress {
 // Matches RuleSuggestionState in src/classifier/rule-suggestions.ts. `rule` and `test` are null while the rule is being written.
 export type RuleSuggestion = { scope: string } & (
   | { status: 'running'; rated: number; others: number; rule: WrittenRule | null; test: RuleTestProgress | null }
-  | { status: 'failed'; error: string }
+  // `noFeedback` when there is nothing to learn from yet, which is no fault.
+  | { status: 'failed'; error: string; noFeedback: boolean }
   | ({ status: 'ready'; backtest: RuleBacktest } & WrittenRule)
 );
 

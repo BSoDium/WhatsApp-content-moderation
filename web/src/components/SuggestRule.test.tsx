@@ -141,6 +141,21 @@ test('the rule can be read while it is tested, and the marks stay as the result'
   expect(document.body.textContent).toContain('Would change2');
 });
 
+test('nothing to learn from is said as a first step, not as an error, and a retry asks again', async () => {
+  await show({ scope: 'global', status: 'failed', error: 'There is no feedback.', noFeedback: true });
+  expect(document.body.textContent).toContain('No rated messages yet');
+  expect(alertText()).toBeUndefined();
+
+  await press('Retry');
+  expect(requests).toContain('POST');
+});
+
+test('the progress waits until the server knows what it will test on', async () => {
+  await show({ scope: 'global', ...FIXTURE_RULE_WRITING, rated: 0, others: 0 });
+  expect(document.body.textContent).not.toContain('Writing a rule');
+  expect(button('Suggest')).toBeDefined();
+});
+
 test('retrying a failed load only loads again, since where the messages go is not known yet', async () => {
   failing = 'GET';
   await show(null);
@@ -173,7 +188,7 @@ test('what a suggestion uses of an API quota is said before it starts, and only 
   expect(document.body.textContent).toContain('about 54,000 tokens, as much as checking 27 new messages');
 
   await press('Suggest');
-  expect(document.body.textContent).not.toContain('54,000');
+  await vi.waitFor(() => expect(document.body.textContent).not.toContain('54,000'));
 });
 
 test('the keyboard focus stays in the section when the focused button goes away', async () => {

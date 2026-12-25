@@ -1,9 +1,11 @@
 import type { ReactNode } from 'react';
+import { PencilLine, X } from 'lucide-react';
 import type { RuleSuggestion } from '@/lib/types';
 import { countOf } from '@/lib/countOf';
 import { FieldNote } from './FieldNote';
 import { GlideHeight } from './GlideHeight';
 import { PillButton } from './PillButton';
+import { PillLabel } from './PillLabel';
 import { RuleBacktestSummary } from './RuleBacktestSummary';
 import { RuleBeingWritten } from './RuleBeingWritten';
 import { RuleDiff } from './RuleDiff';
@@ -69,10 +71,12 @@ export function SuggestedRule({ suggestion, savedRule, draft, disabled, failureN
             <div className="flex animate-in flex-col gap-3 duration-300 fade-in">
               <RuleBacktestSummary backtest={ready.backtest} />
               {draft !== null && !inEditor && <FieldNote tone="caution">Using it replaces your unsaved edits. You can bring them back right after.</FieldNote>}
-              <div className="flex justify-end gap-4">
-                <PillButton onClick={onDiscard}>Discard</PillButton>
-                <PillButton disabled={disabled || savedRule === null || inEditor} onClick={() => onUse(ready.candidate)}>
-                  Use as draft
+              <div className="flex justify-end gap-1.5">
+                <PillButton className="after:-inset-x-[3px]" onClick={onDiscard}>
+                  <PillLabel icon={X} label="Discard" />
+                </PillButton>
+                <PillButton className="after:-inset-x-[3px]" disabled={disabled || savedRule === null || inEditor} onClick={() => onUse(ready.candidate)}>
+                  <PillLabel icon={PencilLine} label="Use as draft" />
                 </PillButton>
               </div>
               {failureNote}

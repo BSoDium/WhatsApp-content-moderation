@@ -5,6 +5,11 @@ import type { RuleSuggestionStatus } from './types';
 
 const PATH = '/api/rules/suggestion';
 
+export interface SuggestionError {
+  title: string;
+  detail: string;
+}
+
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
@@ -13,8 +18,8 @@ function errorMessage(error: unknown): string {
 export function useRuleSuggestion(scope: string) {
   const path = `${PATH}?scope=${encodeURIComponent(scope)}`;
   const [status, setStatus] = useState<RuleSuggestionStatus | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const [actionError, setActionError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<SuggestionError | null>(null);
+  const [actionError, setActionError] = useState<SuggestionError | null>(null);
   const acting = useRef(false);
 
   // Answers can arrive out of order, and only the last one asked for is current.
@@ -34,7 +39,7 @@ export function useRuleSuggestion(scope: string) {
         await request();
       } catch (err: unknown) {
         console.error('Could not load the rule suggestion', err);
-        setLoadError(`Not loaded. ${errorMessage(err)}`);
+        setLoadError({ title: 'Not loaded', detail: errorMessage(err) });
       }
     },
     [request],
@@ -48,7 +53,7 @@ export function useRuleSuggestion(scope: string) {
       await request(init);
     } catch (err: unknown) {
       console.error(failure, err);
-      setActionError(`${failure} ${errorMessage(err)}`);
+      setActionError({ title: failure, detail: errorMessage(err) });
     } finally {
       acting.current = false;
     }
@@ -70,8 +75,8 @@ export function useRuleSuggestion(scope: string) {
     loadError: status ? null : loadError,
     actionError,
     refresh,
-    start: () => act('Not started.', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ scope }) }),
-    cancel: () => act('Not cancelled.', { method: 'DELETE' }),
-    discard: () => act('Not discarded.', { method: 'DELETE' }),
+    start: () => act('Not started', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ scope }) }),
+    cancel: () => act('Not cancelled', { method: 'DELETE' }),
+    discard: () => act('Not discarded', { method: 'DELETE' }),
   };
 }

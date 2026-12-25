@@ -28,7 +28,8 @@ export interface SuggestionProgress {
   test: BacktestProgress | null;
 }
 
-export type RuleSuggestionResult = { ok: true; suggestion: RuleSuggestion } | { ok: false; error: string };
+// `noFeedback` marks the refusal that is no fault: there is nothing to learn from yet.
+export type RuleSuggestionResult = { ok: true; suggestion: RuleSuggestion } | { ok: false; error: string; noFeedback?: boolean };
 
 interface RuleSuggestionOptions {
   signal: AbortSignal;
@@ -54,7 +55,7 @@ export async function suggestRule(scope: string, { signal, onProgress, propose =
   if (!isGlobal && !contact) return { ok: false, error: 'This contact is not moderated.' };
 
   const examples = loadLabelledExamples(contact?.contactId);
-  if (examples.length === 0) return { ok: false, error: 'There is no feedback to learn from yet. Rate some verdicts in the activity list first.' };
+  if (examples.length === 0) return { ok: false, error: 'There is no feedback to learn from yet. Rate some verdicts in the activity list first.', noFeedback: true };
 
   const others = unlabelledSample(examples);
   const size = { rated: examples.length, others: others.length };
@@ -77,7 +78,7 @@ export async function suggestRule(scope: string, { signal, onProgress, propose =
     },
     createProposerClient(signal),
   );
-  if (!proposal.ok) return { ok: false, error: `No rule was written: ${proposal.error}` };
+  if (!proposal.ok) return { ok: false, error: proposal.error };
 
   const rule: WrittenRule = { currentRule, candidate: proposal.rule, rationale: proposal.rationale };
   const client = createBackgroundLlmClient({ timeoutMs: getNumberSetting('CLASSIFIER_TIMEOUT_MS') }, signal);

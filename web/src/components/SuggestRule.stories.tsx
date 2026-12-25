@@ -86,7 +86,11 @@ export const WaitingElsewhere: Story = {
 };
 
 export const Failed: Story = {
-  decorators: [withStatus({ suggestion: { scope: 'global', status: 'failed', error: 'No rule was written: connect ECONNREFUSED 127.0.0.1:11434' } })],
+  decorators: [withStatus({ suggestion: { scope: 'global', status: 'failed', error: 'connect ECONNREFUSED 127.0.0.1:11434', noFeedback: false } })],
+};
+
+export const NothingRated: Story = {
+  decorators: [withStatus({ suggestion: { scope: 'global', status: 'failed', error: 'There is no feedback to learn from yet.', noFeedback: true } })],
 };
 
 export const CouldNotLoad: Story = {
