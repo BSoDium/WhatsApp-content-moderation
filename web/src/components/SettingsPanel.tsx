@@ -15,14 +15,16 @@ import { SettingRow } from './SettingRow';
 import { StrikeSteps } from './StrikeSteps';
 import { PushAlertsRow } from './PushAlertsRow';
 import { ModelSelect } from './ModelSelect';
-import { ModelPicker } from './ModelPicker';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { ModelChain } from './ModelChain';
+import { SegmentedChoice } from './SegmentedChoice';
 import { MissingModelHint } from './MissingModelHint';
 import { MODEL_SETTINGS, isModelMissing, type LlmProvider } from '@/lib/modelSettings';
 import { useInstalledModels, type ModelList } from '@/lib/useInstalledModels';
 import { usePushAlerts } from '@/lib/usePushAlerts';
 import { useSaveFailure } from '@/lib/useSaveFeedback';
-import { settingSaveKey, useSettingsList } from '@/lib/useSettings';
+import { modelChainOf } from '@/lib/modelChain';
+import { useModelChain } from '@/lib/useModelChain';
+import { MODEL_CHAIN_SAVE_KEY, settingSaveKey, useSettingsList } from '@/lib/useSettings';
 import { layOutSettings, NOTIFICATIONS_TITLE, type SettingsGroup } from '@/lib/settingsLayout';
 import { SHADOW_MODE_KEY } from '@/lib/useShadowMode';
 import type { Setting } from '@/lib/types';
@@ -53,8 +55,8 @@ function clientValidationError(setting: Setting, raw: string): string | undefine
 const KEY_REFUSED = /returned 40[13]/;
 
 const OPTION_LABELS: Record<string, string> = {
-  ollama: 'This machine (Ollama)',
-  openai: 'Another service (API)',
+  ollama: 'This machine',
+  openai: 'Online service',
 };
 
 // The server only sends a mask for a secret, and typing after a mask would save the mask as part of the key, so its field starts empty.
@@ -119,37 +121,13 @@ function SettingField({ setting, pending, modelLists, invalid, noteId, onSave, o
 
   if (setting.options) {
     return (
-      <Select
-        value={draft}
-        disabled={pending}
-        onValueChange={(next) => {
-          setDraft(next);
-          commit(next);
-        }}
-      >
-        <SelectTrigger className="w-48 bg-background sm:w-56" aria-label={setting.label}>
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          {setting.options.map((option) => (
-            <SelectItem key={option} value={option}>
-              {OPTION_LABELS[option] ?? option}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-    );
-  }
-
-  if (setting.key === 'LLM_MODEL') {
-    return (
-      <ModelPicker
-        value={draft}
-        models={modelLists.api.models ?? []}
+      <SegmentedChoice
         label={setting.label}
-        describedBy={noteId}
+        value={draft}
+        options={setting.options.map((option) => ({ value: option, label: OPTION_LABELS[option] ?? option }))}
         disabled={pending}
-        onChange={(next) => {
+        className="sm:w-72"
+        onValueChange={(next) => {
           setDraft(next);
           commit(next);
         }}
@@ -164,6 +142,8 @@ function SettingField({ setting, pending, modelLists, invalid, noteId, onSave, o
   if (modelSetting && ollamaModels) {
     return (
       <ModelSelect
+        label={setting.label}
+        describedBy={noteId}
         value={draft}
         models={ollamaModels}
         inheritsClassifier={modelSetting.inheritsClassifier}
@@ -252,7 +232,6 @@ function SettingItem({ setting, pending, modelLists, firstBlock, onSave }: Setti
     if (validationError) return <FieldNote tone="error" id={noteId}>{validationError}</FieldNote>;
     // The reason is in the save pill, which also offers the retry.
     if (saveFailure) return <FieldNote tone="error" id={noteId}>Not saved, so the previous value is back.</FieldNote>;
-    if (setting.key === 'LLM_MODEL' && setting.value === '') return <FieldNote tone="caution" id={noteId}>Pick a model, or the API can't be used.</FieldNote>;
     if (setting.key === 'LLM_BASE_URL' && setting.value.trim() === '') return <FieldNote tone="caution" id={noteId}>Enter an address, or the API can't be used.</FieldNote>;
     if (modelLists.api.error && setting.key === (KEY_REFUSED.test(modelLists.api.error) ? 'LLM_API_KEY' : 'LLM_BASE_URL')) {
       return <FieldNote tone="caution" id={noteId}>{`Couldn't list this API's models: ${modelLists.api.error}`}</FieldNote>;
@@ -272,6 +251,7 @@ function SettingItem({ setting, pending, modelLists, firstBlock, onSave }: Setti
     <SettingRow
       title={setting.label}
       description={setting.description}
+      wideControl={setting.options !== undefined}
       control={
         <SettingField
           setting={setting}
@@ -290,8 +270,44 @@ function SettingItem({ setting, pending, modelLists, firstBlock, onSave }: Setti
   );
 }
 
+interface ModelChainItemProps {
+  setting: Setting;
+  models: string[];
+  list: ModelList;
+  hasAddress: boolean;
+  fallsBack: boolean;
+  onChange: (models: string[]) => void;
+}
+
+function ModelChainItem({ setting, models, list, hasAddress, fallsBack, onChange }: ModelChainItemProps) {
+  const saveFailure = useSaveFailure(MODEL_CHAIN_SAVE_KEY);
+
+  function renderNote() {
+    if (saveFailure) return <FieldNote tone="error">Not saved, so the previous list is back.</FieldNote>;
+    if (!hasAddress) return <FieldNote tone="caution">Enter the API address first.</FieldNote>;
+    if (models.length === 0) return <FieldNote tone="caution">{fallsBack ? 'Until you add a model, this machine checks messages.' : 'Until you add a model, messages go through unchecked.'}</FieldNote>;
+    return undefined;
+  }
+
+  return (
+    <SettingRow title={setting.label} description={setting.description} note={renderNote()}>
+      {(hasAddress || models.length > 0) && <ModelChain models={models} list={list} saveFailed={saveFailure !== undefined} onChange={onChange} />}
+    </SettingRow>
+  );
+}
+
+const SHARED_LIMIT_KEY = 'LLM_TIMEOUT_MS';
+const MS_PER_SECOND = 1000;
+
+/** How the server splits the limit: evenly, over the models still to be asked. */
+function withSharedLimit(setting: Setting, modelCount: number): Setting {
+  if (setting.key !== SHARED_LIMIT_KEY || modelCount < 2) return setting;
+  const seconds = Math.floor(Number(setting.value) / modelCount / MS_PER_SECOND);
+  return seconds < 1 ? setting : { ...setting, description: `${setting.description} With ${modelCount} models, the first gets about ${seconds} second${seconds === 1 ? '' : 's'}.` };
+}
+
 export function SettingsPanel({ isDesktop, ghosted = false }: SettingsPanelProps) {
-  const { settings, loading, error, pendingKeys, secretSaves, refresh, save } = useSettingsList();
+  const { settings, loading, error, pendingKeys, secretSaves, refresh, save, saveModelChain } = useSettingsList();
   const valueOf = (key: string) => settings.find((setting) => setting.key === key)?.value ?? '';
   const provider: LlmProvider = valueOf('LLM_PROVIDER') === 'openai' ? 'openai' : 'ollama';
   const usesApi = provider === 'openai' && valueOf('LLM_BASE_URL') !== '';
@@ -301,10 +317,14 @@ export function SettingsPanel({ isDesktop, ghosted = false }: SettingsPanelProps
   };
   const blocksGrow = valueOf('BLOCK_BACKOFF') === '1';
   const firstBlock = { ms: Number(valueOf(blocksGrow ? 'BLOCK_BACKOFF_BASE_MS' : 'BLOCK_DURATION_MS')), grows: blocksGrow };
+  const modelChain = useModelChain(modelChainOf(settings), saveModelChain);
   const pushAlerts = usePushAlerts();
 
   function renderItem(setting: Setting) {
-    return <SettingItem key={setting.key} setting={setting} pending={pendingKeys.has(setting.key)} modelLists={modelLists} firstBlock={firstBlock} onSave={save} />;
+    if (setting.key === 'LLM_MODEL') {
+      return <ModelChainItem key={setting.key} setting={setting} models={modelChain.models} list={modelLists.api} hasAddress={usesApi} fallsBack={valueOf('LLM_FALLBACK') === '1'} onChange={modelChain.change} />;
+    }
+    return <SettingItem key={setting.key} setting={withSharedLimit(setting, modelChain.models.length)} pending={pendingKeys.has(setting.key)} modelLists={modelLists} firstBlock={firstBlock} onSave={save} />;
   }
 
   function renderGroup({ title, settings: mainSettings, more, moreAbout }: SettingsGroup) {

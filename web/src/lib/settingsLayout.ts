@@ -32,13 +32,19 @@ const COLUMNS: GroupPlan[][] = [
       moreAbout: 'What is read along with a message, and catching up after an outage.',
     },
     {
+      title: 'AI model',
+      main: ['LLM_PROVIDER', 'LLM_BASE_URL', 'LLM_API_KEY', 'LLM_MODEL', 'LLM_FALLBACK', 'OLLAMA_MODEL'],
+      more: ['LLM_TIMEOUT_MS', 'CLASSIFIER_TIMEOUT_MS', 'OLLAMA_HOST', 'RULE_PROPOSER_MODEL', 'RULE_PROPOSER_TIMEOUT_MS', 'CLASSIFIER_DEBUG'],
+      moreAbout: 'Time limits, rule suggestions and debugging.',
+    },
+  ],
+  [
+    {
       title: 'Strikes and blocks',
       main: ['STRIKE_THRESHOLD', 'STRIKE_DECAY_MS', 'BLOCK_BACKOFF', 'BLOCK_DURATION_MS', 'BLOCK_BACKOFF_BASE_MS'],
       more: ['STRIKE_COOLDOWN_MS', 'BLOCK_BACKOFF_FACTOR', 'BLOCK_BACKOFF_MAX_MS', 'BLOCK_BACKOFF_RESET_MS', 'BLOCK_JITTER_MS', 'UNBLOCK_POLL_INTERVAL_MS'],
       moreAbout: 'Time between strikes, and when exactly blocks end.',
     },
-  ],
-  [
     {
       title: 'Calls',
       main: ['NUISANCE_CALL_THRESHOLD', 'NUISANCE_CALL_AUTO_REJECT'],
@@ -52,39 +58,36 @@ const COLUMNS: GroupPlan[][] = [
       moreAbout: 'The backup text, and how the model writes.',
     },
     { title: NOTIFICATIONS_TITLE, main: [], more: ['ALERT_NTFY_URL'], moreAbout: 'Alerts through the ntfy app.' },
-    {
-      title: 'AI model',
-      main: ['LLM_PROVIDER', 'LLM_BASE_URL', 'LLM_API_KEY', 'LLM_MODEL', 'OLLAMA_MODEL'],
-      more: ['LLM_BACKUP_MODELS', 'LLM_FALLBACK', 'OLLAMA_MODEL', 'LLM_TIMEOUT_MS', 'CLASSIFIER_TIMEOUT_MS', 'OLLAMA_HOST', 'RULE_PROPOSER_MODEL', 'RULE_PROPOSER_TIMEOUT_MS', 'CLASSIFIER_DEBUG'],
-      moreAbout: 'Backup models, time limits, rule suggestions and debugging.',
-    },
   ],
 ];
 
-const PLACED = new Set(COLUMNS.flat().flatMap(({ main, more }) => [...main, ...more]));
+// Edited as one list with LLM_MODEL, so it has no row of its own.
+const MODEL_BACKUPS = 'LLM_BACKUP_MODELS';
+const PLACED = new Set([MODEL_BACKUPS, ...COLUMNS.flat().flatMap(({ main, more }) => [...main, ...more])]);
 
 /** Sorts the settings by subject, each with what most people need and a second level, leaving out those that currently have no effect. A setting without a place ends up in a last group of its own. */
 export function layOutSettings(settings: Setting[]): SettingsGroup[][] {
   const byKey = new Map(settings.map((setting) => [setting.key, setting]));
   const usesApi = byKey.get('LLM_PROVIDER')?.value === 'openai';
+  const usesLocalModel = !usesApi || byKey.get('LLM_FALLBACK')?.value === '1';
   const blocksGrow = byKey.get('BLOCK_BACKOFF')?.value === '1';
 
   function isRelevant(key: string): boolean {
     if (API_SETTINGS.includes(key)) return usesApi;
+    if (key === 'OLLAMA_MODEL') return usesLocalModel;
     if (GROWING_BLOCK_SETTINGS.includes(key)) return blocksGrow;
     return key !== 'BLOCK_DURATION_MS' || !blocksGrow;
   }
 
-  function pick(keys: string[], elsewhere: string): Setting[] {
-    return keys.filter((key) => key !== elsewhere && isRelevant(key)).flatMap((key) => byKey.get(key) ?? []);
+  function pick(keys: string[]): Setting[] {
+    return keys.filter(isRelevant).flatMap((key) => byKey.get(key) ?? []);
   }
 
   const columns = COLUMNS.map((groups) =>
     groups.map(({ title, main, more, moreAbout }) => ({
       title,
-      // The local model does the work, or only stands in for the API.
-      settings: pick(main, usesApi ? 'OLLAMA_MODEL' : ''),
-      more: pick(more, usesApi ? '' : 'OLLAMA_MODEL'),
+      settings: pick(main),
+      more: pick(more),
       moreAbout,
     })),
   );

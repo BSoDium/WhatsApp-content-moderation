@@ -1,77 +1,76 @@
-import { useState } from 'react';
-import { Command } from 'cmdk';
-import { Check, ChevronDown, Search } from 'lucide-react';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import type { InstalledModel } from '@/lib/useInstalledModels';
+import { useRef, useState, type ComponentProps } from 'react';
+import { Plus } from 'lucide-react';
+import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover';
+import { Sheet, SheetClose, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet';
+import { FLOATING_SURFACE } from '@/lib/floatingCard';
+import { useMediaQuery } from '@/lib/useMediaQuery';
+import { cn } from '@/lib/utils';
+import { ModelChoices } from './ModelChoices';
+import { PillButton } from './PillButton';
 
-interface ModelPickerProps {
-  value: string;
-  models: InstalledModel[];
-  label: string;
-  describedBy?: string;
-  disabled?: boolean;
-  onChange: (value: string) => void;
-}
+const PHONE_QUERY = '(max-width: 639px)';
 
-const ITEM_CLASS = 'flex cursor-default items-center gap-2 rounded-md px-1.5 py-1 select-none data-[selected=true]:bg-accent data-[selected=true]:text-accent-foreground [&_svg]:size-4 [&_svg]:shrink-0';
+type Box = Record<'top' | 'left' | 'width' | 'height', number>;
 
-// Searchable, and takes a name it doesn't list: an API can offer hundreds of models, and accept some it leaves out, such as FreeLLMAPI's "auto:smart".
-export function ModelPicker({ value, models, label, describedBy, disabled, onChange }: ModelPickerProps) {
+/** The button that adds models to the chain, and what it opens: a sheet on a phone, a popover elsewhere. It stays open, so several can be added in one go. */
+export function ModelPicker(props: ComponentProps<typeof ModelChoices>) {
   const [open, setOpen] = useState(false);
-  const [search, setSearch] = useState('');
-  const typed = search.trim();
-  const isUnlisted = typed !== '' && !models.some((model) => model.name === typed);
+  const [anchor, setAnchor] = useState<Box>();
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const isPhone = useMediaQuery(PHONE_QUERY);
+  const title = props.chosen.length === 0 ? 'Add a model' : 'Add models';
 
-  function pick(name: string) {
-    setOpen(false);
-    if (name !== value) onChange(name);
+  function openPicker(): void {
+    const button = buttonRef.current;
+    if (button) setAnchor({ top: button.offsetTop, left: button.offsetLeft, width: button.offsetWidth, height: button.offsetHeight });
+    setOpen(true);
+  }
+
+  const button = (
+    <PillButton ref={buttonRef} aria-haspopup="dialog" aria-expanded={open} onClick={() => (open ? setOpen(false) : openPicker())}>
+      <Plus aria-hidden="true" />
+      {title}
+    </PillButton>
+  );
+
+  if (isPhone) {
+    return (
+      <Sheet open={open} onOpenChange={setOpen}>
+        {button}
+        {/* One height for every search, or it would shrink and grow while in use. */}
+        <SheetContent side="bottom" showCloseButton={false} className="gap-0 rounded-t-3xl data-[side=bottom]:h-[85dvh]" onOpenAutoFocus={(event) => event.preventDefault()} onCloseAutoFocus={() => buttonRef.current?.focus()}>
+          <div className="flex items-center justify-between gap-4 pt-4 pr-3 pl-6">
+            <SheetTitle className="text-lg font-semibold">Add models</SheetTitle>
+            <SheetClose asChild>
+              <PillButton className="h-9 px-4">Done</PillButton>
+            </SheetClose>
+          </div>
+          <SheetDescription className="px-6">Tap them in the order they should be asked.</SheetDescription>
+          <ModelChoices {...props} />
+        </SheetContent>
+      </Sheet>
+    );
   }
 
   return (
-    <Popover
-      open={open}
-      onOpenChange={(next) => {
-        setSearch('');
-        setOpen(next);
-      }}
-    >
-      <PopoverTrigger
-        disabled={disabled}
-        aria-label={value === '' ? label : `${label}: ${value}`}
-        aria-describedby={describedBy}
-        className="flex h-8 w-48 items-center justify-between gap-1.5 rounded-lg border border-input bg-background pr-2 pl-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 sm:w-56 dark:bg-input/30 dark:hover:bg-input/50"
+    <Popover open={open} onOpenChange={setOpen}>
+      {button}
+      {/* Where the button was when it was pressed: each added model pushes the button down, and would take the popover along. */}
+      <PopoverAnchor className="pointer-events-none absolute" style={anchor} />
+      <PopoverContent
+        align="start"
+        collisionPadding={16}
+        aria-label="Add models"
+        className={cn('h-96 max-h-(--radix-popover-content-available-height) w-90 gap-0 overflow-hidden rounded-3xl p-0', FLOATING_SURFACE)}
+        onOpenAutoFocus={(event) => event.preventDefault()}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          buttonRef.current?.focus();
+        }}
+        // The button closes it by itself. Closing here as well would let its click open it again.
+        onInteractOutside={(event) => buttonRef.current?.contains(event.target as Node) && event.preventDefault()}
       >
-        <span className={value === '' ? 'truncate text-muted-foreground' : 'truncate'}>{value || 'Choose a model'}</span>
-        <ChevronDown className="size-4 shrink-0 text-muted-foreground" />
-      </PopoverTrigger>
-      <PopoverContent align="end" className="w-72 max-w-(--radix-popover-content-available-width) p-0">
-        <Command label={label}>
-          <div className="flex items-center gap-2 border-b px-2.5">
-            <Search className="size-4 shrink-0 text-muted-foreground" />
-            <Command.Input
-              value={search}
-              onValueChange={setSearch}
-              placeholder="Search or type a name"
-              spellCheck={false}
-              autoCapitalize="none"
-              className="h-9 min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground sm:text-sm"
-            />
-          </div>
-          <Command.List className="max-h-64 overflow-y-auto p-1">
-            {models.map(({ name }) => (
-              <Command.Item key={name} value={name} className={ITEM_CLASS} onSelect={() => pick(name)}>
-                <span className="min-w-0 flex-1 wrap-anywhere">{name}</span>
-                {name === value && <Check />}
-              </Command.Item>
-            ))}
-            {isUnlisted && (
-              <Command.Item forceMount value={typed} className={ITEM_CLASS} onSelect={() => pick(typed)}>
-                <span className="min-w-0 wrap-anywhere">Use “{typed}”</span>
-              </Command.Item>
-            )}
-            {models.length === 0 && !isUnlisted && <p className="px-1.5 py-1 text-muted-foreground">No models listed. Type the name.</p>}
-          </Command.List>
-        </Command>
+        <ModelChoices {...props} />
       </PopoverContent>
     </Popover>
   );

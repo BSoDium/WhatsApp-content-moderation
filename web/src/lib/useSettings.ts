@@ -63,6 +63,12 @@ export function settingSaveKey(key: string): string {
   return `setting:${key}`;
 }
 
+export const MODEL_CHAIN_SAVE_KEY = settingSaveKey('LLM_MODEL');
+
+function postJson(path: string, body: object): Promise<unknown> {
+  return apiFetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+}
+
 export function useSettingsList() {
   const [settings, setSettings] = useState<Setting[]>([]);
   const [loading, setLoading] = useState(false);
@@ -94,11 +100,7 @@ export function useSettingsList() {
         run: async () => {
           setPendingKeys((prev) => new Set(prev).add(setting.key));
           try {
-            await apiFetch(`/api/settings/${encodeURIComponent(setting.key)}`, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ value }),
-            });
+            await postJson(`/api/settings/${encodeURIComponent(setting.key)}`, { value });
             if (setting.secret) setSecretSaves((count) => count + 1);
             await refresh();
           } finally {
@@ -108,6 +110,21 @@ export function useSettingsList() {
               return next;
             });
           }
+        },
+      });
+      return ok;
+    },
+    [refresh],
+  );
+
+  const saveModelChain = useCallback(
+    async function saveModelChain(models: string[]): Promise<boolean> {
+      const { ok } = await trackSave({
+        key: MODEL_CHAIN_SAVE_KEY,
+        failureMessage: "Couldn't save your models",
+        run: async () => {
+          await postJson('/api/llm/model-chain', { models });
+          await refresh();
         },
       });
       return ok;
@@ -129,5 +146,5 @@ export function useSettingsList() {
     [refresh],
   );
 
-  return { settings, loading, error, pendingKeys, secretSaves, refresh, save };
+  return { settings, loading, error, pendingKeys, secretSaves, refresh, save, saveModelChain };
 }

@@ -2049,6 +2049,15 @@ Main actions (Save, Unblock) are `GlassActionPill`, a solid capsule that does
 swell. The kit's own action button splits a droplet off for its icon, which is
 more show than a settings form needs.
 
+Selects are `GlassSelect`, built on the kit's popup (`glass-popup.tsx`, same upstream
+commit), because the kit's own select is a 48 px form field with its label on top. The
+popup takes no `optics`, so two things stand in for them: `data-glass-fill` makes the
+list nearly opaque in the capsule's colour, and a flat capsule covers the glass
+beneath the label, whose shading looks pressed in on white. The glass shows where the
+list swells out of the capsule. The choice between this machine and an online service
+is a `SegmentedChoice` instead: it decides who gets to read the messages, so both
+answers are in view.
+
 The profile menu is `GlassMorph`, not the kit's popover. The popover hands over
 between the control's glass and the panel's, so the contents vanish, an empty
 bubble reshapes, and the label returns in one frame. `GlassMorph` resizes a
@@ -2584,6 +2593,15 @@ The local target is a small CPU-only machine, where `llama3.2:3b` is about the l
   are good and still free changes monthly and differs between accounts, so none is
   built in and no online ranking is consulted. They share one time limit, so more
   backups never make a message wait longer.
+- **The chain is edited as one list.** `LLM_MODEL` and `LLM_BACKUP_MODELS` stay two settings, so
+  nothing has to migrate, but Settings shows them as one ordered list (`ModelChain`), picked from what
+  the service offers. As a first model plus a comma-separated text, the recommended setup meant typing
+  exact model names, on a phone. `POST /api/llm/model-chain` saves both at once: saved one by one,
+  a failure halfway through a reorder would lose a model.
+- **`auto` stays last when models are added**, because it always finds some model, and nothing after it
+  would get a turn. It can still be moved by hand.
+- **The picker ranks and recommends nothing.** The app only knows the names a service lists, not how
+  fast, good or used up each model is.
 - **A reply is judged on `flagged` alone.** Requiring every field of the schema would drop a
   strong model's verdict over an unused one and ask the weaker model instead. The
   reply must otherwise be that one object and nothing else: one found by searching the text

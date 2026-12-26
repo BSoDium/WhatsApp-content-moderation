@@ -17,6 +17,16 @@ function settingsRoutes(initial = FIXTURE_SETTINGS, models: object = { body: { m
   return [
     ...PUSH_ROUTES,
     { match: '/api/ollama/models', ...(models as object) },
+    {
+      method: 'POST',
+      match: '/api/llm/model-chain',
+      bodyFn: (_path, init) => {
+        const { models } = JSON.parse(typeof init?.body === 'string' ? init.body : '{}') as { models: string[] };
+        const values: Record<string, string> = { LLM_MODEL: models[0] ?? '', LLM_BACKUP_MODELS: models.slice(1).join(', ') };
+        settings = settings.map((setting) => (setting.key in values ? { ...setting, value: values[setting.key] } : setting));
+        return {};
+      },
+    },
     { match: '/api/settings', bodyFn: () => settings },
     {
       method: 'POST',
@@ -77,7 +87,8 @@ const REMOTE_SETTINGS = FIXTURE_SETTINGS.map((setting) => {
   if (setting.key === 'LLM_PROVIDER') return { ...setting, value: 'openai' };
   if (setting.key === 'LLM_BASE_URL') return { ...setting, value: 'https://llm.example/v1' };
   if (setting.key === 'LLM_API_KEY') return { ...setting, value: '••••••••' };
-  if (setting.key === 'LLM_MODEL') return { ...setting, value: 'auto:smart' };
+  if (setting.key === 'LLM_MODEL') return { ...setting, value: 'openai/gpt-oss-120b' };
+  if (setting.key === 'LLM_BACKUP_MODELS') return { ...setting, value: 'auto:smart, auto' };
   return setting;
 });
 
@@ -92,4 +103,12 @@ export const RemoteProvider: Story = {
 
 export const RemoteProviderRefusesKey: Story = {
   decorators: [withMockApi([{ match: '/api/llm/models', status: 502, body: { error: 'LLM provider returned 401: Invalid API key' } }, ...settingsRoutes(REMOTE_SETTINGS)])],
+};
+
+export const RemoteProviderWithoutModels: Story = {
+  decorators: [withMockApi([{ match: '/api/llm/models', body: { models: [{ name: 'auto', sizeBytes: null }] } }, ...settingsRoutes(REMOTE_SETTINGS.map((setting) => (setting.key.startsWith('LLM_') && setting.key.includes('MODEL') ? { ...setting, value: '' } : setting)))])],
+};
+
+export const ModelsNotSaved: Story = {
+  decorators: [withMockApi([{ method: 'POST', match: '/api/llm/model-chain', status: 500, body: { error: 'Settings store is locked' } }, ...settingsRoutes(REMOTE_SETTINGS)])],
 };
