@@ -4,6 +4,8 @@ import { ollamaFormat } from './ollama-format.ts';
 import { createOpenAiClient } from './openai-client.ts';
 import { extractJsonReply } from './json-reply.ts';
 import { asLive, createBackgroundClient } from './background-client.ts';
+import { parseModelList, withModelChain } from './model-chain.ts';
+import { usableReply } from './usable-reply.ts';
 import { createLogger } from '../cli/logger.ts';
 import { getBoolSetting, getNumberSetting, getRawSetting } from '../store/settings.ts';
 import type { ModelExchange, ModelSource } from '../types.ts';
@@ -81,7 +83,9 @@ interface ConfiguredClientOptions {
 
 function createConfiguredClient({ timeoutMs, apiTimeoutMs = getNumberSetting('LLM_TIMEOUT_MS'), fallbackModel = getRawSetting('OLLAMA_MODEL'), signal }: ConfiguredClientOptions): LlmClient {
   if (configuredProvider() === 'ollama') return createProviderClient('ollama', timeoutMs, signal);
-  const api = createProviderClient('openai', apiTimeoutMs, signal);
+  const backups = parseModelList(getRawSetting('LLM_BACKUP_MODELS'));
+  const createApi = (limitMs: number) => createProviderClient('openai', limitMs, signal);
+  const api = backups.length > 0 ? withModelChain(createApi, backups, { timeoutMs: apiTimeoutMs, signal }) : createApi(apiTimeoutMs);
   if (!getBoolSetting('LLM_FALLBACK')) return api;
   return withFallback(api, () => createProviderClient('ollama', timeoutMs, signal), fallbackModel);
 }
@@ -89,8 +93,9 @@ function createConfiguredClient({ timeoutMs, apiTimeoutMs = getNumberSetting('LL
 /**
  * Builds the client for the configured LLM_PROVIDER. Settings are read on
  * every call, so an edit in the control app applies to the next
- * classification without a restart. With LLM_FALLBACK on, a failed API call
- * is answered by `fallbackModel` on the local Ollama. `timeoutMs` bounds
+ * classification without a restart. A failed API call
+ * goes to each of LLM_BACKUP_MODELS in turn. With LLM_FALLBACK on, it is then
+ * answered by `fallbackModel` on the local Ollama. `timeoutMs` bounds
  * Ollama; the API has the shorter LLM_TIMEOUT_MS.
  */
 export function createLlmClient(timeoutMs: number, fallbackModel?: string): LlmClient {
@@ -106,15 +111,6 @@ export function createBackgroundLlmClient(options: Omit<ConfiguredClientOptions,
 
 function errorMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
-}
-
-async function usableReply(client: LlmClient, request: ChatRequest): Promise<ChatResponse> {
-  const reply = await client.chat(request);
-  const { content } = reply.message;
-  if (content.trim() === '') throw new Error('empty reply');
-  if (request.format && reply.done_reason === 'length') throw new Error('reply was cut off');
-  if (request.format && extractJsonReply(content, request) === null) throw new Error('reply does not match the requested JSON');
-  return reply;
 }
 
 /**
