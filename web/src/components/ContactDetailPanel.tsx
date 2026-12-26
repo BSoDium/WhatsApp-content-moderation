@@ -24,7 +24,8 @@ import { useSaveButton } from '@/lib/useSaveButton';
 import { useSaveFailure } from '@/lib/useSaveFeedback';
 import { formatDuration } from '@/lib/duration';
 import type { StrikeLimits } from '@/lib/strikeLimits';
-import type { Contact, OverrideCommand, RosterEntry } from '@/lib/types';
+import type { StrikeEffect } from '@/lib/strikes';
+import type { BlockState, Contact, OverrideCommand, RosterEntry } from '@/lib/types';
 
 interface ContactDetailPanelProps {
   contact: Contact | null;
@@ -212,6 +213,12 @@ function BlockBackoffMaxField({ contactId, maxDurationOverrideMs, effectiveMaxDu
   );
 }
 
+function strikeEffectOn(entry: RosterEntry | undefined, block: BlockState | null): StrikeEffect {
+  if (block) return 'blocked';
+  if (!entry) return 'unmoderated';
+  return entry.escalationEnabled ? 'blocks' : 'none';
+}
+
 // Mounted with `key={contact.id}` so `message` resets on a new selection.
 export const ContactDetailPanel = forwardRef<ContactDetailPanelHandle, ContactDetailPanelProps>(function ContactDetailPanel(
   { contact, contacts, entry, strikeLimits, onClose, onToggleMonitor, onRunCommand, onBlock, onSetEscalation, onSetContext, onSetCallNuisanceThreshold, onSetBlockBackoffMax, onMerge, onSeparate, onViewHistory, contactName },
@@ -258,6 +265,7 @@ export const ContactDetailPanel = forwardRef<ContactDetailPanelHandle, ContactDe
   const { strikeCount, block } = moderationState(contact, entry);
   const callStrikeCount = entry?.callNuisance.strikeCount ?? 0;
   const unansweredCount = entry?.callNuisance.unansweredCount ?? 0;
+  const strikeEffect = strikeEffectOn(entry, block);
   const hasStrikes = strikeCount > 0 || callStrikeCount > 0 || unansweredCount > 0;
   // Only blocks turning it ON: an already-monitored self (TEST_ALLOW_SELF turned back off) must stay switch-off-able.
   const selfBlocked = contact.isSelf && !contact.allowSelf && !monitored;
@@ -337,6 +345,7 @@ export const ContactDetailPanel = forwardRef<ContactDetailPanelHandle, ContactDe
                   callStrikes={callStrikeCount}
                   unansweredCalls={unansweredCount}
                   limits={strikeLimits}
+                  effect={strikeEffect}
                   resetting={pending.has('reset-strikes')}
                   onReset={() => withPending('reset-strikes', () => runAndReport('reset-strikes'))}
                 />
