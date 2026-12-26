@@ -10,7 +10,7 @@ const MODELS = [
 const meta = {
   title: 'Components/ModelSelect',
   component: ModelSelect,
-  args: { models: MODELS, inheritsClassifier: false, onChange: fn() },
+  args: { label: 'Local model', models: MODELS, inheritsClassifier: false, onChange: fn() },
 } satisfies Meta<typeof ModelSelect>;
 
 export default meta;

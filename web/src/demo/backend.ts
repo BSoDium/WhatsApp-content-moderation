@@ -423,6 +423,16 @@ export class DemoBackend {
     return { ok: true, body: { key, value } };
   }
 
+  // Mirrors setModelChain() in src/store/settings.ts.
+  setModelChain(models: string[]): CommandResult {
+    if (models.some((name) => name.includes(','))) return { ok: false, status: 400, error: 'a model name must not contain a comma' };
+    const [first = '', ...backups] = new Set(models.map((name) => name.trim()).filter(Boolean));
+    const values: Record<string, string> = { LLM_MODEL: first, LLM_BACKUP_MODELS: backups.join(', ') };
+    this.settings = this.settings.map((setting) => (setting.key in values ? { ...setting, value: values[setting.key] } : setting));
+    this.emit('settings');
+    return { ok: true, body: {} };
+  }
+
   getPolicy(): string {
     return this.policy;
   }

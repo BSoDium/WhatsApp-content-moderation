@@ -108,6 +108,17 @@ function controlDataRoutes(initialRoster: RosterEntry[]): MockRoute[] {
     { match: '/api/status', body: FIXTURE_STATUS },
     { match: '/api/stats', body: FIXTURE_STATS },
     { match: '/api/ollama/models', body: { models: [{ name: 'llama3.2:3b', sizeBytes: 2019393189 }] } },
+    { match: '/api/llm/models', body: { models: [{ name: 'auto', sizeBytes: null }, { name: 'gpt-oss-120b', sizeBytes: null }] } },
+    {
+      method: 'POST',
+      match: '/api/llm/model-chain',
+      bodyFn: (_path, init) => {
+        const { models } = JSON.parse(typeof init?.body === 'string' ? init.body : '{}') as { models: string[] };
+        const values: Record<string, string> = { LLM_MODEL: models[0] ?? '', LLM_BACKUP_MODELS: models.slice(1).join(', ') };
+        settings = settings.map((setting) => (setting.key in values ? { ...setting, value: values[setting.key] } : setting));
+        return {};
+      },
+    },
     { match: '/api/settings', bodyFn: () => settings },
     {
       method: 'POST',

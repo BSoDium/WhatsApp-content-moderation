@@ -1,18 +1,19 @@
 import { Loader2, SearchX } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Input } from '@/components/ui/input';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Button } from '@/components/ui/button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import type { FeedbackActions } from './FeedbackButtons';
 import { ActivityRow } from './ActivityRow';
 import { ActivityRowSkeletons } from './ActivityRowSkeletons';
 import { ContactFilter } from './ContactFilter';
+import { GlassSelect } from './GlassSelect';
 import { ACTION_FILTER_OPTIONS, actionMeta } from '@/lib/activity';
 import { WIDE_HEADER } from '@/lib/activityLayout';
 import type { AuditLogEntry, Contact } from '@/lib/types';
 
 const ALL_ACTIONS = 'all';
+const ACTION_OPTIONS = [{ value: ALL_ACTIONS, label: 'All actions' }, ...ACTION_FILTER_OPTIONS.map((value) => ({ value, label: actionMeta(value).label }))];
 const COLUMN_COUNT = 5;
 // The kit's greys are made for the page's own background, and fade into this one.
 const TABLE_SURFACE = 'bg-group [--muted-foreground:var(--group-muted-foreground)] [--muted:var(--group-selected)] [--secondary:var(--group-selected)]';
@@ -53,19 +54,7 @@ export function MessageExplorer({
       <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
         <ContactFilter contacts={contacts} value={contactId} onValueChange={onContactIdChange} />
 
-        <Select value={action || ALL_ACTIONS} onValueChange={(value) => onActionChange(value === ALL_ACTIONS ? '' : value)}>
-          <SelectTrigger aria-label="Filter by action" className="w-full sm:w-auto sm:min-w-32">
-            <SelectValue placeholder="All actions" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={ALL_ACTIONS}>All actions</SelectItem>
-            {ACTION_FILTER_OPTIONS.map((value) => (
-              <SelectItem key={value} value={value}>
-                {actionMeta(value).label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        <GlassSelect label="Filter by action" value={action || ALL_ACTIONS} options={ACTION_OPTIONS} className="w-full sm:w-auto sm:min-w-32" onValueChange={(value) => onActionChange(value === ALL_ACTIONS ? '' : value)} />
 
         <Input
           type="search"

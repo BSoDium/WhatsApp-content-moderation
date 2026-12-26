@@ -2049,6 +2049,18 @@ Main actions (Save, Unblock) are `GlassActionPill`, a solid capsule that does
 swell. The kit's own action button splits a droplet off for its icon, which is
 more show than a settings form needs.
 
+Selects are `GlassSelect`: a `GlassPill` that grows into its list, in the same glass
+as the tabs and the profile menu. The kit's popup was tried first. It takes no
+`optics`, so its own shadow and rim showed as a second outline, and it brings the
+options in one by one after the glass, which took about a second on a slow device.
+A plain quarter-second opening was tried next and no longer felt like glass. It now
+wobbles and drifts like the profile menu, a little quicker, with the list readable in
+about 0.2 s. The list lies over its capsule, so a mouse button let go where it was pressed
+chooses nothing. The choice between this machine and an online service is a
+`SegmentedChoice` instead, with the glass and lens of the app's tabs: it decides who
+gets to read the messages, so both answers are in view. It is a little wider than the
+settings below it, or it would not look like it switches them.
+
 The profile menu is `GlassMorph`, not the kit's popover. The popover hands over
 between the control's glass and the panel's, so the contents vanish, an empty
 bubble reshapes, and the label returns in one frame. `GlassMorph` resizes a
@@ -2584,6 +2596,15 @@ The local target is a small CPU-only machine, where `llama3.2:3b` is about the l
   are good and still free changes monthly and differs between accounts, so none is
   built in and no online ranking is consulted. They share one time limit, so more
   backups never make a message wait longer.
+- **The chain is edited as one list.** `LLM_MODEL` and `LLM_BACKUP_MODELS` stay two settings, so
+  nothing has to migrate, but Settings shows them as one ordered list (`ModelChain`), picked from what
+  the service offers. As a first model plus a comma-separated text, the recommended setup meant typing
+  exact model names, on a phone. `POST /api/llm/model-chain` saves both at once: saved one by one,
+  a failure halfway through a reorder would lose a model.
+- **`auto` stays last when models are added**, because it always finds some model, and nothing after it
+  would get a turn. It can still be moved by hand.
+- **The picker ranks and recommends nothing.** The app only knows the names a service lists, not how
+  fast, good or used up each model is.
 - **A reply is judged on `flagged` alone.** Requiring every field of the schema would drop a
   strong model's verdict over an unused one and ask the weaker model instead. The
   reply must otherwise be that one object and nothing else: one found by searching the text

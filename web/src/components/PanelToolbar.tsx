@@ -3,6 +3,7 @@ import { Activity, FileText, Settings, Users, type LucideIcon } from 'lucide-rea
 import { Tabs } from 'radix-ui';
 import { GlassPill } from '@/components/GlassPill';
 import { GlassLens } from '@/components/liquid-glass/glass-lens';
+import { keepLensDown, LENS_BAR, LENS_HIGHLIGHT } from '@/lib/lensBar';
 import { useSolidGlass, watchGlassAnimation } from '@/lib/solidGlass';
 import { useElementSize } from '@/lib/useElementSize';
 import { TITLE_BAR_MORPH } from '@/lib/paneMotion';
@@ -44,11 +45,6 @@ const ICON_SIZES = {
   floating: 'size-5.5',
 };
 
-/** The kit raises a second lens under a press held on an unselected tab. Ending that press for it leaves only the lens that travels there on the click. */
-function keepLensDown(pointerId: number): void {
-  window.dispatchEvent(new PointerEvent('pointercancel', { pointerId }));
-}
-
 export function PanelToolbar({ placement, morphing = false, openPanel, onSelect }: PanelToolbarProps) {
   const solid = useSolidGlass();
   const selected = openPanel ?? CONTACTS;
@@ -60,8 +56,7 @@ export function PanelToolbar({ placement, morphing = false, openPanel, onSelect 
   return (
     <Tabs.Root value={selected} activationMode="manual">
       <Tabs.List ref={barRef} asChild aria-label="Control panels">
-        {/* The second canvas is the lens. It takes no optics, and the kit's shading makes it darker than the bar it slides over. The kit measures from the bar's outer edge but places the lens inside its border: the margin takes that pixel back, or the lens would land off the flat highlight that replaces it. */}
-        <GlassPill placement={placement === 'floating' ? 'floating' : 'resting'} className={cn(TITLE_BAR_MORPH, placement === 'title-bar' ? 'p-[3px]' : 'p-1', 'isolate gap-0.5 [&>canvas~canvas]:-m-px [&>canvas~canvas]:transition-[filter] [&>canvas~canvas]:duration-200 data-glass-traveling:[&>canvas~canvas]:brightness-110 dark:data-glass-traveling:[&>canvas~canvas]:brightness-110')}>
+        <GlassPill placement={placement === 'floating' ? 'floating' : 'resting'} className={cn(TITLE_BAR_MORPH, placement === 'title-bar' ? 'p-[3px]' : 'p-1', LENS_BAR, 'gap-0.5')}>
           {/* The tabs gain or lose their icons while the pane around them is still moving, and a lens already on its way only looks up its destination again when its value changes. */}
           <GlassLens value={`${selected} ${lensWidth}`} orientation="horizontal" disabled={solid} />
           {TABS.map(({ name, label, icon: Icon }) => (
@@ -87,11 +82,7 @@ export function PanelToolbar({ placement, morphing = false, openPanel, onSelect 
               }}
             >
               {name === selected && (
-                <span
-                  aria-hidden="true"
-                  data-glass-highlight=""
-                  className="absolute inset-0 rounded-full bg-[#ededef] dark:bg-neutral-700 [[data-glass-moving]_&]:opacity-0"
-                />
+                <span aria-hidden="true" data-glass-highlight="" className={LENS_HIGHLIGHT} />
               )}
               {/* The press shrinks the contents, not the tab: the lens takes the tab's size on the click, while it would still be shrunk. */}
               <span className={cn('relative z-20 inline-flex items-center justify-center transition-[scale] duration-200 group-active/tab:scale-95 motion-reduce:group-active/tab:scale-100', CONTENT_LAYOUTS[placement])}>

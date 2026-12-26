@@ -15,8 +15,8 @@ function withValues(values: Record<string, string>) {
 
 describe('layOutSettings', () => {
   it('shows every setting exactly once when all of them have an effect', () => {
-    const settings = withValues({ LLM_PROVIDER: 'openai', BLOCK_BACKOFF: '1' });
-    const expected = settings.map(({ key }) => key).filter((key) => key !== 'BLOCK_DURATION_MS');
+    const settings = withValues({ LLM_PROVIDER: 'openai', LLM_FALLBACK: '1', BLOCK_BACKOFF: '1' });
+    const expected = settings.map(({ key }) => key).filter((key) => key !== 'BLOCK_DURATION_MS' && key !== 'LLM_BACKUP_MODELS');
     expect([...keysAt('settings', settings), ...keysAt('more', settings)].sort()).toEqual(expected.sort());
   });
 
@@ -29,14 +29,13 @@ describe('layOutSettings', () => {
     expect(keysAt('settings', [...DEMO_SETTINGS, unknown])).toContain('NEW_SETTING');
   });
 
-  it('leads with the model that does the work', () => {
-    const local = withValues({ LLM_PROVIDER: 'ollama' });
-    expect(keysAt('settings', local)).toContain('OLLAMA_MODEL');
-    expect(keysAt('more', local)).not.toContain('OLLAMA_MODEL');
-    const api = withValues({ LLM_PROVIDER: 'openai' });
-    expect(keysAt('settings', api)).toContain('LLM_MODEL');
-    expect(keysAt('settings', api)).not.toContain('OLLAMA_MODEL');
-    expect(keysAt('more', api)).toContain('OLLAMA_MODEL');
+  it('shows the models a message can go to, and no others', () => {
+    const local = keysAt('settings', withValues({ LLM_PROVIDER: 'ollama', LLM_FALLBACK: '0' }));
+    expect(local).toContain('OLLAMA_MODEL');
+    expect(local).not.toContain('LLM_MODEL');
+    const apiThenLocal = keysAt('settings', withValues({ LLM_PROVIDER: 'openai', LLM_FALLBACK: '1' }));
+    expect(apiThenLocal.slice(apiThenLocal.indexOf('LLM_MODEL'))).toEqual(expect.arrayContaining(['LLM_MODEL', 'LLM_FALLBACK', 'OLLAMA_MODEL']));
+    expect(keysAt('settings', withValues({ LLM_PROVIDER: 'openai', LLM_FALLBACK: '0' }))).not.toContain('OLLAMA_MODEL');
   });
 
   it('offers the block length that applies', () => {

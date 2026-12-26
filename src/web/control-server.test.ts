@@ -1033,6 +1033,20 @@ test('POST /api/settings/:key rejects a value that fails manifest validation', a
   });
 });
 
+test('POST /api/llm/model-chain saves the models in order, and refuses anything but a list of names', async () => {
+  await withServer({}, async (base) => {
+    const save = (models) =>
+      fetch(`${base}/api/llm/model-chain`, { method: 'POST', headers: authHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify({ models }) });
+    assert.equal((await save(['gpt-oss-120b', 'auto'])).status, 200);
+    assert.equal(getRawSetting('LLM_MODEL'), 'gpt-oss-120b');
+    assert.equal(getRawSetting('LLM_BACKUP_MODELS'), 'auto');
+    assert.equal((await save('auto')).status, 400);
+    assert.equal((await save([1])).status, 400);
+    assert.equal((await save(['a,b'])).status, 400);
+    assert.equal(getRawSetting('LLM_MODEL'), 'gpt-oss-120b');
+  });
+});
+
 test('a malformed percent-encoded path segment returns 400, not a 500', async () => {
   await withServer({}, async (base) => {
     const res = await fetch(`${base}/api/roster/%E0%A4%A/pause`, {
