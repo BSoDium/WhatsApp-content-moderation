@@ -43,7 +43,7 @@ export const DEMO_SETTINGS: Setting[] = [
     section: 'classifier',
     label: 'Where messages are checked',
     description:
-      'On your own machine, messages stay with you. Another service (FreeLLMAPI, OpenRouter, OpenAI...) can use a far stronger model, but receives every checked message and the recent conversation, so only pick one you trust with these chats.',
+      'On this machine, messages stay with you. An online service can use a far stronger model, but receives every checked message and the recent conversation, so only pick one you trust with these chats.',
     type: 'string',
     default: 'ollama',
     options: ['ollama', 'openai'],
@@ -53,7 +53,7 @@ export const DEMO_SETTINGS: Setting[] = [
     section: 'classifier',
     label: 'API address',
     description:
-      'The OpenAI-compatible address that serves /chat/completions, e.g. https://openrouter.ai/api/v1. Moving it to another server clears the saved key.',
+      'The address your service gives for OpenAI-compatible apps, often ending in /v1. Moving to another server clears the saved key.',
     type: 'string',
     default: '',
   }),
@@ -62,7 +62,7 @@ export const DEMO_SETTINGS: Setting[] = [
     section: 'classifier',
     label: 'API key',
     description:
-      'Stored on this server and never shown again once saved. Leave blank if the API needs none.',
+      'Never shown again once saved. Leave blank if the service needs none.',
     type: 'string',
     default: '',
     secret: true,
@@ -70,18 +70,18 @@ export const DEMO_SETTINGS: Setting[] = [
   setting({
     key: 'LLM_MODEL',
     section: 'classifier',
-    label: 'API model',
+    label: 'Models',
     description:
-      'The model that classifies messages, as the API names it. With FreeLLMAPI, name one fast model, such as gpt-oss-120b, and add backups below: auto and auto:smart can pick one that takes over 40 seconds.',
+      'Each message goes to the first model. If it gives no answer, the next one is asked. Free plans limit each model per day, so three or four is a good number.',
     type: 'string',
     default: '',
   }),
   setting({
     key: 'LLM_BACKUP_MODELS',
     section: 'classifier',
-    label: 'Backup API models',
+    label: 'Backup models',
     description:
-      'Asked in this order when the API model gives no answer, for example because its free limit is used up. Separate them with commas. With FreeLLMAPI, end with auto, which covers every other model you have.',
+      'Asked in this order when the first model gives no answer. Separated by commas.',
     type: 'string',
     default: '',
   }),
@@ -89,7 +89,8 @@ export const DEMO_SETTINGS: Setting[] = [
     key: 'LLM_TIMEOUT_MS',
     section: 'classifier',
     label: 'API time limit',
-    description: 'How long to wait for an answer, shared by the API model and its backups. After this, the local model takes over if it is a backup.',
+    description:
+      'How long to wait for an answer, shared by all the models in your list.',
     type: 'int',
     default: '45000',
     min: 1,
@@ -97,9 +98,9 @@ export const DEMO_SETTINGS: Setting[] = [
   setting({
     key: 'LLM_FALLBACK',
     section: 'classifier',
-    label: 'Use the local model as a backup',
+    label: 'Use this machine as the last backup',
     description:
-      'Checks a message on your own machine when the API fails. Without it, that message goes through unchecked.',
+      'Checks a message here when no model above answers. When off, that message goes through unchecked.',
     type: 'bool',
     default: '1',
   }),
@@ -117,7 +118,7 @@ export const DEMO_SETTINGS: Setting[] = [
     section: 'classifier',
     label: 'Local model',
     description:
-      'The model that runs on your own machine.',
+      'The model that runs on this machine.',
     type: 'string',
     default: 'llama3.2:3b',
   }),

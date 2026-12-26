@@ -43,14 +43,14 @@ export const FIXTURE_ROSTER: RosterEntry[] = [
 
 export const FIXTURE_SETTINGS: Setting[] = [
   { key: 'SHADOW_MODE', section: 'general', label: 'Shadow mode', description: 'Log what would happen without deleting or blocking anything.', type: 'bool', value: '1', default: '1' },
-  { key: 'LLM_PROVIDER', section: 'classifier', label: 'LLM provider', description: 'Ollama runs the models on your own machine. An OpenAI-compatible API sends every classified message to that service.', type: 'string', value: 'ollama', default: 'ollama', options: ['ollama', 'openai'] },
-  { key: 'LLM_BASE_URL', section: 'classifier', label: 'API base URL', description: 'The URL that serves /chat/completions.', type: 'string', value: '', default: '' },
-  { key: 'LLM_API_KEY', section: 'classifier', label: 'API key', description: 'Sent as a bearer token. Never shown again once saved.', type: 'string', value: '', default: '', secret: true },
-  { key: 'LLM_MODEL', section: 'classifier', label: 'API model', description: 'The model that classifies messages, as the API names it.', type: 'string', value: '', default: '' },
-  { key: 'LLM_BACKUP_MODELS', section: 'classifier', label: 'Backup API models', description: 'Asked in this order when the API model gives no answer.', type: 'string', value: '', default: '' },
-  { key: 'LLM_TIMEOUT_MS', section: 'classifier', label: 'API timeout (ms)', description: 'How long to wait for the API before the local fallback takes over.', type: 'int', value: '45000', default: '45000', min: 1 },
-  { key: 'LLM_FALLBACK', section: 'classifier', label: 'Local fallback', description: 'Ask the Ollama model below when the API fails, is rate limited or gives an unusable answer.', type: 'bool', value: '1', default: '1' },
-  { key: 'OLLAMA_MODEL', section: 'classifier', label: 'Ollama model', description: 'The local model that classifies messages against the policy, or stands in when the API fails.', type: 'string', value: 'llama3.2:3b', default: 'llama3.2:3b' },
+  { key: 'LLM_PROVIDER', section: 'classifier', label: 'Where messages are checked', description: 'On this machine, messages stay with you. An online service can use a far stronger model, but receives every checked message and the recent conversation, so only pick one you trust with these chats.', type: 'string', value: 'ollama', default: 'ollama', options: ['ollama', 'openai'] },
+  { key: 'LLM_BASE_URL', section: 'classifier', label: 'API address', description: 'The address your service gives for OpenAI-compatible apps, often ending in /v1. Moving to another server clears the saved key.', type: 'string', value: '', default: '' },
+  { key: 'LLM_API_KEY', section: 'classifier', label: 'API key', description: 'Never shown again once saved. Leave blank if the service needs none.', type: 'string', value: '', default: '', secret: true },
+  { key: 'LLM_MODEL', section: 'classifier', label: 'Models', description: 'Each message goes to the first model. If it gives no answer, the next one is asked. Free plans limit each model per day, so three or four is a good number.', type: 'string', value: '', default: '' },
+  { key: 'LLM_BACKUP_MODELS', section: 'classifier', label: 'Backup models', description: 'Asked in this order when the first model gives no answer. Separated by commas.', type: 'string', value: '', default: '' },
+  { key: 'LLM_TIMEOUT_MS', section: 'classifier', label: 'API time limit', description: 'How long to wait for an answer, shared by all the models in your list.', type: 'int', value: '45000', default: '45000', min: 1 },
+  { key: 'LLM_FALLBACK', section: 'classifier', label: 'Use this machine as the last backup', description: 'Checks a message here when no model above answers. When off, that message goes through unchecked.', type: 'bool', value: '1', default: '1' },
+  { key: 'OLLAMA_MODEL', section: 'classifier', label: 'Local model', description: 'The model that runs on this machine.', type: 'string', value: 'llama3.2:3b', default: 'llama3.2:3b' },
   { key: 'WARNING_MODEL', section: 'warning', label: 'Warning model', description: 'Model used to generate the warning reply. Leave blank to inherit the classifier model.', type: 'string', value: '', default: '' },
   {
     key: 'classifier.timeoutMs',

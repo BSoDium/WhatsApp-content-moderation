@@ -11,6 +11,8 @@ const OVERRIDE_COMMANDS: ReadonlySet<string> = new Set<OverrideCommand>(['pause'
 const MAX_FEEDBACK_NOTE_LENGTH = 500;
 const FEEDBACK_KINDS: ReadonlySet<unknown> = new Set<FeedbackKind>(['false_positive', 'false_negative', 'confirmed_flag', 'confirmed_pass']);
 
+const DEMO_API_MODELS = ['auto', 'gemini-3.5-flash', 'gemini-3.5-flash-lite', 'gpt-oss-120b', 'gpt-oss-20b', 'llama-3.3-70b-versatile', 'mistral-small-latest', 'qwen3-235b', 'qwen3.8-27b'];
+
 function fromResult(result: CommandResult, status = 200): DemoResponse {
   return result.ok ? { status, body: result.body } : { status: result.status, body: { error: result.error } };
 }
@@ -92,7 +94,7 @@ export function handleDemoRequest(backend: DemoBackend, method: string, url: URL
   }
 
   if (method === 'GET' && segments.length === 2 && segments[0] === 'llm' && segments[1] === 'models') {
-    return { status: 200, body: { models: ['auto', 'gpt-oss-120b', 'qwen3-235b'].map((name) => ({ name, sizeBytes: null })) } };
+    return { status: 200, body: { models: DEMO_API_MODELS.map((name) => ({ name, sizeBytes: null })) } };
   }
 
   if (method === 'GET' && segments.length === 2 && segments[0] === 'ollama' && segments[1] === 'models') {
@@ -132,6 +134,10 @@ export function handleDemoRequest(backend: DemoBackend, method: string, url: URL
 
   if (method === 'POST' && segments.length === 1 && segments[0] === 'policy') {
     return typeof body.text === 'string' ? fromResult(backend.setPolicy(body.text)) : badRequest('text must be a string');
+  }
+  if (method === 'POST' && segments.length === 2 && segments[0] === 'llm' && segments[1] === 'model-chain') {
+    const { models } = body;
+    return Array.isArray(models) && models.every((name) => typeof name === 'string') ? fromResult(backend.setModelChain(models)) : badRequest('models must be a list of strings');
   }
   if (method === 'POST' && segments.length === 2 && segments[0] === 'settings') {
     return typeof body.value === 'string' ? fromResult(backend.setSetting(segments[1], body.value)) : badRequest('value must be a string');

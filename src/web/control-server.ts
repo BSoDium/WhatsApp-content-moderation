@@ -29,7 +29,7 @@ import type { CorrectionResult, RemovalResult } from '../store/corrections.ts';
 import type { FeedbackView } from '../override/feedback-view.ts';
 import type { AuditLogRecord, ClassifierExchange, CorrectionKind } from '../types.ts';
 import { getPolicyText, setPolicyText } from '../classifier/policy.ts';
-import { getNumberSetting, listSettings, setSetting } from '../store/settings.ts';
+import { getNumberSetting, listSettings, setModelChain, setSetting } from '../store/settings.ts';
 import { listInstalledModels } from '../classifier/installed-models.ts';
 import { apiHost } from '../classifier/llm-client.ts';
 import type { LlmProvider } from '../classifier/llm-client.ts';
@@ -560,6 +560,19 @@ async function handleApi(
       return true;
     }
     sendJson(res, 200, { models: result.models });
+    return true;
+  }
+
+  if (req.method === 'POST' && segments.length === 2 && segments[0] === 'llm' && segments[1] === 'model-chain') {
+    if (!requireJsonContentType(req, res)) return true;
+    const body = await readValidatedJsonBody(req, res);
+    if (body === undefined) return true;
+    if (typeof body !== 'object' || body === null || !('models' in body) || !Array.isArray(body.models) || !body.models.every((name) => typeof name === 'string')) {
+      sendJson(res, 400, { error: 'models must be a list of strings' });
+      return true;
+    }
+    const result = setModelChain(body.models);
+    sendJson(res, result.ok ? 200 : 400, result.ok ? {} : { error: result.error });
     return true;
   }
 

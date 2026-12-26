@@ -4,7 +4,7 @@ import { rmSync } from 'node:fs';
 
 process.env.DB_PATH = 'data/test-settings.test.sqlite';
 
-const { getRawSetting, getNumberSetting, getBoolSetting, setSetting, listSettings, ensureDefaultsSeeded, migrateShadowModeFromEnv, normalizeLegacyBoolSettings, getRawValue, setRawValue } =
+const { getRawSetting, getNumberSetting, getBoolSetting, setSetting, setModelChain, listSettings, ensureDefaultsSeeded, migrateShadowModeFromEnv, normalizeLegacyBoolSettings, getRawValue, setRawValue } =
   await import('./settings.ts');
 const { getDb } = await import('./db.ts');
 const { SETTINGS } = await import('./settings.ts');
@@ -206,6 +206,25 @@ test('a secret setting is stored but only ever listed as a mask, and the mask ne
 // on purpose and node:sqlite/db.ts have no clean way to recover it (closeDb()
 // itself calls .close() again on an already-closed handle and throws before
 // resetting its module state), so every test after this one would fail too.
+test('the model chain is stored as a first model and its backups, without blanks or repeats', () => {
+  assert.deepEqual(setModelChain([' gpt-oss-120b ', 'qwen3.8-27b', '', 'gpt-oss-120b', 'auto']), { ok: true });
+  assert.equal(getRawSetting('LLM_MODEL'), 'gpt-oss-120b');
+  assert.equal(getRawSetting('LLM_BACKUP_MODELS'), 'qwen3.8-27b, auto');
+});
+
+test('a model name with a comma is refused, and the saved chain stays', () => {
+  setModelChain(['gpt-oss-120b', 'auto']);
+  assert.equal(setModelChain(['a,b']).ok, false);
+  assert.equal(getRawSetting('LLM_MODEL'), 'gpt-oss-120b');
+  assert.equal(getRawSetting('LLM_BACKUP_MODELS'), 'auto');
+});
+
+test('an empty model chain clears both settings', () => {
+  assert.deepEqual(setModelChain([]), { ok: true });
+  assert.equal(getRawSetting('LLM_MODEL'), '');
+  assert.equal(getRawSetting('LLM_BACKUP_MODELS'), '');
+});
+
 test('a settings read failure fails open to the manifest default instead of throwing', () => {
   setSetting('STRIKE_THRESHOLD', '5');
   getDb().close(); // simulates a DB failure (e.g. a locked/corrupt file) for the next read
