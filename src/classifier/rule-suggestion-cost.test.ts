@@ -22,12 +22,12 @@ test('nothing is estimated without feedback', () => {
   assert.equal(estimateSuggestionCost('global'), null);
 });
 
-test('counts writing the rule, each message once, and each mistake a second time', () => {
+test('counts writing the rule, each message once, each mistake a second time, and a short check for each message to flag', () => {
   markCorrection(receive('answer me'), 'false_negative');
   markCorrection(receive('good night'), 'confirmed_pass');
 
   const estimate = estimateSuggestionCost(CONTACT);
 
-  assert.equal(estimate?.requests, 1 + 2 + 1 + 1);
-  assert.ok(estimate.tokens > estimate.requests * 1800);
+  assert.equal(estimate?.requests, 1 + 2 + 1 + 1 + 1);
+  assert.ok(estimate.tokens > (estimate.requests - 1) * 1800);
 });

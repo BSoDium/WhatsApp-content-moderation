@@ -2696,3 +2696,28 @@ page led with counters. Both made sense to whoever built them.
 - **A second level grows the card it is on**, so what opens reads as part of it. Closing it
   moves the scroll position along with the height (`useDisclosure.ts`): left to the
   browser, a page scrolled far down is cut short in a single frame.
+
+## Contact rules that the model actually follows
+
+Suggested rules kept failing their own test. Replayed on a small local model, the main
+cause was our own prompt: it said a message not aimed at the user is never flagged, and
+its examples let people ask for help. A contact's rule about a topic or a third person
+said the opposite, and lost, even when the model's reason quoted it.
+
+- **A contact's rule comes first, and is asked about before the verdict.** The answer
+  names what the message says, then what the contact's rules say about it, and only
+  then the target and the flag. Saying so in the prompt alone was not enough.
+- **A flag that rests on those rules is checked by a short question of its own.** Once
+  the rules came first, a small model found one in almost any message and flagged small
+  talk. Asked about the rules alone, without the policy, it rarely does. Only such flags
+  cost the extra call. When the check disagrees, the message is judged once more without
+  the rules coming first, since the policy may still forbid it.
+- **The history holds messages only, with their age.** Calls could fill eight of its ten
+  lines. The age is one line above the messages it covers, not a label on each.
+- **Who the contact is has its own field.** Written among the rules, background such as
+  "my former landlord" was read as something to flag or allow. It goes with every
+  message, so it is kept short.
+- **A rule test uses one model from start to finish.** Behind a router, one test was
+  judged by six models and compared their opinions rather than the rules. The model that
+  answers first is asked for by name afterwards, and never replaced. When it stops
+  answering, the rest is reported as not checked.

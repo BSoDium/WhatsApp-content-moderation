@@ -4,7 +4,7 @@ import { rmSync } from 'node:fs';
 
 process.env.DB_PATH = 'data/test-audit-log.test.sqlite';
 
-const { logMessage, setLoggedAction, getAuditLog, getAuditLogPage, getAuditLogStats, getLastActionAt } = await import('./audit-log.ts');
+const { logMessage, setLoggedAction, getAuditLog, getMessages, getAuditLogPage, getAuditLogStats, getLastActionAt } = await import('./audit-log.ts');
 
 after(() => {
   for (const ext of ['', '-wal', '-shm']) rmSync(`${process.env.DB_PATH}${ext}`, { force: true });
@@ -51,6 +51,18 @@ test('logMessage records a failed classification with error set and flagged/cate
   assert.equal(row.category, null);
   assert.equal(row.reason, null);
   assert.equal(row.error, 'Ollama unreachable');
+});
+
+test('getMessages leaves calls and withdrawn warnings out, so they never use up the limit', () => {
+  const contactId = 'calls@s.whatsapp.net';
+  const log = (message: string, action: string, createdAt: number) => logMessage({ contactId, direction: 'them', message, classification: { ok: true, flagged: false, category: 'none', reason: '' }, action, createdAt });
+  log('first', 'none', 1000);
+  log('second', 'delete', 2000);
+  for (let i = 0; i < 5; i++) log('(call)', i % 2 ? 'call_missed' : 'call_rejected', 3000 + i);
+  log('(warning withdrawn)', 'warning_withdrawn', 4000);
+  log('later', 'none', 6000);
+
+  assert.deepEqual(getMessages(contactId, 2, 5000).map((row) => row.message), ['second', 'first']);
 });
 
 test('getAuditLog returns entries newest-first and respects limit', () => {

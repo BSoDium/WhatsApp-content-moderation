@@ -1,4 +1,4 @@
-import { and, count, desc, eq, inArray, isNotNull, lt, lte, sql } from 'drizzle-orm';
+import { and, count, desc, eq, inArray, isNotNull, lt, lte, ne, sql } from 'drizzle-orm';
 import type { SQL } from 'drizzle-orm';
 import { getOrm } from './db.ts';
 import { emitControlEvent } from './events.ts';
@@ -98,6 +98,21 @@ export function getAuditLog(contactId: string, limit = DEFAULT_PAGE_LIMIT, upTo?
     .select()
     .from(auditLog)
     .where(upTo === undefined ? eq(auditLog.contact_id, contactId) : and(eq(auditLog.contact_id, contactId), lte(auditLog.created_at, upTo)))
+    .orderBy(desc(auditLog.created_at))
+    .limit(limit)
+    .all();
+}
+
+// How call-pipeline.ts names the rows it logs, and the note left by a warning taken back.
+const CALL_ACTIONS = 'call\\_%';
+const WARNING_WITHDRAWN_ACTION = 'warning_withdrawn';
+
+/** The last messages exchanged with a contact, newest first. Calls are left out, since a row of them would push the conversation out of the limit. */
+export function getMessages(contactId: string, limit: number, upTo: number): AuditLogRecord[] {
+  return getOrm()
+    .select()
+    .from(auditLog)
+    .where(and(eq(auditLog.contact_id, contactId), lte(auditLog.created_at, upTo), sql`${auditLog.action} NOT LIKE ${CALL_ACTIONS} ESCAPE '\\'`, ne(auditLog.action, WARNING_WITHDRAWN_ACTION)))
     .orderBy(desc(auditLog.created_at))
     .limit(limit)
     .all();

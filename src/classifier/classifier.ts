@@ -3,6 +3,7 @@ import { loadPolicy } from './policy.ts';
 import { classifierModel, createLlmClient } from './llm-client.ts';
 import { getNumberSetting } from '../store/settings.ts';
 import { createLogger } from '../cli/logger.ts';
+import { rulesFlag } from './contact-rule-check.ts';
 import { findOverrulingFeedback } from './feedback-match.ts';
 import type { AskModel, FirstVerdict } from './feedback-match.ts';
 import type { ReviewedMessage } from './feedback-examples.ts';
@@ -13,18 +14,24 @@ export interface ConversationMessage {
   text: string;
   automated?: boolean;
   removedAs?: string;
+  // When it was sent, in ms.
+  sentAt?: number;
 }
 
 type Verdict = Extract<Classification, { ok: true }>;
 
 interface ClassifierInput {
   message: string;
+  // When it was sent, in ms, to say how long before it the history was.
+  sentAt?: number;
   history?: ConversationMessage[];
   model?: string;
   // The contact's own moderation notes (monitored_contacts.context) — real
   // per-call input that varies per contact, not a test-injection point like
   // ClassifierDependencies.policy below.
   contactContext?: string;
+  // Who the contact is to the user and what they were already told (monitored_contacts.about).
+  contactAbout?: string;
   // What contacts call the user (see user-names.ts).
   userNames?: string[];
   // This contact's messages the operator has given feedback on.
@@ -57,15 +64,26 @@ const VERDICT_PROPERTIES = {
   flagged: { type: 'boolean' },
 };
 
+// Asked before the verdict, since a small model otherwise names the contact's rule in its reason and still follows the general instructions.
+const CONTACT_RULE_PROPERTIES = {
+  newest_message_says: { type: 'string' },
+  contact_rule_says: { type: 'string', enum: ['flag', 'leave_alone', 'nothing'] },
+};
+
 // Without a line from the user there is nothing to answer back to, so the banter questions are dropped rather than asked: a small model otherwise invents a rude user line and lets the invention excuse the contact.
-function responseSchema(userHasSpoken: boolean) {
-  const properties = userHasSpoken ? { ...BANTER_PROPERTIES, ...VERDICT_PROPERTIES } : VERDICT_PROPERTIES;
+function responseSchema(userHasSpoken: boolean, hasContactRules: boolean) {
+  const properties = { ...(userHasSpoken ? BANTER_PROPERTIES : {}), ...(hasContactRules ? CONTACT_RULE_PROPERTIES : {}), ...VERDICT_PROPERTIES };
   return { type: 'object', properties, required: Object.keys(properties) };
 }
 
 // A flagged verdict stands without a category: dropping it would let the message through over a missing label.
 const UNNAMED_CATEGORY = 'other';
 const FEEDBACK_CATEGORY = 'unwanted_message';
+// Enough to tell who "her" is, without old topics to confuse with the message.
+const RULE_CHECK_HISTORY = 3;
+
+const HOUR_MS = 60 * 60 * 1000;
+const HOURS_PER_DAY = 24;
 
 const logger = createLogger('classifier');
 
@@ -83,8 +101,13 @@ const VERDICT_STEPS = [
   'category and reason, then flagged.',
 ];
 
-function decisionSteps(userSpoke: boolean): string[] {
-  const steps = userSpoke ? [...BANTER_STEPS, ...VERDICT_STEPS] : VERDICT_STEPS;
+const CONTACT_RULE_STEPS = [
+  'newest_message_says: in a few plain words, what the newest message itself says or asks for, and whom or what it names. Nothing from the earlier lines, and no judgement.',
+  'contact_rule_says: compare newest_message_says with each line of "Rules for this contact". "flag" if it names the topic or person, or does the thing, that a line says to flag, in any wording. "leave_alone" if a line says to let it through. "nothing" if no line is about it, which is the usual answer for greetings, news and plans.',
+];
+
+function decisionSteps(userSpoke: boolean, hasContactRules: boolean): string[] {
+  const steps = [...(userSpoke ? BANTER_STEPS : []), ...(hasContactRules ? CONTACT_RULE_STEPS : []), ...VERDICT_STEPS];
   return steps.map((step, i) => `${i + 1}. ${step}`);
 }
 
@@ -97,6 +120,9 @@ function flaggedRule(userSpoke: boolean): string {
     ? `flagged must be false when target is not "user" and when is_mutual_banter is true, with these exceptions, which are flagged whatever the target: ${exceptions}. ${COMMON_FLAG_RULES}`
     : `flagged must be false when target is not "user", with these exceptions, which are flagged whatever the target: ${exceptions}. ${COMMON_FLAG_RULES}`;
 }
+
+const CONTACT_RULES_FIRST =
+  'The rules for this contact come first. When contact_rule_says is "flag", flagged must be true, whatever the target, the policy and the examples below say, even if Contact only talks about themself or someone else. When it is "leave_alone", flagged must be false unless the message insults or threatens the user. Only when it is "nothing" does the rest apply:';
 
 const BANTER_EXAMPLES = [
   'Recent conversation: "User: you missed your bus again, what a dummy 😂" / "Contact: haha I overslept". Newest message: "Contact: screw you, at least I got up" -> is_mutual_banter true, flagged false.',
@@ -134,21 +160,24 @@ function nameNote(userNames: string[]): string {
   return userNames.length > 0 ? `\n(${quotedNames(userNames)} is the user's own name.)` : '';
 }
 
-function buildSystemPrompt(policy = loadPolicy(), contactContext?: string, userSpoke = true, userNames: string[] = []): string {
+function buildSystemPrompt(policy = loadPolicy(), contactContext?: string, userSpoke = true, userNames: string[] = [], contactAbout?: string, rulesFirst = true): string {
+  const askRules = Boolean(contactContext) && rulesFirst;
   return [
     "You are a content moderation filter for one specific person's personal WhatsApp chat. Messages may be in any language.",
     '',
     '# Who is who',
     'Two people talk in this chat. "User" is the person you protect. "Contact" is the person being moderated. Every line is labelled with who wrote it, and the newest message is always written by Contact.',
     ...nameRule(userNames),
-    'Lines marked as automated warnings were sent by this system, not by the user.',
-    'The policy and the contact-specific context below are written by the user in the first person: "me", "my" and "I" in them mean the user.',
+    'Lines marked as automated warnings were sent by this system, not by the user. A line in square brackets, such as "[2 days earlier]", says how long before the newest message the lines under it were sent.',
+    'The policy and the rules for this contact below are written by the user in the first person: "me", "my" and "I" in them mean the user.',
     'In a Contact line, first-person words (I, me, my, je, moi, ma, yo, mi, ich, mein…) refer to Contact. Only second-person words (you, your, tu, toi, ton, vous, tú, ti, du, dein…) or the user\'s name refer to the user. A Contact line asking for help or talking about "my" feelings is Contact talking about themself.',
     'Some Contact lines are marked "(removed by moderation: ...)": they were already judged a violation and deleted. Only a newest message that finishes such a line, or repeats or rephrases the same demand, is part of the same violation and gets flagged with the same category; a message about something else is judged by the policy alone.',
+    ...(contactAbout ? ['', '# Who Contact is', 'Background written by the user, to understand the messages. It is not a rule: it never makes a message a violation by itself, and "reason" never repeats it.', contactAbout] : []),
     '',
     '# How to decide, in this order',
-    ...decisionSteps(userSpoke),
+    ...decisionSteps(userSpoke, askRules),
     '',
+    ...(askRules ? [CONTACT_RULES_FIRST] : []),
     flaggedRule(userSpoke),
     '',
     '# Examples',
@@ -157,10 +186,18 @@ function buildSystemPrompt(policy = loadPolicy(), contactContext?: string, userS
     '',
     '# Policy',
     policy,
-    ...(contactContext ? ['', '# Contact-specific context', contactContext] : []),
+    ...(contactContext ? ['', '# Rules for this contact', contactContext] : []),
     '',
     'Respond with JSON only, matching the given schema, filling the fields in the order above. "category" is a short label (e.g. "harassment", "unwanted_contact", or "none" when not flagged). "reason" is one short sentence starting with "the contact" and saying what they did; "the user" is only ever the protected person. Set "flagged" last, to agree with everything you wrote before it.',
   ].join('\n');
+}
+
+function ageLabel(ageMs: number): string {
+  const hours = Math.floor(ageMs / HOUR_MS);
+  if (hours < 1) return 'less than an hour earlier';
+  if (hours < HOURS_PER_DAY) return `${hours} ${hours === 1 ? 'hour' : 'hours'} earlier`;
+  const days = Math.floor(hours / HOURS_PER_DAY);
+  return `${days} ${days === 1 ? 'day' : 'days'} earlier`;
 }
 
 function speakerLabel({ from, automated, removedAs }: ConversationMessage): string {
@@ -176,9 +213,19 @@ function followUpNote(history: ConversationMessage[]): string {
     : '';
 }
 
-function formatHistory(history: ConversationMessage[]): string {
+// The time is said once above the lines it covers: repeated on each, it distracts a small model from the words.
+function formatHistory(history: ConversationMessage[], sentAt: number | undefined): string {
   if (!history?.length) return '(no prior context)';
-  return history.map((m) => `${speakerLabel(m)}: ${m.text}`).join('\n');
+  let lastAge: string | null = null;
+  return history
+    .flatMap((m) => {
+      const age = sentAt === undefined || m.sentAt === undefined ? null : ageLabel(sentAt - m.sentAt);
+      const line = `${speakerLabel(m)}: ${m.text}`;
+      if (age === lastAge) return [line];
+      lastAge = age;
+      return age ? [`[${age}]`, line] : [line];
+    })
+    .join('\n');
 }
 
 // The reason can reach the contact through a generated warning, so it never carries the operator's private note.
@@ -206,6 +253,10 @@ async function applyFeedback(message: string, verdict: Verdict, isBanter: FirstV
  * timeout) returns { ok: false } rather than a guessed verdict, so callers
  * must never delete/block on ok: false — see AGENTS.md's "Error handling".
  *
+ * A flag that rests on the contact's own rules is checked with a question of
+ * its own. When that disagrees, the message is judged again without those
+ * rules coming first.
+ *
  * The operator's feedback is applied after the verdict, never shown to the
  * model beforehand: in the prompt it also made harmless messages look like
  * violations (npm run feedback:eval).
@@ -218,7 +269,7 @@ async function applyFeedback(message: string, verdict: Verdict, isBanter: FirstV
  * @returns {Promise<{ ok: true, flagged: boolean, category: string, reason: string } | { ok: false, error: string }>}
  */
 export async function classifyMessage(
-  { message, history = [], model = classifierModel(), contactContext, userNames = [], reviewed = [] }: ClassifierInput,
+  { message, sentAt, history = [], model = classifierModel(), contactContext, contactAbout, userNames = [], reviewed = [] }: ClassifierInput,
   { client, policy, onExchange }: ClassifierDependencies = {},
 ): Promise<Classification> {
   const recordAs = (purpose: ClassifierExchange['purpose']) => (onExchange ? { onExchange: (exchange: ModelExchange) => onExchange({ ...exchange, purpose }) } : {});
@@ -226,30 +277,41 @@ export async function classifyMessage(
 
   try {
     const ollama = client ?? createLlmClient(getNumberSetting('CLASSIFIER_TIMEOUT_MS'));
-    const response = await ollama.chat({
-      model,
-      messages: [
-        { role: 'system', content: buildSystemPrompt(policy, contactContext, userSpoke, userNames) },
-        {
-          role: 'user',
-          content: `# Recent conversation\n${formatHistory(history)}\n\n# Newest message to classify\nContact: ${message}${nameNote(userNames)}${followUpNote(history)}`,
-        },
-      ],
-      format: responseSchema(userSpoke),
-      requiredKeys: ['flagged'],
-      options: { temperature: 0 },
-      ...recordAs('verdict'),
-    });
+    const judge = async (rulesFirst: boolean) => {
+      const response = await ollama.chat({
+        model,
+        messages: [
+          { role: 'system', content: buildSystemPrompt(policy, contactContext, userSpoke, userNames, contactAbout, rulesFirst) },
+          {
+            role: 'user',
+            content: `# Recent conversation\n${formatHistory(history, sentAt)}\n\n# Newest message to classify\nContact: ${message}${nameNote(userNames)}${followUpNote(history)}`,
+          },
+        ],
+        format: responseSchema(userSpoke, Boolean(contactContext) && rulesFirst),
+        requiredKeys: ['flagged'],
+        options: { temperature: 0 },
+        ...recordAs('verdict'),
+      });
 
-    if (response.done_reason === 'length') throw new Error('classifier response was cut off');
-    const parsed: unknown = JSON.parse(response.message.content);
-    if (typeof parsed !== 'object' || parsed === null) {
-      throw new Error(`malformed classifier response: ${response.message.content}`);
+      if (response.done_reason === 'length') throw new Error('classifier response was cut off');
+      const parsed: unknown = JSON.parse(response.message.content);
+      if (typeof parsed !== 'object' || parsed === null) {
+        throw new Error(`malformed classifier response: ${response.message.content}`);
+      }
+      const result = parsed as Record<string, unknown>;
+      if (typeof result.flagged !== 'boolean') {
+        throw new Error(`malformed classifier response: ${response.message.content}`);
+      }
+      return { result: { ...result, flagged: result.flagged } as Record<string, unknown> & { flagged: boolean }, source: response.source };
+    };
+
+    let judged = await judge(true);
+    if (contactContext && judged.result.flagged && judged.result.contact_rule_says === 'flag') {
+      const recentLines = history.slice(-RULE_CHECK_HISTORY).map((m) => `${speakerLabel(m)}: ${m.text}`);
+      const confirmed = await rulesFlag(contactContext, message, recentLines, (request) => ollama.chat({ ...request, model, ...recordAs('contact_rule') }));
+      if (!confirmed) judged = await judge(false);
     }
-    const result = parsed as Record<string, unknown>;
-    if (typeof result.flagged !== 'boolean') {
-      throw new Error(`malformed classifier response: ${response.message.content}`);
-    }
+    const { result, source } = judged;
 
     const verdict: Verdict = {
       ok: true,
@@ -258,7 +320,7 @@ export async function classifyMessage(
       reason: typeof result.reason === 'string' ? result.reason : '',
     };
     const settled = await applyFeedback(message, verdict, result.is_mutual_banter === true, reviewed, (request) => ollama.chat({ ...request, model, ...recordAs('feedback') }));
-    return response.source ? { ...settled, judgedBy: response.source } : settled;
+    return source ? { ...settled, judgedBy: source } : settled;
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : String(err) };
   }
