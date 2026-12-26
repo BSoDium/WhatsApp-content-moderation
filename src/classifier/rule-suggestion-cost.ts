@@ -11,7 +11,7 @@ export interface SuggestionCost {
 
 // Measured on real runs: the classifier's instructions, a short conversation and the answer, without the rules.
 const TOKENS_PER_REQUEST = 1800;
-const TOKENS_PER_RULE_CHECK = 300;
+const TOKENS_PER_RULE_CHECK = 450;
 const CHARACTERS_PER_TOKEN = 4;
 
 /**
