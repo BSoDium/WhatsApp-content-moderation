@@ -2049,14 +2049,15 @@ Main actions (Save, Unblock) are `GlassActionPill`, a solid capsule that does
 swell. The kit's own action button splits a droplet off for its icon, which is
 more show than a settings form needs.
 
-Selects are `GlassSelect`, built on the kit's popup (`glass-popup.tsx`, same upstream
-commit), because the kit's own select is a 48 px form field with its label on top. The
-popup takes no `optics`, so two things stand in for them: `data-glass-fill` makes the
-list nearly opaque in the capsule's colour, and a flat capsule covers the glass
-beneath the label, whose shading looks pressed in on white. The glass shows where the
-list swells out of the capsule. The choice between this machine and an online service
-is a `SegmentedChoice` instead: it decides who gets to read the messages, so both
-answers are in view.
+Selects are `GlassSelect`: a `GlassPill` that grows into its list, in the same glass
+as the tabs and the profile menu. The kit's popup was tried first. It takes no
+`optics`, so its own shadow and rim showed as a second outline, and it brings the
+options in one by one after the glass, which took about a second on a slow device.
+Here the glass and the list are on screen together, within about a quarter of a
+second. The list lies over its capsule, so a mouse button let go where it was pressed
+chooses nothing. The choice between this machine and an online service is a
+`SegmentedChoice` instead: it decides who gets to read the messages, so both answers
+are in view.
 
 The profile menu is `GlassMorph`, not the kit's popover. The popover hands over
 between the control's glass and the panel's, so the contents vanish, an empty

@@ -7,6 +7,7 @@ import { matchesQuery, matchingNumber, namesakeFinder, numberLabel } from '@/lib
 import { FLOATING_SURFACE } from '@/lib/floatingCard';
 import type { Contact } from '@/lib/types';
 import { cn } from '@/lib/utils';
+import { ChoiceCapsule } from './ChoiceCapsule';
 import { ContactAvatar } from './ContactAvatar';
 import { SearchField } from './SearchField';
 
@@ -33,13 +34,12 @@ export function ContactFilter({ contacts, value, onValueChange }: ContactFilterP
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger
-        aria-label={`Filter by contact: ${chosenName}`}
-        className={cn(CHOICE_CAPSULE, 'w-full sm:w-44')}
-      >
-        <span className="truncate">{chosenName}</span>
-        <ChevronsUpDown className="size-3.5 shrink-0 stroke-[2.4] text-foreground/60" aria-hidden="true" />
-      </PopoverTrigger>
+      <ChoiceCapsule className="w-full sm:w-44">
+        <PopoverTrigger data-glass-skip="" aria-label={`Filter by contact: ${chosenName}`} className={CHOICE_CAPSULE}>
+          <span className="truncate">{chosenName}</span>
+          <ChevronsUpDown className="size-3.5 shrink-0 stroke-[2.4] text-foreground/60" aria-hidden="true" />
+        </PopoverTrigger>
+      </ChoiceCapsule>
       {/* One height for every search, or it would shrink and switch sides of its button while in use. */}
       <PopoverContent
         ref={contentRef}

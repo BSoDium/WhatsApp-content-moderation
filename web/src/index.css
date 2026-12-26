@@ -172,6 +172,13 @@
 }
 
 /* Moves a mask three times as wide as its element, whose light starts and ends out of sight. */
+/* Changes nothing: an element that is removed after its last animation stays for as long as this runs. */
+@keyframes stay {
+  to {
+    outline-offset: 0;
+  }
+}
+
 @keyframes sweep-light {
   from {
     mask-position: 100% 0;
