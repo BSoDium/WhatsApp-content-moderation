@@ -3,15 +3,18 @@ import { Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverDescription, PopoverTitle, PopoverTrigger } from '@/components/ui/popover';
+import { FLOATING_CARD } from '@/lib/floatingCard';
 import { isRemoved, isUndoPending, mistakePrompt, undoTitle } from '@/lib/feedback';
 import { trackSave } from '@/lib/saveFeedback';
 import type { AuditLogEntry } from '@/lib/types';
 import { useFrozenWhile } from '@/lib/useFrozenWhile';
 import { cn } from '@/lib/utils';
 import { FieldNote } from './FieldNote';
+import { SmoothHeight } from './SmoothHeight';
 import { UndoSummary } from './UndoSummary';
 
 const MAX_NOTE_LENGTH = 500;
+const CONTROL_HEIGHT = 'h-9 pointer-coarse:h-11';
 
 interface MistakePopoverProps {
   entry: AuditLogEntry;
@@ -25,6 +28,7 @@ interface MistakePopoverProps {
 
 /** Tells Curtain a verdict was wrong. For a removed message it then stays open to show what was undone. */
 export function MistakePopover({ trigger, entry, ...props }: MistakePopoverProps) {
+  const prompt = mistakePrompt(entry);
   const [open, setOpen] = useState(false);
   // Each opening starts afresh, even one that interrupts the closing animation.
   const [visit, setVisit] = useState(0);
@@ -43,15 +47,17 @@ export function MistakePopover({ trigger, entry, ...props }: MistakePopoverProps
         collisionPadding={16}
         // Without it the popover stays afloat over the header once its row has scrolled away.
         hideWhenDetached
-        aria-label={undo ? undoTitle(undo) : mistakePrompt(entry).title}
-        className="w-80 max-w-[calc(100vw-2rem)] gap-3 rounded-2xl p-4"
+        aria-label={undo ? undoTitle(undo) : (props.marked && prompt.markedTitle) || prompt.title}
+        className={cn('w-80 max-w-[calc(100vw-2rem)]', FLOATING_CARD)}
         // Focusing the note would bring up a phone's keyboard over the text.
         onOpenAutoFocus={(event) => {
           event.preventDefault();
           (event.currentTarget as HTMLElement).focus();
         }}
       >
-        <MistakeContent key={visit} entry={entry} onClose={() => setOpen(false)} {...props} />
+        <SmoothHeight key={visit}>
+          <MistakeContent entry={entry} onClose={() => setOpen(false)} {...props} />
+        </SmoothHeight>
       </PopoverContent>
     </Popover>
   );
@@ -60,9 +66,9 @@ export function MistakePopover({ trigger, entry, ...props }: MistakePopoverProps
 // Dimmed rather than disabled while it works, because a disabled button drops the keyboard focus.
 function ActionButton({ working, busy, className, children, ...props }: ComponentProps<typeof Button> & { working: boolean; busy: boolean }) {
   return (
-    <Button className={cn('rounded-full', busy && 'pointer-events-none opacity-50', className)} aria-disabled={busy} {...props}>
-      {working && <Loader2 className="animate-spin" aria-hidden="true" />}
-      {children}
+    <Button className={cn('relative rounded-full', CONTROL_HEIGHT, busy && 'pointer-events-none opacity-50', className)} aria-disabled={busy} {...props}>
+      {working && <Loader2 className="absolute animate-spin" strokeWidth={2.5} aria-hidden="true" />}
+      <span className={cn('transition-opacity', working && 'opacity-0')}>{children}</span>
     </Button>
   );
 }
@@ -129,17 +135,17 @@ function MistakeContent({ entry: latestEntry, marked: latestMarked, onSubmit, on
       <p className="text-xs leading-4 text-muted-foreground">{error}</p>
     </FieldNote>
   );
-  const { title, description, submitLabel } = mistakePrompt(entry);
+  const { title, markedTitle, description, submitLabel } = mistakePrompt(entry);
 
   return (
     <div ref={rootRef} className="flex flex-col gap-3">
       <div className="flex flex-col gap-1">
         {/* One element throughout, so that a screen reader reads out the change to "Message restored". */}
-        <PopoverTitle role="status">{undo ? undoTitle(undo) : title}</PopoverTitle>
+        <PopoverTitle role="status">{undo ? undoTitle(undo) : (marked && markedTitle) || title}</PopoverTitle>
         {!undo && <PopoverDescription>{description}</PopoverDescription>}
       </div>
       {undo ? (
-        <>
+        <div className="flex animate-in flex-col gap-3 duration-300 fade-in-0 motion-reduce:animate-none">
           <UndoSummary undo={undo} working={busy === 'submit'} />
           {failure}
           {showsRetry && (
@@ -147,20 +153,20 @@ function MistakeContent({ entry: latestEntry, marked: latestMarked, onSubmit, on
               Try again
             </ActionButton>
           )}
-        </>
+        </div>
       ) : (
         <form onSubmit={handleSubmit} className="flex flex-col gap-3">
-          <Input value={note} maxLength={MAX_NOTE_LENGTH} placeholder="Why? (optional)" aria-label="Why the verdict was wrong, optional" readOnly={busy !== null} onChange={(event) => setNote(event.target.value)} />
+          <Input className={cn('rounded-full px-3.5 pointer-coarse:px-4', CONTROL_HEIGHT)} value={note} maxLength={MAX_NOTE_LENGTH} placeholder="Why? (optional)" aria-label="Why the verdict was wrong, optional" readOnly={busy !== null} onChange={(event) => setNote(event.target.value)} />
           {failure}
-          <div className="flex flex-col gap-1.5">
-            <ActionButton type="submit" working={busy === 'submit'} busy={busy !== null} disabled={marked && note.trim() === (entry.feedback?.note ?? '')}>
-              {marked ? 'Save note' : submitLabel}
-            </ActionButton>
+          <div className="flex gap-2 *:flex-1">
             {marked && (
-              <ActionButton type="button" variant="ghost" working={busy === 'remove'} busy={busy !== null} onClick={() => run('remove', onRemove)}>
+              <ActionButton type="button" variant="secondary" className="dark:bg-foreground/10 dark:hover:bg-foreground/15" working={busy === 'remove'} busy={busy !== null} onClick={() => run('remove', onRemove)}>
                 Remove feedback
               </ActionButton>
             )}
+            <ActionButton type="submit" working={busy === 'submit'} busy={busy !== null} disabled={marked && note.trim() === (entry.feedback?.note ?? '')}>
+              {marked ? 'Save note' : submitLabel}
+            </ActionButton>
           </div>
         </form>
       )}
