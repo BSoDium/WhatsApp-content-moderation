@@ -7,7 +7,7 @@ process.env.DB_PATH = 'data/test-rule-backtest.test.sqlite';
 const { backtestRule } = await import('./rule-backtest.ts');
 const { logMessage } = await import('../store/audit-log.ts');
 const { markCorrection } = await import('../store/corrections.ts');
-const { addMonitored, setContext } = await import('../store/monitored-contacts.ts');
+const { addMonitored, setAbout, setContext } = await import('../store/monitored-contacts.ts');
 
 after(() => {
   for (const ext of ['', '-wal', '-shm']) rmSync(`${process.env.DB_PATH}${ext}`, { force: true });
@@ -127,6 +127,19 @@ test("a global rule is tested as the policy, together with each contact's own co
     { context: 'DRAFT', policy: undefined, reviewed: undefined },
     { context: '', policy: undefined, reviewed: undefined },
   ]);
+});
+
+test("judges with what live moderation knows: the user's name, who the contact is and when it was sent", async () => {
+  const contact = 'bt-known@s.whatsapp.net';
+  addMonitored(contact);
+  setAbout(contact, 'My landlord.');
+  const seen: object[] = [];
+  const recording = (async (input: { contactAbout?: string; userNames?: string[]; sentAt?: number }) => (seen.push(input), PASSED)) as never;
+
+  await backtestRule({ scope: 'contact', currentRule: 'a', candidate: 'b', classify: recording, userNames: ['Tom'], examples: [example(contact, 'one', false, true, 1000)] });
+
+  const [{ contactAbout, userNames, sentAt }] = seen as { contactAbout?: string; userNames?: string[]; sentAt?: number }[];
+  assert.deepEqual({ contactAbout, userNames, sentAt }, { contactAbout: 'My landlord.', userNames: ['Tom'], sentAt: 1000 });
 });
 
 test('an aborted signal stops the backtest before its next message', async () => {

@@ -22,7 +22,7 @@ const logger = createLogger('rule-suggestions');
  * a proxy waits for, and a phone drops the connection when its screen locks.
  * Kept in memory only: a restart loses it and changes nothing else.
  */
-export function createRuleSuggestions({ suggest = suggestRule }: { suggest?: typeof suggestRule } = {}) {
+export function createRuleSuggestions({ suggest = suggestRule, userNames }: { suggest?: typeof suggestRule; userNames?: () => string[] } = {}) {
   let state: RuleSuggestionState | null = null;
   let run: AbortController | null = null;
 
@@ -35,6 +35,7 @@ export function createRuleSuggestions({ suggest = suggestRule }: { suggest?: typ
     const { signal } = thisRun;
     const outcome = await suggest(scope, {
       signal,
+      userNames: userNames?.(),
       onProgress: (checked, total) => {
         if (!signal.aborted) update({ scope, status: 'running', checked, total });
       },

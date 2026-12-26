@@ -14,6 +14,7 @@ export interface BacktestInput {
   currentRule: string;
   candidate: string;
   examples: LabelledExample[];
+  userNames?: string[];
   client?: LlmClient;
   classify?: typeof classifyMessage;
   signal?: AbortSignal;
@@ -72,10 +73,11 @@ export function unlabelledSample(examples: LabelledExample[]): Replayable[] {
  * A message the classifier fails on is counted, never guessed: it is left out
  * of both scores and is never a flip.
  */
-export async function backtestRule({ scope, currentRule, candidate, examples, client, classify = classifyMessage, signal, onProgress }: BacktestInput): Promise<BacktestResult> {
+export async function backtestRule({ scope, currentRule, candidate, examples, userNames, client, classify = classifyMessage, signal, onProgress }: BacktestInput): Promise<BacktestResult> {
   async function flaggedUnder(rule: string, row: Replayable): Promise<boolean | null> {
-    const contactContext = scope === 'contact' ? rule : (getMonitored(row.contactId)?.context ?? undefined);
-    const result = await classify({ message: row.message, history: conversationBefore(row), contactContext }, { client, policy: scope === 'global' ? rule : undefined });
+    const contact = getMonitored(row.contactId);
+    const contactContext = scope === 'contact' ? rule : (contact?.context ?? undefined);
+    const result = await classify({ message: row.message, sentAt: row.createdAt, history: conversationBefore(row), contactContext, contactAbout: contact?.about ?? undefined, userNames }, { client, policy: scope === 'global' ? rule : undefined });
     if (result.ok) return result.flagged;
     if (!signal?.aborted) logger.warn({ auditLogId: row.auditLogId, error: result.error }, 'backtest classification failed');
     return null;

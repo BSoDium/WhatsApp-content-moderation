@@ -1,4 +1,4 @@
-import { createBackgroundLlmClient } from './llm-client.ts';
+import { createSingleModelLlmClient } from './llm-client.ts';
 import { conversationBefore } from './example-context.ts';
 import { loadLabelledExamples } from './labelled-examples.ts';
 import { getPolicyText } from './policy.ts';
@@ -21,6 +21,8 @@ export type RuleSuggestionResult = { ok: true; suggestion: RuleSuggestion } | { 
 interface RuleSuggestionOptions {
   signal: AbortSignal;
   onProgress?: (checked: number, total: number) => void;
+  // What contacts call the user, as live moderation is told.
+  userNames?: string[];
   propose?: typeof proposeRule;
   backtest?: typeof backtestRule;
 }
@@ -36,7 +38,7 @@ const PROPOSER_CONTEXT_MESSAGES = 3;
  * model or a malformed answer returns { ok: false } and leaves every rule as
  * it was.
  */
-export async function suggestRule(scope: string, { signal, onProgress, propose = proposeRule, backtest = backtestRule }: RuleSuggestionOptions): Promise<RuleSuggestionResult> {
+export async function suggestRule(scope: string, { signal, onProgress, userNames, propose = proposeRule, backtest = backtestRule }: RuleSuggestionOptions): Promise<RuleSuggestionResult> {
   const isGlobal = scope === GLOBAL_SCOPE;
   const contact = isGlobal ? undefined : getMonitored(scope);
   if (!isGlobal && !contact) return { ok: false, error: 'This contact is not moderated.' };
@@ -50,6 +52,7 @@ export async function suggestRule(scope: string, { signal, onProgress, propose =
     {
       scope: kind,
       currentRule,
+      about: contact?.about ?? undefined,
       maxLength: isGlobal ? MAX_POLICY_LENGTH : MAX_CONTEXT_LENGTH,
       examples: examples.map((example) => ({
         message: example.message,
@@ -63,7 +66,7 @@ export async function suggestRule(scope: string, { signal, onProgress, propose =
   );
   if (!proposal.ok) return { ok: false, error: `No rule was written: ${proposal.error}` };
 
-  const client = createBackgroundLlmClient({ timeoutMs: getNumberSetting('CLASSIFIER_TIMEOUT_MS') }, signal);
-  const result = await backtest({ scope: kind, currentRule, candidate: proposal.rule, examples, client, signal, onProgress });
+  const client = createSingleModelLlmClient(getNumberSetting('CLASSIFIER_TIMEOUT_MS'), signal);
+  const result = await backtest({ scope: kind, currentRule, candidate: proposal.rule, examples, userNames, client, signal, onProgress });
   return { ok: true, suggestion: { currentRule, candidate: proposal.rule, rationale: proposal.rationale, backtest: result } };
 }
