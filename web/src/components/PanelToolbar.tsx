@@ -24,9 +24,9 @@ interface PanelToolbarProps {
 
 const TABS: { name: PanelName | typeof CONTACTS; label: string; icon: LucideIcon }[] = [
   { name: CONTACTS, label: 'Contacts', icon: Users },
-  { name: 'settings', label: 'Settings', icon: Settings },
-  { name: 'policy', label: 'Policy', icon: FileText },
   { name: 'activity', label: 'Activity', icon: Activity },
+  { name: 'policy', label: 'Policy', icon: FileText },
+  { name: 'settings', label: 'Settings', icon: Settings },
 ];
 
 const TAB_SIZES = {
