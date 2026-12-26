@@ -55,8 +55,8 @@ const COLUMNS: GroupPlan[][] = [
     {
       title: 'AI model',
       main: ['LLM_PROVIDER', 'LLM_BASE_URL', 'LLM_API_KEY', 'LLM_MODEL', 'OLLAMA_MODEL'],
-      more: ['LLM_FALLBACK', 'OLLAMA_MODEL', 'LLM_TIMEOUT_MS', 'CLASSIFIER_TIMEOUT_MS', 'OLLAMA_HOST', 'RULE_PROPOSER_MODEL', 'RULE_PROPOSER_TIMEOUT_MS', 'CLASSIFIER_DEBUG'],
-      moreAbout: 'Time limits, rule suggestions and debugging.',
+      more: ['LLM_BACKUP_MODELS', 'LLM_FALLBACK', 'OLLAMA_MODEL', 'LLM_TIMEOUT_MS', 'CLASSIFIER_TIMEOUT_MS', 'OLLAMA_HOST', 'RULE_PROPOSER_MODEL', 'RULE_PROPOSER_TIMEOUT_MS', 'CLASSIFIER_DEBUG'],
+      moreAbout: 'Backup models, time limits, rule suggestions and debugging.',
     },
   ],
 ];

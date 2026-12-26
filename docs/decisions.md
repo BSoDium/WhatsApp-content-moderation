@@ -2578,6 +2578,12 @@ The local target is a small CPU-only machine, where `llama3.2:3b` is about the l
   It can be turned off, for a machine that can't run a local model. The API has a shorter
   timeout of its own, so a hanging provider doesn't hold a message for the 90 seconds
   local inference may need.
+- **Backup API models are a plain ordered list** (`withModelChain`). A free plan caps each
+  model, so one name alone runs out, and a router's automatic choice may be slow. The
+  list lives in the app, not in the router, so that it works with any API. Which models
+  are good and still free changes monthly and differs between accounts, so none is
+  built in and no online ranking is consulted. They share one time limit, so more
+  backups never make a message wait longer.
 - **A reply is judged on `flagged` alone.** Requiring every field of the schema would drop a
   strong model's verdict over an unused one and ask the weaker model instead. The
   reply must otherwise be that one object and nothing else: one found by searching the text
