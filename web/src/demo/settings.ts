@@ -72,7 +72,16 @@ export const DEMO_SETTINGS: Setting[] = [
     section: 'classifier',
     label: 'API model',
     description:
-      'The model that classifies messages, as the API names it. With FreeLLMAPI, name one fast model, such as gpt-oss-120b: auto and auto:smart can pick one that takes over 40 seconds.',
+      'The model that classifies messages, as the API names it. With FreeLLMAPI, name one fast model, such as gpt-oss-120b, and add backups below: auto and auto:smart can pick one that takes over 40 seconds.',
+    type: 'string',
+    default: '',
+  }),
+  setting({
+    key: 'LLM_BACKUP_MODELS',
+    section: 'classifier',
+    label: 'Backup API models',
+    description:
+      'Asked in this order when the API model gives no answer, for example because its free limit is used up. Separate them with commas. With FreeLLMAPI, end with auto, which covers every other model you have.',
     type: 'string',
     default: '',
   }),
@@ -80,7 +89,7 @@ export const DEMO_SETTINGS: Setting[] = [
     key: 'LLM_TIMEOUT_MS',
     section: 'classifier',
     label: 'API time limit',
-    description: 'How long to wait for an answer. After this, the local model takes over if it is a backup.',
+    description: 'How long to wait for an answer, shared by the API model and its backups. After this, the local model takes over if it is a backup.',
     type: 'int',
     default: '45000',
     min: 1,

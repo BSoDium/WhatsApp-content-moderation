@@ -75,6 +75,27 @@ export const StrikesAndBlocked: Story = {
   },
 };
 
+export const LastStrike: Story = {
+  args: {
+    ...Moderated.args,
+    entry: { ...FIXTURE_ROSTER[0], callNuisance: { ...FIXTURE_ROSTER[0].callNuisance, strikeCount: 0 } },
+  },
+};
+
+export const CallStrikes: Story = {
+  args: {
+    ...Moderated.args,
+    entry: { ...FIXTURE_ROSTER[0], strikeCount: 0 },
+  },
+};
+
+export const StrikesWithoutBlocking: Story = {
+  args: {
+    ...Moderated.args,
+    entry: { ...FIXTURE_ROSTER[0], escalationEnabled: false },
+  },
+};
+
 export const BlockedWithoutEnd: Story = {
   args: {
     contact: FIXTURE_CONTACTS[0],

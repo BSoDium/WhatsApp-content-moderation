@@ -1,5 +1,6 @@
 import { Cloud, HardDrive } from 'lucide-react';
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover';
+import { FLOATING_CARD } from '@/lib/floatingCard';
 import { sourceDetails, sourceLabel } from '@/lib/modelSource';
 import type { ModelSource } from '@/lib/types';
 import { cn } from '@/lib/utils';
@@ -21,10 +22,10 @@ export function ModelSourceLabel({ source, className }: { source: ModelSource; c
         aria-label={`Judged by ${label}`}
         title={model}
       >
-        <Icon className="size-3 shrink-0" aria-hidden="true" />
+        <Icon className="size-3.5 shrink-0" strokeWidth={2.25} aria-hidden="true" />
         <span className="truncate">{label}</span>
       </PopoverTrigger>
-      <PopoverContent align="start" collisionPadding={16} hideWhenDetached aria-label="Which model judged this message" className="w-72 max-w-[calc(100vw-2rem)] gap-3 rounded-2xl p-4">
+      <PopoverContent align="start" collisionPadding={16} hideWhenDetached aria-label="Which model judged this message" className={cn('w-72 max-w-[calc(100vw-2rem)]', FLOATING_CARD)}>
         <div className="flex flex-col gap-0.5">
           <p className="text-xs text-muted-foreground">Judged by</p>
           <PopoverTitle className="break-words">{model}</PopoverTitle>

@@ -19,6 +19,8 @@ export function isRemoved({ action }: AuditLogEntry): boolean {
 
 export interface MistakePrompt {
   title: string;
+  // Once the entry is marked. A restored message shows its undo instead.
+  markedTitle?: string;
   description: string;
   submitLabel: string;
 }
@@ -28,7 +30,7 @@ const RESTORE_TITLE = 'Restore this message?';
 
 /** What the thumbs-down of an entry says and does. */
 export function mistakePrompt(entry: AuditLogEntry): MistakePrompt {
-  if (!entry.flagged) return { title: 'Did Curtain miss this?', description: `${LEARNS} The message stays, and nothing is sent.`, submitLabel: 'Should have been removed' };
+  if (!entry.flagged) return { title: 'Did Curtain miss this?', markedTitle: 'Marked as missed', description: `${LEARNS} The message stays, and nothing is sent.`, submitLabel: 'Should have been removed' };
   if (entry.action === 'warn_failed') {
     return { title: RESTORE_TITLE, description: 'WhatsApp can’t put it back, so its text goes to your own chat.', submitLabel: 'Restore message' };
   }
@@ -39,7 +41,7 @@ export function mistakePrompt(entry: AuditLogEntry): MistakePrompt {
       submitLabel: 'Restore message',
     };
   }
-  return { title: 'Was this message fine?', description: `${LEARNS} It was never removed, so there is nothing to undo.`, submitLabel: 'Should have passed' };
+  return { title: 'Was this message fine?', markedTitle: 'Marked as fine', description: `${LEARNS} It was never removed, so there is nothing to undo.`, submitLabel: 'Should have passed' };
 }
 
 export interface UndoLine {

@@ -1,4 +1,3 @@
-import { cn } from '@/lib/utils';
 import type { SaveButtonState } from '@/lib/useSaveButton';
 import { GlassActionPill } from './GlassActionPill';
 
@@ -16,7 +15,7 @@ export function SaveButton({ state, canSave, onClick }: SaveButtonProps) {
   const answering = state === 'saving' || (state === 'saved' && !canSave);
   return (
     <>
-      <GlassActionPill disabled={answering || !canSave} aria-busy={state === 'saving'} onClick={onClick} className={cn(answering && 'disabled:opacity-100')}>
+      <GlassActionPill disabled={!canSave} answering={answering} aria-busy={state === 'saving'} onClick={onClick}>
         {state === 'saved' && canSave ? LABELS.idle : LABELS[state]}
       </GlassActionPill>
       <span role="status" className="sr-only">

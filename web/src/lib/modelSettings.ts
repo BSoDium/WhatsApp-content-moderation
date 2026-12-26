@@ -3,7 +3,7 @@ import type { Setting } from './types';
 
 export type LlmProvider = 'ollama' | 'openai';
 
-export const API_SETTINGS = ['LLM_BASE_URL', 'LLM_API_KEY', 'LLM_MODEL', 'LLM_TIMEOUT_MS', 'LLM_FALLBACK'];
+export const API_SETTINGS = ['LLM_BASE_URL', 'LLM_API_KEY', 'LLM_MODEL', 'LLM_BACKUP_MODELS', 'LLM_TIMEOUT_MS', 'LLM_FALLBACK'];
 
 // Settings whose value is an Ollama model name; `inheritsClassifier` ones may be blank, meaning "use the classifier model".
 export const MODEL_SETTINGS: Record<string, { inheritsClassifier: boolean }> = {
