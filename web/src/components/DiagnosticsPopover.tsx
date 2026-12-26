@@ -14,6 +14,7 @@ import type { ServerStatus, SignedInUser as SignedInUserData, WhatsAppStatus } f
 import { useMediaQuery } from '@/lib/useMediaQuery';
 import { useNow } from '@/lib/useNow';
 import { useServerStatus } from '@/lib/useServerStatus';
+import { TITLE_BAR_MORPH } from '@/lib/paneMotion';
 import { cn } from '@/lib/utils';
 
 const CLOCK_TICK_MS = 1000;
@@ -24,7 +25,7 @@ interface DiagnosticsPopoverProps {
   user: SignedInUserData | null;
   lastRefreshedAt: number | null;
   streamLive: boolean;
-  // In an installed app's title bar, where the pill has to line up with the window buttons.
+  // In an installed app's title bar, where the pill has to stay level with the window buttons.
   compact?: boolean;
 }
 
@@ -144,7 +145,7 @@ export function DiagnosticsPopover(props: DiagnosticsPopoverProps) {
       align={isDesktop ? 'start' : 'end'}
       triggerLabel={props.user ? `${props.user.name} — session and diagnostics` : 'Direct connection, not access-restricted — session and diagnostics'}
       pill={
-        <span className={cn('flex min-w-0 items-center', props.compact ? 'h-8 px-1 pr-3' : 'h-12 px-1 lg:pr-5 lg:@max-[29rem]/header:pr-1')}>
+        <span className={cn('flex min-w-0 items-center', TITLE_BAR_MORPH, props.compact ? 'h-10 px-1 lg:pr-3.5 lg:@max-[35rem]/header:pr-1' : 'h-12 px-1 lg:pr-5 lg:@max-[29rem]/header:pr-1')}>
           {props.user ? <SignedInUser user={props.user} compact={props.compact} /> : <DirectConnection compact={props.compact} />}
         </span>
       }

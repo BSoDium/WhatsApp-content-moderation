@@ -2232,8 +2232,12 @@ width hook went with it.
   discard it, but nobody expects switching tabs to.
 - The `openPanel` query parameter keeps its name so existing links still work.
 - A page opened over a contact is laid out at its final width from the first frame
-  (`--page-width`), and the moving pane uncovers it. Following the pane instead wrapped
-  the long Settings descriptions again on every frame, about 20 layouts in half a second.
+  (`--page-width`), because following the pane wrapped the long Settings descriptions
+  again on every frame, about 20 layouts in half a second. Having the pane uncover it
+  looked abrupt, so it now waits out of sight behind ghosts (`GhostSwap`): shapes
+  without text that do follow the pane. They give way after 400 ms, when the pane has
+  covered 98% of its way. Activity's tiles follow the pane themselves, and stay where
+  they were on the Contacts page. Switching tabs with no contact open shows no ghosts.
 
 ## Two contact columns on wide screens
 
@@ -2322,10 +2326,18 @@ draw the page under the window buttons. Without it the installed app has an empt
 title bar above a header that already looks like one. Safari has no equivalent and
 keeps its own title bar.
 
-- **From 1024 px the profile pill and the tabs sit in the title bar**, in a slimmer
-  size, because the bar is shorter than the pills. `web/src/lib/titleBar.ts` moves an
-  end of the row in only when it would run under the window buttons, so the row stays
-  in line with the content wherever it can.
+- **From 1024 px the profile pill and the tabs sit in the title bar**.
+  `web/src/lib/titleBar.ts` moves an end of the row in only when it would run under the
+  window buttons, so the row stays in line with the content wherever it can.
+- **The pills are 40 px tall, taller than the bar itself allows.** At 32 px they fitted
+  it but looked shrunk. Only the sides of the bar are taken by the window buttons, so
+  the row may hang below it, 6 px below the buttons' centre on a Mac. The area that
+  drags the window grows with it. Text and icons keep their normal size, and the
+  profile shows one line, since two would touch the pill's edges.
+- **The header changes size and place as one when the title bar is switched on or
+  off.** The row moves with Motion and the pills resize with CSS transitions of the
+  same time and curve (`paneMotion.ts`), only during the switch, or they would trail
+  behind a window being resized.
 - **Narrower windows and the contact pane start below the bar.** Their top corners
   hold a page title and a back button, not a toolbar.
 - **The free area is read in JavaScript, not from `env(titlebar-area-*)`**, because
