@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { Input } from '@/components/ui/input';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { amountIn, DURATION_UNITS, naturalUnit, toMs, type DurationUnit } from '@/lib/durationUnits';
+import { GlassSelect } from './GlassSelect';
+
+const UNIT_OPTIONS = DURATION_UNITS.map(({ name }) => ({ value: name, label: name }));
 
 interface DurationInputProps {
   label: string;
@@ -68,18 +70,7 @@ export function DurationInput({ label, ms, disabled, invalid, describedBy, onEdi
         }}
         onBlur={() => void commit()}
       />
-      <Select value={unit} disabled={disabled} onValueChange={(next) => changeUnit(next as DurationUnit)}>
-        <SelectTrigger className="w-26 bg-background sm:w-28" aria-label={`${label}, unit`}>
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          {DURATION_UNITS.map(({ name }) => (
-            <SelectItem key={name} value={name}>
-              {name}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+      <GlassSelect label={`${label}, unit`} value={unit} options={UNIT_OPTIONS} disabled={disabled} className="w-27" onValueChange={(next) => changeUnit(next as DurationUnit)} />
     </div>
   );
 }

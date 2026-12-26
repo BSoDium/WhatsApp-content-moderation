@@ -81,6 +81,8 @@ diff in this repo.
   plain CSS at rest and only mounts a glass canvas (`SwitchLens`) while it is
   pressed, dragged or moving. A `GlassSwitch` per row would keep a canvas each
   and block scrolling from a touch that starts on it.
+  Choose from a list with `GlassSelect`, never a plain select: its list swells out of the
+  capsule on the kit's popup. Capsules (`CHOICE_CAPSULE`) are for choosing, rectangles for typing.
   Put clear glass on the page through `GlassPill` (`GlassMorph` when it opens
   into a panel) and main actions on `GlassActionPill`. Looks live in
   `web/src/lib/glassLook.ts`: one hairline and no kit lighting, which turns grey

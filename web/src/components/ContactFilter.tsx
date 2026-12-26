@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type UIEvent } from 'react';
 import { Command } from 'cmdk';
-import { Check, ChevronDown, UsersRound } from 'lucide-react';
+import { Check, ChevronsUpDown, UsersRound } from 'lucide-react';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { CHOICE_CAPSULE } from '@/lib/choiceCapsule';
 import { matchesQuery, matchingNumber, namesakeFinder, numberLabel } from '@/lib/contact';
 import { FLOATING_SURFACE } from '@/lib/floatingCard';
 import type { Contact } from '@/lib/types';
@@ -34,10 +35,10 @@ export function ContactFilter({ contacts, value, onValueChange }: ContactFilterP
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
         aria-label={`Filter by contact: ${chosenName}`}
-        className="flex h-8 w-full min-w-0 cursor-pointer items-center justify-between gap-1.5 rounded-lg border border-input bg-transparent pr-2 pl-2.5 text-sm transition-colors outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 sm:w-44 dark:bg-input/30 dark:hover:bg-input/50"
+        className={cn(CHOICE_CAPSULE, 'w-full sm:w-44')}
       >
         <span className="truncate">{chosenName}</span>
-        <ChevronDown className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+        <ChevronsUpDown className="size-3.5 shrink-0 stroke-[2.4] text-foreground/60" aria-hidden="true" />
       </PopoverTrigger>
       {/* One height for every search, or it would shrink and switch sides of its button while in use. */}
       <PopoverContent
