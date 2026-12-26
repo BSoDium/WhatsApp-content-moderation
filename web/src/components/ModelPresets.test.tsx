@@ -53,6 +53,15 @@ describe('ModelPresets', () => {
     expect(chosen()).toBe('gpt-oss-120b,qwen3.8-27b,auto');
   });
 
+  it('can be made your own before anything is changed, and back', () => {
+    show(<Settings initial={['gpt-oss-120b', 'qwen3.8-27b', 'auto']} />);
+    press('Your own');
+    expect(choice('Your own')?.getAttribute('aria-checked')).toBe('true');
+    expect(chosen()).toBe('gpt-oss-120b,qwen3.8-27b,auto');
+    press('Balanced');
+    expect(choice('Balanced')?.getAttribute('aria-checked')).toBe('true');
+  });
+
   it('shows nothing for a service whose models it does not know', () => {
     show(<Settings initial={[]} offered={['my-model', 'other-model']} />);
     expect(page.querySelector('button')).toBeNull();

@@ -14,32 +14,39 @@ interface ModelPresetsProps {
   onChange: (models: string[]) => void;
 }
 
-/** Ready-made model lists for someone who doesn't know the models. A list made by hand stays one of the choices, so trying a preset never loses it. */
+/** Ready-made model lists for someone who doesn't know the models. The person's own list is always one of the choices: trying a preset never loses it, and no card appears above the rows while they are being edited. */
 export function ModelPresets({ models, offered, onChange }: ModelPresetsProps) {
+  // Chosen before anything was changed, when the list still matches a preset.
+  const [makingOwn, setMakingOwn] = useState(false);
   const [remembered, setRemembered] = useState(readOwnChain);
   const presets = presetsFrom(offered);
   if (presets.length === 0) return null;
 
+  const isPreset = (list: string[]) => presets.some((preset) => isSameChain(preset.models, list));
   const current = presets.find((preset) => isSameChain(preset.models, models));
-  const isOwn = current === undefined && models.length > 0;
-  const own = isOwn ? models : remembered;
-  const hasOwn = own.length > 0 && !presets.some((preset) => isSameChain(preset.models, own));
-  const choices = hasOwn ? [...presets, { id: OWN, title: 'Your own', description: 'The list you put together yourself.', models: own }] : presets;
+  const isOwn = makingOwn || (current === undefined && models.length > 0);
+  const choices = [...presets, { id: OWN, title: 'Your own', description: 'Pick the models and their order yourself.' }];
 
   function choose(id: string): void {
-    const choice = choices.find((other) => other.id === id);
-    if (!choice) return;
-    if (isOwn) {
+    if (id === OWN) {
+      setMakingOwn(true);
+      if (remembered.length > 0 && !isPreset(remembered)) onChange(remembered);
+      return;
+    }
+    const preset = presets.find((other) => other.id === id);
+    if (!preset) return;
+    if (models.length > 0 && !isPreset(models)) {
       setRemembered(models);
       rememberOwnChain(models);
     }
-    onChange(choice.models);
+    setMakingOwn(false);
+    if (preset !== current) onChange(preset.models);
   }
 
   return (
     <ToggleGroup.Root
       type="single"
-      value={current?.id ?? (isOwn ? OWN : '')}
+      value={isOwn ? OWN : (current?.id ?? '')}
       aria-label="Ready-made lists"
       // Pressing the current choice again would clear it.
       onValueChange={(id) => id !== '' && choose(id)}
