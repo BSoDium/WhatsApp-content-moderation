@@ -3,7 +3,7 @@ import { expect, fn, userEvent, within } from 'storybook/test';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { Textarea } from '@/components/ui/textarea';
 import { withMockApi } from '../../.storybook/withMockApi';
-import { FIXTURE_RULE_SUGGESTION } from '@/lib/fixtures';
+import { FIXTURE_RULE_SUGGESTION, FIXTURE_RULE_WRITING, fixtureRuleTesting } from '@/lib/fixtures';
 import type { RuleSuggestion, RuleSuggestionStatus } from '@/lib/types';
 import { SuggestRule } from './SuggestRule';
 
@@ -21,7 +21,7 @@ function withStatus({ apiHost = null, estimate = null, suggestion }: Partial<Rul
       method: 'POST',
       match: PATH,
       bodyFn: () => {
-        current = { scope: 'global', status: 'running', checked: 0, total: 0 };
+        current = { scope: 'global', ...FIXTURE_RULE_WRITING };
         return body();
       },
     },
@@ -70,15 +70,15 @@ export const SentToAnApi: Story = {
 };
 
 export const Writing: Story = {
-  decorators: [withStatus({ suggestion: { scope: 'global', status: 'running', checked: 0, total: 0 } })],
+  decorators: [withStatus({ suggestion: { scope: 'global', ...FIXTURE_RULE_WRITING } })],
 };
 
 export const Testing: Story = {
-  decorators: [withStatus({ suggestion: { scope: 'global', status: 'running', checked: 11, total: 32 } })],
+  decorators: [withStatus({ suggestion: { scope: 'global', ...fixtureRuleTesting(5) } })],
 };
 
 export const RunningElsewhere: Story = {
-  decorators: [withStatus({ suggestion: { scope: 'someone@s.whatsapp.net', status: 'running', checked: 3, total: 20 } })],
+  decorators: [withStatus({ suggestion: { scope: 'someone@s.whatsapp.net', ...fixtureRuleTesting(3) } })],
 };
 
 export const WaitingElsewhere: Story = {
@@ -86,7 +86,11 @@ export const WaitingElsewhere: Story = {
 };
 
 export const Failed: Story = {
-  decorators: [withStatus({ suggestion: { scope: 'global', status: 'failed', error: 'No rule was written: connect ECONNREFUSED 127.0.0.1:11434' } })],
+  decorators: [withStatus({ suggestion: { scope: 'global', status: 'failed', error: 'connect ECONNREFUSED 127.0.0.1:11434', noFeedback: false } })],
+};
+
+export const NothingRated: Story = {
+  decorators: [withStatus({ suggestion: { scope: 'global', status: 'failed', error: 'There is no feedback to learn from yet.', noFeedback: true } })],
 };
 
 export const CouldNotLoad: Story = {

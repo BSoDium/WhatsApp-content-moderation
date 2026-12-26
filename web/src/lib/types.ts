@@ -198,17 +198,43 @@ export interface JudgedMessage {
   nowFlagged: boolean;
 }
 
+// Whether each rule judges a rated message as the operator did.
+export interface RatedOutcome {
+  before: boolean;
+  now: boolean;
+}
+
 export interface RuleBacktest {
+  // In the order tested, and null where the classifier failed.
+  ratedOutcomes: (RatedOutcome | null)[];
+  // Whether the suggested rule judges each other message differently, and null where the classifier failed.
+  otherOutcomes: (boolean | null)[];
   stillWrong: JudgedMessage[];
   flips: JudgedMessage[];
   summary: { labelled: number; correctBefore: number; correctNow: number; failed: number; checkedUnlabelled: number };
 }
 
-// Matches RuleSuggestionState in src/classifier/rule-suggestions.ts. `total` is 0 while the rule is being written.
+export interface WrittenRule {
+  currentRule: string;
+  candidate: string;
+  rationale: string;
+}
+
+export interface RuleTestProgress {
+  // The result so far.
+  backtest: RuleBacktest;
+  // The message being judged, or null once all are.
+  judging: string | null;
+  // Null until enough messages were judged for a pace.
+  msPerMessage: number | null;
+}
+
+// Matches RuleSuggestionState in src/classifier/rule-suggestions.ts. `rule` and `test` are null while the rule is being written.
 export type RuleSuggestion = { scope: string } & (
-  | { status: 'running'; checked: number; total: number }
-  | { status: 'failed'; error: string }
-  | { status: 'ready'; currentRule: string; candidate: string; rationale: string; backtest: RuleBacktest }
+  | { status: 'running'; rated: number; others: number; rule: WrittenRule | null; test: RuleTestProgress | null }
+  // `noFeedback` when there is nothing to learn from yet, which is no fault.
+  | { status: 'failed'; error: string; noFeedback: boolean }
+  | ({ status: 'ready'; backtest: RuleBacktest } & WrittenRule)
 );
 
 export interface RuleSuggestionStatus {

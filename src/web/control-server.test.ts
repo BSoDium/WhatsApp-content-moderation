@@ -201,7 +201,7 @@ function makeRuleSuggestions({ busy = false } = {}) {
     start: (scope) => {
       if (busy) return false;
       started.push(scope);
-      current = { scope, status: 'running', checked: 0, total: 0 };
+      current = { scope, status: 'running', rated: 0, others: 0, rule: null, test: null };
       return true;
     },
     discard: () => (current = null),
@@ -1200,7 +1200,7 @@ test('/api/rules/suggestion starts, shows and dismisses a suggestion', async () 
   await withServer({ ruleSuggestions }, async (base) => {
     assert.deepEqual(await (await ruleSuggestionRequest(base, 'GET')).json(), { apiHost: null, estimate: null, suggestion: null });
 
-    const running = { apiHost: null, estimate: null, suggestion: { scope: 'global', status: 'running', checked: 0, total: 0 } };
+    const running = { apiHost: null, estimate: null, suggestion: { scope: 'global', status: 'running', rated: 0, others: 0, rule: null, test: null } };
     assert.deepEqual(await (await ruleSuggestionRequest(base, 'POST', { scope: 'global' })).json(), running);
     assert.deepEqual(await (await ruleSuggestionRequest(base, 'GET')).json(), running);
 

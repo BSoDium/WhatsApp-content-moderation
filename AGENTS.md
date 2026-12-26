@@ -85,6 +85,9 @@ diff in this repo.
   into a panel) and main actions on `GlassActionPill`. Looks live in
   `web/src/lib/glassLook.ts`: one hairline and no kit lighting, which turns grey
   on white and draws several edges on black.
+- An icon beside text takes the stem width of that text, not lucide's default
+  stroke, which looks thin next to a semibold label. `PillButton` already does
+  this for its icons; elsewhere set it with `stroke-[…]`.
 - Settings, Policy and Activity have ghosts (`PageGhosts.tsx`), shown while an open
   contact closes. When you add, remove or move something on one of these pages, update
   its ghost in the same change and compare the two: with a contact open, go to the
