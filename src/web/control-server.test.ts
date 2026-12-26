@@ -1174,13 +1174,13 @@ function ruleSuggestionRequest(base, method, body) {
 test('/api/rules/suggestion starts, shows and dismisses a suggestion', async () => {
   const ruleSuggestions = makeRuleSuggestions();
   await withServer({ ruleSuggestions }, async (base) => {
-    assert.deepEqual(await (await ruleSuggestionRequest(base, 'GET')).json(), { apiHost: null, suggestion: null });
+    assert.deepEqual(await (await ruleSuggestionRequest(base, 'GET')).json(), { apiHost: null, estimate: null, suggestion: null });
 
-    const running = { apiHost: null, suggestion: { scope: 'global', status: 'running', checked: 0, total: 0 } };
+    const running = { apiHost: null, estimate: null, suggestion: { scope: 'global', status: 'running', checked: 0, total: 0 } };
     assert.deepEqual(await (await ruleSuggestionRequest(base, 'POST', { scope: 'global' })).json(), running);
     assert.deepEqual(await (await ruleSuggestionRequest(base, 'GET')).json(), running);
 
-    assert.deepEqual(await (await ruleSuggestionRequest(base, 'DELETE')).json(), { apiHost: null, suggestion: null });
+    assert.deepEqual(await (await ruleSuggestionRequest(base, 'DELETE')).json(), { apiHost: null, estimate: null, suggestion: null });
   });
   assert.deepEqual(ruleSuggestions.started, ['global']);
 });

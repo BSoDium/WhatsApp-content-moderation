@@ -13,7 +13,7 @@ const FIXTURE_POLICY_TEXT = [
   'Do not flag normal conversation, even if blunt or emotional.',
 ].join('\n');
 
-const SUGGESTION_ROUTE: MockRoute = { match: '/api/rules/suggestion', body: { apiHost: null, suggestion: null } };
+const SUGGESTION_ROUTE: MockRoute = { match: '/api/rules/suggestion', body: { apiHost: null, estimate: null, suggestion: null } };
 
 function policyRoutes(initial = FIXTURE_POLICY_TEXT): MockRoute[] {
   let text = initial;

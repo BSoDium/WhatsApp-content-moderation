@@ -14,7 +14,7 @@ const meta = {
         <Story />
       </div>
     ),
-    withMockApi([{ match: '/api/rules/suggestion', body: { apiHost: null, suggestion: null } }]),
+    withMockApi([{ match: '/api/rules/suggestion', body: { apiHost: null, estimate: null, suggestion: null } }]),
   ],
   args: {
     contacts: FIXTURE_CONTACTS,

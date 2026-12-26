@@ -541,7 +541,10 @@ async function handleApi(
       ruleSuggestions.discard();
     }
     if (req.method === 'POST' || req.method === 'DELETE' || req.method === 'GET') {
-      sendJson(res, 200, { apiHost: apiHost(), suggestion: ruleSuggestions.current() });
+      const host = apiHost();
+      const scope = searchParams.get('scope');
+      // Only an API has a quota to warn about.
+      sendJson(res, 200, { apiHost: host, estimate: host && scope ? ruleSuggestions.estimate(scope) : null, suggestion: ruleSuggestions.current() });
       return true;
     }
   }
@@ -877,7 +880,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse, deps: Co
  *     give: (auditLogId: number, kind: string, note?: string) => Promise<{ ok: true, entry: object } | { ok: false, reason: string, error: string }>,
  *     remove: (auditLogId: number) => { ok: true } | { ok: false, reason: string, error: string },
  *   },
- *   ruleSuggestions: { current: () => object | null, start: (scope: string) => boolean, discard: () => void },
+ *   ruleSuggestions: { current: () => object | null, estimate: (scope: string) => object | null, start: (scope: string) => boolean, discard: () => void },
  *   blocks: { countActive: () => number },
  *   allowedLogin: string | undefined,
  * }} deps
