@@ -71,7 +71,7 @@ export function MessagesGhost() {
   return (
     <div className="@container flex flex-col gap-3">
       <div className="flex gap-2">
-        <Skeleton className="h-8 w-36 bg-group" />
+        <Skeleton className="h-8 w-44 bg-group" />
         <Skeleton className="h-8 w-32 bg-group" />
         <Skeleton className="h-8 flex-1 bg-group" />
       </div>
