@@ -314,6 +314,16 @@ export const FIXTURE_RULE_SUGGESTION: Omit<Extract<RuleSuggestion, { status: 're
   candidate: 'Flag insults.\nFlag a message when the contact demands that I call back or answer right now ("call me", "réponds-moi").',
   rationale: 'Adds the demands to answer that the messages you rated have in common.',
   backtest: {
+    ratedOutcomes: [
+      { before: false, now: true },
+      { before: true, now: true },
+      { before: false, now: false },
+      { before: false, now: true },
+      { before: true, now: true },
+      { before: false, now: true },
+      { before: true, now: true },
+    ],
+    otherOutcomes: [false, false, true, false, false, false, true, false, false, false, false, false],
     stillWrong: [{ auditLogId: 7, message: 'Still waiting for you to pick up…', nowFlagged: false }],
     flips: [
       { auditLogId: 12, message: 'Can you call me when you get a minute?', nowFlagged: true },
@@ -322,3 +332,28 @@ export const FIXTURE_RULE_SUGGESTION: Omit<Extract<RuleSuggestion, { status: 're
     summary: { labelled: 7, correctBefore: 3, correctNow: 6, failed: 0, checkedUnlabelled: 12 },
   },
 };
+
+export const FIXTURE_RULE_WRITING: Omit<Extract<RuleSuggestion, { status: 'running' }>, 'scope'> = { status: 'running', rated: 7, others: 12, rule: null, test: null };
+
+/** The fixture suggestion once `checked` of its messages were judged. */
+export function fixtureRuleTesting(checked: number): Omit<Extract<RuleSuggestion, { status: 'running' }>, 'scope'> {
+  const { currentRule, candidate, rationale, backtest } = FIXTURE_RULE_SUGGESTION;
+  const ratedOutcomes = backtest.ratedOutcomes.slice(0, checked);
+  const otherOutcomes = backtest.otherOutcomes.slice(0, Math.max(0, checked - backtest.ratedOutcomes.length));
+  const correct = (rule: 'before' | 'now') => ratedOutcomes.filter((outcome) => outcome?.[rule]).length;
+  return {
+    ...FIXTURE_RULE_WRITING,
+    rule: { currentRule, candidate, rationale },
+    test: {
+      judging: 'Tu réponds pas ? Je sais que tu lis mes messages, alors réponds.',
+      msPerMessage: checked < 3 ? null : 8000,
+      backtest: {
+        ratedOutcomes,
+        otherOutcomes,
+        stillWrong: [],
+        flips: [],
+        summary: { labelled: backtest.ratedOutcomes.length, correctBefore: correct('before'), correctNow: correct('now'), failed: 0, checkedUnlabelled: otherOutcomes.length },
+      },
+    },
+  };
+}

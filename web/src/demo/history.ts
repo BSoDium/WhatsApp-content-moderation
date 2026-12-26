@@ -3,6 +3,7 @@ import { ingestCall, ingestClassifierError, ingestFlagged, ingestOutgoing, inges
 import { FLAGGED_INCOMING, OUTGOING_REPLIES, PASSED_INCOMING, type FlaggedTemplate, type PassedTemplate } from './messages';
 import { DEMO_PEOPLE, type DemoPerson } from './people';
 import { createRandom, type Random } from './random';
+import { ratedMessageEvents } from './ratedMessages';
 
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
@@ -158,6 +159,7 @@ export function createSeededBackend(now: number, extraPeople: DemoPerson[] = [])
     ...troublemakerEvents(backend, person, now, random),
     ...callEvents(backend, person, now, random),
   ]);
+  events.push(...ratedMessageEvents(backend, now));
   events.sort((a, b) => a.at - b.at);
 
   for (const event of events) {

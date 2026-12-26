@@ -171,6 +171,16 @@
     }
 }
 
+/* Moves a mask three times as wide as its element, whose light starts and ends out of sight. */
+@keyframes sweep-light {
+  from {
+    mask-position: 100% 0;
+  }
+  to {
+    mask-position: 0% 0;
+  }
+}
+
 /* Outside any layer, so that it also reaches shadcn's menu items, which ask for the default cursor. cmdk marks its enabled items `data-disabled="false"`. */
 :is(a[href], button, summary, [role='option'], [role='menuitem'], [role='switch'], [role='tab'], [role='radio'], [role='checkbox']):not(:disabled, [aria-disabled='true'], [data-disabled=''], [data-disabled='true']) {
   cursor: pointer;

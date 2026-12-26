@@ -293,6 +293,17 @@ export class DemoBackend {
     return this.audit.filter((entry) => entry.feedback && (contactId === undefined || entry.contactId === contactId));
   }
 
+  /** The newest messages that were judged but not rated, an equal share from each of these contacts. */
+  unratedMessages(contactIds: string[], limit: number): AuditLogEntry[] {
+    const share = Math.floor(limit / contactIds.length);
+    return contactIds.flatMap((contactId) =>
+      this.audit
+        .filter((entry) => entry.contactId === contactId && !entry.feedback && feedbackKinds(entry))
+        .slice(-share)
+        .reverse(),
+    );
+  }
+
   auditPage(params: URLSearchParams): AuditLogPage {
     const requested = Number(params.get('limit'));
     const limit = Number.isInteger(requested) && requested > 0 ? Math.min(requested, MAX_AUDIT_PAGE_LIMIT) : DEFAULT_AUDIT_PAGE_LIMIT;

@@ -216,7 +216,7 @@ describe('rule suggestions', () => {
   it('needs feedback, then scores the rule on it', () => {
     const { backend, flagged } = backendWithStrikes(1);
     backend.ruleSuggestions.start('global');
-    expect(backend.ruleSuggestions.status().suggestion).toMatchObject({ status: 'failed' });
+    expect(backend.ruleSuggestions.status().suggestion).toMatchObject({ status: 'failed', noFeedback: true });
 
     backend.giveFeedback(flagged.id, 'false_positive', undefined, NOW);
     expect(backend.ruleSuggestions.start(flagged.contactId)).toBe(true);
@@ -224,6 +224,17 @@ describe('rule suggestions', () => {
     vi.runAllTimers();
 
     expect(backend.ruleSuggestions.status().suggestion).toMatchObject({ status: 'ready', scope: flagged.contactId, backtest: { summary: { labelled: 1, correctBefore: 0, correctNow: 1 } } });
+  });
+
+  it('shows the rule before testing it, on messages rated in the seeded history', () => {
+    const { ruleSuggestions } = createSeededBackend(NOW);
+    ruleSuggestions.start('global');
+    expect(ruleSuggestions.status().suggestion).toMatchObject({ status: 'running', rated: 20, others: 12, rule: null, test: null });
+
+    vi.advanceTimersToNextTimer();
+    expect(ruleSuggestions.status().suggestion).toMatchObject({ status: 'running', rule: { currentRule: expect.any(String) }, test: { backtest: { ratedOutcomes: [] } } });
+    vi.runAllTimers();
+    expect(ruleSuggestions.status().suggestion).toMatchObject({ status: 'ready', backtest: { summary: { labelled: 20, correctNow: 19, checkedUnlabelled: 12 } } });
   });
 
   it('stops for good when cancelled', () => {

@@ -9,13 +9,13 @@ const SETTINGS_COLUMNS = outlineSettings();
 const RULE_LINE_WIDTHS = ['w-2/5', 'w-3/5', 'w-1/2', 'w-1/4', 'w-3/5', 'w-2/5', 'w-1/2'];
 
 // Most descriptions wrap once at the page's final width.
-function SettingGhost({ lines = 2 }: { lines?: 1 | 2 }) {
+function SettingGhost() {
   return (
     <div className="flex items-start justify-between gap-6 border-t py-3.5 first:border-t-0">
       <div className="min-w-0 flex-1">
         <Skeleton className={cn('my-1 h-4 w-2/5', FILL)} />
         <Skeleton className={cn('mt-2.5 h-3 w-4/5', FILL)} />
-        {lines === 2 && <Skeleton className={cn('my-2 h-3 w-1/2', FILL)} />}
+        <Skeleton className={cn('my-2 h-3 w-1/2', FILL)} />
       </div>
       <Skeleton className={cn('h-6 w-14 shrink-0 rounded-full', FILL)} />
     </div>
@@ -59,8 +59,8 @@ export function PolicyGhost() {
         ))}
       </div>
       <Skeleton className="h-9 w-18 self-end rounded-full bg-group" />
-      <div className="rounded-2xl bg-group px-4">
-        <SettingGhost lines={1} />
+      <div className="rounded-2xl bg-group px-4 pb-1">
+        <SettingGhost />
       </div>
     </div>
   );

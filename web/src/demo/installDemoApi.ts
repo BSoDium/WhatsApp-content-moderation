@@ -4,6 +4,8 @@ import { handleDemoRequest } from './routes';
 const RESPONSE_DELAY_MS = 60;
 const API_PREFIX = '/api/';
 const UPDATE_PARAM = 'update';
+// `?suggestionFails` in the demo's address makes rule suggestions fail, to see and dismiss the error.
+const SUGGESTION_FAILS_PARAM = 'suggestionFails';
 const NEXT_BUILD_PAGE = '<script src="/assets/next-build.js"></script>';
 
 function makeDemoEventSource(backend: DemoBackend): typeof EventSource {
@@ -36,6 +38,7 @@ function offersUpdate(url: URL): boolean {
 }
 
 export function installDemoApi(backend: DemoBackend): void {
+  backend.ruleSuggestions.failing = new URLSearchParams(window.location.search).has(SUGGESTION_FAILS_PARAM);
   const realFetch = window.fetch.bind(window);
 
   window.fetch = async (input, init) => {

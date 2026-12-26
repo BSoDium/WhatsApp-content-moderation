@@ -3,16 +3,18 @@ import { cn } from '@/lib/utils';
 import { useExpandableText } from '@/lib/useExpandableText';
 import { useIsTruncated } from '@/lib/useIsTruncated';
 import { PillButton } from './PillButton';
+import { ResolvingText } from './ResolvingText';
+import { RuleLine } from './RuleLine';
 
 interface RuleDiffProps {
   saved: string;
   suggested: string;
+  // Lets the added lines settle out of the letters of `RuleBeingWritten`.
+  resolving?: boolean;
 }
 
-const LINE_STYLES = {
-  added: 'bg-green-500/15',
-  removed: 'bg-red-500/12 line-through decoration-foreground/40',
-};
+// The sign beside a changed line would be hard to tell from a list dash.
+const BULLET = /^[-*•]\s+/;
 
 function linesOf(rule: string): Set<string> {
   return new Set(
@@ -23,27 +25,18 @@ function linesOf(rule: string): Set<string> {
   );
 }
 
-function Line({ text, change }: { text: string; change: keyof typeof LINE_STYLES }) {
-  return (
-    <li className={cn('px-3 py-1 wrap-break-word', LINE_STYLES[change])}>
-      <span className="sr-only">{change === 'added' ? 'Added: ' : 'Removed: '}</span>
-      {text}
-    </li>
-  );
-}
-
 function countLines(count: number): string {
   return `${count} ${count === 1 ? 'line' : 'lines'}`;
 }
 
-function footnote({ added, removed, kept, truncated }: { added: number; removed: number; kept: number; truncated: boolean }): string {
+function footnote({ added, removed, kept }: { added: number; removed: number; kept: number }): string {
   if (added + removed === 0) return 'The same lines as your saved rule';
-  if (truncated) return removed === 0 ? `${countLines(added)} added` : `${countLines(removed)} removed, ${added} added`;
-  return kept > 0 ? `${countLines(kept)} of your rule unchanged` : '';
+  const parts = [added > 0 && `${countLines(added)} added`, removed > 0 && `${countLines(removed)} removed`, kept > 0 && `${kept} unchanged`];
+  return parts.filter(Boolean).join(', ');
 }
 
 /** What the suggestion changes in the saved rule. Lines that stay are only counted: a policy can be long, and a phone would hide the change below them. */
-export function RuleDiff({ saved, suggested }: RuleDiffProps) {
+export function RuleDiff({ saved, suggested, resolving = false }: RuleDiffProps) {
   const savedLines = linesOf(saved);
   const suggestedLines = linesOf(suggested);
   const added = [...suggestedLines].filter((line) => !savedLines.has(line));
@@ -53,22 +46,28 @@ export function RuleDiff({ saved, suggested }: RuleDiffProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const { expanded, clipped, toggle } = useExpandableText(rootRef);
   const truncated = useIsTruncated(rootRef, clipped);
-  const note = footnote({ added: added.length, removed: removed.length, kept, truncated });
+  const note = footnote({ added: added.length, removed: removed.length, kept });
 
   return (
     <div ref={rootRef} className="overflow-hidden rounded-xl border border-border bg-background text-sm leading-relaxed">
       {added.length + removed.length > 0 && (
-        <ul data-truncatable="" aria-label="Changes to your rule" className={cn('overflow-hidden font-mono', clipped && 'max-h-80')}>
+        <ul data-truncatable="" aria-label="Changes to your rule" className={cn('overflow-hidden py-1', clipped && 'max-h-80')}>
           {removed.map((line) => (
-            <Line key={line} text={line} change="removed" />
+            <li key={line}>
+              <RuleLine change="removed" className="text-muted-foreground line-through">
+                {line.replace(BULLET, '')}
+              </RuleLine>
+            </li>
           ))}
           {added.map((line) => (
-            <Line key={line} text={line} change="added" />
+            <li key={line}>
+              <RuleLine change="added">{resolving ? <ResolvingText text={line.replace(BULLET, '')} /> : line.replace(BULLET, '')}</RuleLine>
+            </li>
           ))}
         </ul>
       )}
       {note && (
-        <div className="flex items-center justify-between gap-4 px-3 py-1.5">
+        <div className="flex items-center justify-between gap-4 border-t border-border px-3 py-1.5">
           <p className="text-muted-foreground">{note}</p>
           {truncated && (
             <PillButton aria-expanded={expanded} onClick={toggle}>
