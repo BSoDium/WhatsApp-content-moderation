@@ -56,6 +56,7 @@ export const DEMO_SETTINGS: Setting[] = [
       'The address your service gives for OpenAI-compatible apps, often ending in /v1. Moving to another server clears the saved key.',
     type: 'string',
     default: '',
+    value: 'https://free-llm.example/v1',
   }),
   setting({
     key: 'LLM_API_KEY',
@@ -65,6 +66,7 @@ export const DEMO_SETTINGS: Setting[] = [
       'Never shown again once saved. Leave blank if the service needs none.',
     type: 'string',
     default: '',
+    value: '••••••••',
     secret: true,
   }),
   setting({
@@ -75,6 +77,7 @@ export const DEMO_SETTINGS: Setting[] = [
       'Each message goes to the first model. If it gives no answer, the next one is asked. Free plans limit each model per day, so three or four is a good number.',
     type: 'string',
     default: '',
+    value: 'gpt-oss-120b',
   }),
   setting({
     key: 'LLM_BACKUP_MODELS',
@@ -84,6 +87,7 @@ export const DEMO_SETTINGS: Setting[] = [
       'Asked in this order when the first model gives no answer. Separated by commas.',
     type: 'string',
     default: '',
+    value: 'qwen3.8-27b, gemini-3.5-flash-lite, auto',
   }),
   setting({
     key: 'LLM_TIMEOUT_MS',
