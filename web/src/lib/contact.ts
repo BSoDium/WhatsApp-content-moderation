@@ -64,8 +64,12 @@ export function numbersOf(contact: Contact): string[] {
 export function matchesQuery(contact: Contact, query: string): boolean {
   if (!query) return true;
   if (contact.name.toLowerCase().includes(query)) return true;
+  return matchingNumber(contact, query) !== undefined;
+}
+
+export function matchingNumber(contact: Contact, query: string): string | undefined {
   const digits = digitsOnly(query);
-  return digits.length > 0 && numbersOf(contact).some((number) => number.split('@')[0].includes(digits));
+  return digits === '' ? undefined : numbersOf(contact).find((number) => number.split('@')[0].includes(digits));
 }
 
 const PHONE_JID_SUFFIX = '@s.whatsapp.net';
@@ -85,6 +89,18 @@ function comparableName(name: string): string {
 
 export function haveSameName(a: Contact, b: Contact): boolean {
   return comparableName(a.name) === comparableName(b.name);
+}
+
+/** Tells which contacts have a namesake, looking through them all only once. */
+export function namesakeFinder(contacts: Contact[]): (contact: Contact) => boolean {
+  const seen = new Set<string>();
+  const shared = new Set<string>();
+  for (const { name } of contacts) {
+    const comparable = comparableName(name);
+    if (seen.has(comparable)) shared.add(comparable);
+    seen.add(comparable);
+  }
+  return (contact) => shared.has(comparableName(contact.name));
 }
 
 /** The contacts this one can be merged with, those of the same name first. */

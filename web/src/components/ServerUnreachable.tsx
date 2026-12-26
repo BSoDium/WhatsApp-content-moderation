@@ -70,7 +70,7 @@ export function ServerUnreachable({ reason, onTailnet, onRetry, userAgent = navi
             </GlassActionPill>
           </div>
         ) : (
-          <GlassActionPill className={cn(BUTTON_HEIGHT, 'min-w-36')} disabled={checking} onClick={handleRetry}>
+          <GlassActionPill className={cn(BUTTON_HEIGHT, 'min-w-36')} answering={checking} aria-busy={checking} onClick={handleRetry}>
             {retryLabel}
           </GlassActionPill>
         )}

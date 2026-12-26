@@ -4,9 +4,9 @@ import type { FeedbackUndo } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
 function StepIcon({ done, working }: { done: boolean; working: boolean }) {
-  if (done) return <Check className="size-4 shrink-0 text-active" strokeWidth={2.5} role="img" aria-label="Done:" />;
+  if (done) return <Check className="mt-0.5 size-4 shrink-0 text-active" strokeWidth={2.5} role="img" aria-label="Done:" />;
   const Icon = working ? Loader2 : Clock;
-  return <Icon className={cn('size-4 shrink-0 text-muted-foreground', working && 'animate-spin')} role="img" aria-label={working ? 'In progress:' : 'Still to do:'} />;
+  return <Icon className={cn('mt-0.5 size-4 shrink-0 text-muted-foreground', working && 'animate-spin')} role="img" aria-label={working ? 'In progress:' : 'Still to do:'} />;
 }
 
 interface UndoSummaryProps {
@@ -22,7 +22,7 @@ export function UndoSummary({ undo, working = false }: UndoSummaryProps) {
     <div className="flex flex-col gap-2">
       <ul className="flex flex-col gap-1.5">
         {undoLines(undo).map(({ text, done }) => (
-          <li key={text} className="flex items-center gap-2">
+          <li key={text} className="flex items-start gap-2">
             <StepIcon done={done} working={working} />
             <span className={done ? undefined : 'text-muted-foreground'}>{text}</span>
           </li>
