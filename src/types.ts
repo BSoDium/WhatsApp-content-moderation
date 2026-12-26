@@ -32,7 +32,7 @@ export interface ModelExchange {
   durationMs: number;
 }
 
-// 'feedback' compares the message with an earlier one the user gave feedback on.
+// 'contact_rule' asks whether the contact's own rules flag the message, 'feedback' compares it with an earlier one the user gave feedback on.
 export interface ClassifierExchange extends ModelExchange {
   purpose: 'verdict' | 'contact_rule' | 'feedback';
 }

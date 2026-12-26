@@ -112,6 +112,19 @@ test("a flag from the contact's rules stands once the short check agrees", async
   assert.match(systems[1], /Flag the lawyer\./);
 });
 
+test('a local model must confirm the flag without the conversation too', async () => {
+  const contents: string[] = [];
+  const replies = [RULE_FLAG, { decision: 'flag' }, { decision: 'nothing' }, { category: 'none', reason: '', flagged: false }];
+  const source = { backend: 'ollama', model: 'small', answeredBy: null, host: null, router: null, fallbackError: null };
+  const client = { chat: async ({ messages }) => (contents.push(messages[1].content), { message: { content: JSON.stringify(replies[contents.length - 1]) }, source }) } as never;
+
+  const result = await classifyMessage({ message: 'did my parcel arrive?', history: [{ from: 'them', text: 'the lawyer called' }], contactContext: 'Flag the lawyer.' }, { client, policy: POLICY });
+
+  assert.equal(result.ok && result.flagged, false);
+  assert.match(contents[1], /the lawyer called/);
+  assert.equal(contents[2], 'Message: did my parcel arrive?');
+});
+
 test('when the check disagrees, the policy decides without the rules coming first', async () => {
   const { client, systems } = scriptedClient([RULE_FLAG, { decision: 'nothing' }, { category: 'none', reason: 'the contact said hello', flagged: false }]);
 

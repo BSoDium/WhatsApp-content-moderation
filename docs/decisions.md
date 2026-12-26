@@ -2711,7 +2711,8 @@ said the opposite, and lost, even when the model's reason quoted it.
   the rules came first, a small model found one in almost any message and flagged small
   talk. Asked about the rules alone, without the policy, it rarely does. Only such flags
   cost the extra call. When the check disagrees, the message is judged once more without
-  the rules coming first, since the policy may still forbid it.
+  the rules coming first, since the policy may still forbid it. A local model has to say
+  so twice, the second time without the conversation, because that costs no quota.
 - **The history holds messages only, with their age.** Calls could fill eight of its ten
   lines. The age is one line above the messages it covers, not a label on each.
 - **Who the contact is has its own field.** Written among the rules, background such as
