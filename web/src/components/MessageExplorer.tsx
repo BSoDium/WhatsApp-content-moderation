@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { Loader2, SearchX } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Input } from '@/components/ui/input';
@@ -8,11 +7,11 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import type { FeedbackActions } from './FeedbackButtons';
 import { ActivityRow } from './ActivityRow';
 import { ActivityRowSkeletons } from './ActivityRowSkeletons';
+import { ContactFilter } from './ContactFilter';
 import { ACTION_FILTER_OPTIONS, actionMeta } from '@/lib/activity';
 import { WIDE_HEADER } from '@/lib/activityLayout';
 import type { AuditLogEntry, Contact } from '@/lib/types';
 
-const ALL_CONTACTS = 'all';
 const ALL_ACTIONS = 'all';
 const COLUMN_COUNT = 5;
 // The kit's greys are made for the page's own background, and fade into this one.
@@ -49,27 +48,10 @@ export function MessageExplorer({
   onGiveFeedback,
   onRemoveFeedback,
 }: MessageExplorerProps) {
-  const [contactMenuOpen, setContactMenuOpen] = useState(false);
-  const contactName = contactId ? (contacts.find((contact) => contact.id === contactId)?.name ?? contactId) : 'All contacts';
-
   return (
     <div className="flex flex-col gap-3">
       <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
-        <Select value={contactId || ALL_CONTACTS} onOpenChange={setContactMenuOpen} onValueChange={(value) => onContactIdChange(value === ALL_CONTACTS ? '' : value)}>
-          <SelectTrigger aria-label="Filter by contact" className="w-full sm:w-auto sm:min-w-36">
-            <SelectValue>{contactName}</SelectValue>
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={ALL_CONTACTS}>All contacts</SelectItem>
-            {/* A closed menu still renders its items, which for thousands of contacts delays the whole page. */}
-            {contactMenuOpen &&
-              contacts.map((contact) => (
-                <SelectItem key={contact.id} value={contact.id}>
-                  {contact.name}
-                </SelectItem>
-              ))}
-          </SelectContent>
-        </Select>
+        <ContactFilter contacts={contacts} value={contactId} onValueChange={onContactIdChange} />
 
         <Select value={action || ALL_ACTIONS} onValueChange={(value) => onActionChange(value === ALL_ACTIONS ? '' : value)}>
           <SelectTrigger aria-label="Filter by action" className="w-full sm:w-auto sm:min-w-32">

@@ -12,6 +12,7 @@ import { SettingsGhost } from './PageGhosts';
 import { GlassSwitch } from './GlassSwitch';
 import { RowGroup, Rows } from './RowGroup';
 import { SettingRow } from './SettingRow';
+import { StrikeSteps } from './StrikeSteps';
 import { PushAlertsRow } from './PushAlertsRow';
 import { ModelSelect } from './ModelSelect';
 import { ModelPicker } from './ModelPicker';
@@ -61,14 +62,22 @@ function editableValue(setting: Setting, value: string): string {
   return setting.secret ? '' : value;
 }
 
+const STRIKE_LIMIT_KEYS = ['STRIKE_THRESHOLD', 'NUISANCE_CALL_STRIKE_THRESHOLD'];
+
+interface FirstBlock {
+  ms: number;
+  grows: boolean;
+}
+
 interface SettingItemProps {
   setting: Setting;
   pending: boolean;
   modelLists: Record<'ollama' | 'api', ModelList>;
+  firstBlock: FirstBlock;
   onSave: (setting: Setting, value: string) => Promise<boolean>;
 }
 
-interface SettingFieldProps extends SettingItemProps {
+interface SettingFieldProps extends Omit<SettingItemProps, 'firstBlock'> {
   invalid: boolean;
   noteId: string;
   onValidationChange: (error: string | undefined) => void;
@@ -234,7 +243,7 @@ function SettingField({ setting, pending, modelLists, invalid, noteId, onSave, o
   );
 }
 
-function SettingItem({ setting, pending, modelLists, onSave }: SettingItemProps) {
+function SettingItem({ setting, pending, modelLists, firstBlock, onSave }: SettingItemProps) {
   const [validationError, setValidationError] = useState<string | undefined>(undefined);
   const saveFailure = useSaveFailure(settingSaveKey(setting.key));
   const noteId = `${setting.key}-note`;
@@ -275,7 +284,9 @@ function SettingItem({ setting, pending, modelLists, onSave }: SettingItemProps)
         />
       }
       note={renderNote()}
-    />
+    >
+      {STRIKE_LIMIT_KEYS.includes(setting.key) && <StrikeSteps limit={Number(setting.value)} blockMs={firstBlock.ms} blocksGrow={firstBlock.grows} />}
+    </SettingRow>
   );
 }
 
@@ -288,10 +299,12 @@ export function SettingsPanel({ isDesktop, ghosted = false }: SettingsPanelProps
     ollama: useInstalledModels('ollama', valueOf('OLLAMA_HOST') || null),
     api: useInstalledModels('api', usesApi ? [valueOf('LLM_BASE_URL'), valueOf('LLM_API_KEY'), secretSaves].join('\n') : null),
   };
+  const blocksGrow = valueOf('BLOCK_BACKOFF') === '1';
+  const firstBlock = { ms: Number(valueOf(blocksGrow ? 'BLOCK_BACKOFF_BASE_MS' : 'BLOCK_DURATION_MS')), grows: blocksGrow };
   const pushAlerts = usePushAlerts();
 
   function renderItem(setting: Setting) {
-    return <SettingItem key={setting.key} setting={setting} pending={pendingKeys.has(setting.key)} modelLists={modelLists} onSave={save} />;
+    return <SettingItem key={setting.key} setting={setting} pending={pendingKeys.has(setting.key)} modelLists={modelLists} firstBlock={firstBlock} onSave={save} />;
   }
 
   function renderGroup({ title, settings: mainSettings, more, moreAbout }: SettingsGroup) {

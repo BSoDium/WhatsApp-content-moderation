@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { exchangeSummary, readableReply, splitRequest } from './modelExchange';
+import { answerFields, exchangeSummary, splitRequest } from './modelExchange';
 import type { ClassifierExchange } from './types';
 
 const EXCHANGE: ClassifierExchange = {
@@ -13,9 +13,17 @@ const EXCHANGE: ClassifierExchange = {
   durationMs: 1240,
 };
 
-it('indents a JSON reply and leaves any other untouched', () => {
-  expect(readableReply('{"flagged":true}')).toBe('{\n  "flagged": true\n}');
-  expect(readableReply('```json {"flagged":true} ```')).toBe('```json {"flagged":true} ```');
+it('reads a JSON reply out in plain words', () => {
+  expect(answerFields('{"01_is_mutual_banter":false,"02_reason":"a demand","03_category":null}')).toEqual([
+    { name: 'Is mutual banter', value: 'No' },
+    { name: 'Reason', value: 'a demand' },
+    { name: 'Category', value: 'None' },
+  ]);
+});
+
+it('leaves any other reply to be shown as it is', () => {
+  expect(answerFields('```json {"flagged":true} ```')).toBeNull();
+  expect(answerFields('[1]')).toBeNull();
 });
 
 it('separates the instructions, the conversation and the settings', () => {

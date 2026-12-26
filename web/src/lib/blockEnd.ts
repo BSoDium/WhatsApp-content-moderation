@@ -33,7 +33,24 @@ export function blockedLabel(unblockAt: number | null): string {
   return unblockAt === null ? 'Blocked with no end date' : `Blocked until ${formatTimestamp(unblockAt)}`;
 }
 
-/** The value of a `datetime-local` input, which is in local time and carries no zone. */
+const LONG_WEEKDAY_FORMAT = new Intl.DateTimeFormat('en', { weekday: 'long' });
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+function startOfDay(ms: number): number {
+  return new Date(ms).setHours(0, 0, 0, 0);
+}
+
+/** Says how far off a chosen end is, as a check on the date picked. */
+export function describeDistance(end: number, now: number): string {
+  if (end <= now) return 'That time has passed.';
+  // Rounded, because a day on which the clocks change is an hour shorter or longer.
+  const days = Math.round((startOfDay(end) - startOfDay(now)) / DAY_MS);
+  if (days === 0) return 'Later today';
+  const weekday = LONG_WEEKDAY_FORMAT.format(end);
+  return days === 1 ? `Tomorrow, ${weekday}` : `${weekday}, in ${days} days`;
+}
+
+/** Local time without a zone, as `date` and `time` inputs hold it, joined by a `T`. */
 export function toDateTimeInput(ms: number): string {
   const date = new Date(ms);
   const pad = (value: number, length = 2) => String(value).padStart(length, '0');

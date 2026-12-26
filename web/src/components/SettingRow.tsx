@@ -9,9 +9,11 @@ interface SettingRowProps {
   control: ReactNode;
   // A `FieldNote`, revealed under the description.
   note?: ReactNode;
+  // Full width, under the title and description.
+  children?: ReactNode;
 }
 
-export function SettingRow({ title, description, control, note }: SettingRowProps) {
+export function SettingRow({ title, description, control, note, children }: SettingRowProps) {
   return (
     <div className="py-3.5">
       <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-6">
@@ -28,6 +30,7 @@ export function SettingRow({ title, description, control, note }: SettingRowProp
           </BannerReveal>
         )}
       </AnimatePresence>
+      {children}
     </div>
   );
 }

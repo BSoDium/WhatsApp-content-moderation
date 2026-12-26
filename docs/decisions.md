@@ -2479,7 +2479,7 @@ blocks any individual contact for a few days, until a date, or with no end
   would need another column, and a contact blocked by hand has usually earned it.
 - **The presets block at one press.** They are the point of the feature, and Unblock
   appears in the same place.
-- **The date field is the browser's own**, which phones show as their native picker.
+- **The date and time fields are the browser's own**, which phones show as their native pickers.
   *Rejected: shadcn's calendar*, which adds a date library and still has no time field.
 
 ## Undoing a wrong removal
@@ -2711,3 +2711,21 @@ page led with counters. Both made sense to whoever built them.
 - **A second level grows the card it is on**, so what opens reads as part of it. Closing it
   moves the scroll position along with the height (`useDisclosure.ts`): left to the
   browser, a page scrolled far down is cut short in a single frame.
+
+## Showing strikes
+
+Strikes were rows of dots behind a message or a phone icon, both in the list and on the
+contact page. Reading one took knowing what each icon stood for, what the empty dots
+meant, and which of two groups mattered.
+
+- **Words first.** A list row says "2 of 3 strikes". The mark beside it is a dial that
+  fills up inside the same circle as the blocked sign, so a contact goes from one to the
+  other. A segmented ring came first and looked like a loading spinner at that size.
+- **The list shows one counter**, the one with the fewest strikes left before a block, and
+  names it when it is calls. Both are on the contact page, with what will lead to a block
+  spelled out. The text darkens when the next strike blocks.
+- **No strikes on a blocked row.** The block is what they led to.
+- **No limit where there is none.** With automatic blocking off for a contact, or past the
+  limit, strikes are only counted ("4 strikes").
+- **Settings draws the same marks** under the two strike limits, one per strike up to the
+  block. It also settles whether the third strike or the one after it blocks.

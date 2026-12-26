@@ -19,3 +19,5 @@ export const Default: Story = {
 };
 
 export const Disabled: Story = { args: { disabled: true } };
+
+export const Answering: Story = { args: { answering: true, children: 'Saving…' } };

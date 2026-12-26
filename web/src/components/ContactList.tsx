@@ -6,6 +6,7 @@ import { cn } from '@/lib/utils';
 import { useDebouncedValue } from '@/lib/useDebouncedValue';
 import { useStillList } from '@/lib/useStillList';
 import { ContactColumn } from './ContactColumn';
+import { ContactListEmpty } from './ContactListEmpty';
 import { ContactRow, ContactRowSkeletons, ROW_HEIGHT_REM } from './ContactRow';
 import { ContactSearch } from './ContactSearch';
 import { OverlayScrollArea } from './OverlayScrollArea';
@@ -137,15 +138,22 @@ export const ContactList = memo(function ContactList({ contacts: latestContacts,
     );
   }
 
+  const searchedFor = debouncedQuery.trim();
+  const nobodyToShow = initialLoadComplete && filtered.length === 0;
+
   if (columns) {
-    const searching = debouncedQuery.trim() !== '';
+    const searching = searchedFor !== '';
     return (
       <>
         {searchSlot && createPortal(search, searchSlot)}
-        <div className="grid min-h-0 flex-1 grid-cols-2 gap-3 pt-2">
-          <ContactColumn title="Moderated" rows={moderatedItems} renderRow={renderItem} loading={!initialLoadComplete} contentKey={contentKey} emptyText={searching ? 'No matches here.' : 'Nobody yet. Flip a switch to moderate a contact.'} />
-          <ContactColumn title="Other contacts" rows={otherItems} renderRow={renderItem} loading={!initialLoadComplete} contentKey={contentKey} emptyText={searching ? 'No matches here.' : 'No other contacts.'} />
-        </div>
+        {nobodyToShow ? (
+          <ContactListEmpty query={searchedFor} />
+        ) : (
+          <div className="grid min-h-0 flex-1 grid-cols-2 gap-3 pt-2">
+            <ContactColumn title="Moderated" rows={moderatedItems} renderRow={renderItem} loading={!initialLoadComplete} contentKey={contentKey} emptyText={searching ? 'No matches here.' : 'Nobody yet. Flip a switch to moderate a contact.'} />
+            <ContactColumn title="Other contacts" rows={otherItems} renderRow={renderItem} loading={!initialLoadComplete} contentKey={contentKey} emptyText={searching ? 'No matches here.' : 'No other contacts.'} />
+          </div>
+        )}
       </>
     );
   }
@@ -173,8 +181,10 @@ export const ContactList = memo(function ContactList({ contacts: latestContacts,
             className="@container relative pb-[calc(7rem+var(--safe-bottom)+var(--pill-room,0px))] lg:pb-[calc(2rem+var(--safe-bottom)+var(--pill-room,0px))]"
           >
             {!initialLoadComplete && <ContactRowSkeletons />}
-            {initialLoadComplete && filtered.length === 0 && (
-              <li className="py-6 text-center text-muted-foreground">{contacts.length === 0 ? 'No contacts to show.' : 'No contacts match your search.'}</li>
+            {nobodyToShow && (
+              <li>
+                <ContactListEmpty query={searchedFor} />
+              </li>
             )}
           </VirtualList>
         </OverlayScrollArea>
