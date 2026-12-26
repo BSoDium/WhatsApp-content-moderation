@@ -2,9 +2,11 @@ import { useRef, useState, type KeyboardEvent } from 'react';
 import { Reorder, useDragControls } from 'motion/react';
 import { GripVertical, X } from 'lucide-react';
 import { addModels, ANY_MODEL, moveModel } from '@/lib/modelChain';
+import { noteOn } from '@/lib/modelGuide';
 import type { ModelList } from '@/lib/useInstalledModels';
 import { cn } from '@/lib/utils';
 import { ModelPicker } from './ModelPicker';
+import { ModelPresets } from './ModelPresets';
 
 const SETTLE = { type: 'spring', visualDuration: 0.3, bounce: 0.2 } as const;
 const KEY_MOVES: Record<string, number> = { ArrowUp: -1, ArrowDown: 1 };
@@ -51,7 +53,8 @@ export function ModelChain({ models, list, saveFailed, onChange }: ModelChainPro
 
   return (
     <div ref={rootRef} className="relative mt-1.5">
-      <Reorder.Group as="ol" axis="y" values={order} onReorder={setDragged} aria-label="Models, in the order they are asked">
+      {offered && <ModelPresets models={models} offered={offered} onChange={onChange} />}
+      <Reorder.Group as="ol" axis="y" values={order} onReorder={setDragged} className="mt-1.5" aria-label="Models, in the order they are asked">
         {order.map((name, i) => (
           <ModelRow
             key={name}
@@ -93,7 +96,7 @@ interface ModelRowProps {
 function ModelRow({ name, order, place, isAny, isUnlisted, onDrop, onMove, onRemove }: ModelRowProps) {
   const controls = useDragControls();
   const [held, setHeld] = useState(false);
-  const detail = isAny ? name : isUnlisted ? "Not on this service's list" : undefined;
+  const detail = isAny ? `${name}: the service picks` : isUnlisted ? "Not on this service's list" : noteOn(name);
 
   function moveByKey(event: KeyboardEvent): void {
     const by = KEY_MOVES[event.key];

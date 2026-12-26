@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type UIEvent } from 'react';
 import { Command } from 'cmdk';
 import { Plus } from 'lucide-react';
 import { ANY_MODEL, parseModelNames } from '@/lib/modelChain';
+import { isKnown, isUnsuited, noteOn } from '@/lib/modelGuide';
 import type { ModelList } from '@/lib/useInstalledModels';
 import { cn } from '@/lib/utils';
 import { FieldNote } from './FieldNote';
@@ -35,7 +36,7 @@ export function ModelChoices({ chosen, list, saveFailed, onAdd, onRemove }: Mode
   const listed = (list.models ?? []).map(({ name }) => name);
   const unlisted = seen.filter((name) => !listed.includes(name));
   const offersAny = listed.includes(ANY_MODEL);
-  const names = [...(offersAny ? [ANY_MODEL] : []), ...unlisted, ...listed.filter((name) => name !== ANY_MODEL)];
+  const names = [...(offersAny ? [ANY_MODEL] : []), ...unlisted, ...listed.filter((name) => name !== ANY_MODEL).sort((a, b) => usefulness(a) - usefulness(b))];
 
   const words = search.toLowerCase().split(/\s+/).filter(Boolean);
   const matches = names.filter((name) => words.every((word) => `${name} ${titleOf(name, offersAny)}`.toLowerCase().includes(word)));
@@ -86,11 +87,12 @@ export function ModelChoices({ chosen, list, saveFailed, onAdd, onRemove }: Mode
         {matches.slice(0, rowLimit).map((name) => {
           const place = chosen.indexOf(name) + 1;
           const title = titleOf(name, offersAny);
+          const note = title === name ? noteOn(name) : `${name}: the service picks. Works best last.`;
           return (
             <Command.Item key={name} value={name} className={ROW} onSelect={() => (place > 0 ? onRemove(name) : onAdd([name]))}>
               <span className="min-w-0 flex-1 wrap-anywhere">
                 <span className="font-medium">{title}</span>
-                {title !== name && <span className="block text-xs text-foreground/70">{name}: the service picks. Works best last.</span>}
+                {note && <span className="block text-xs text-foreground/70">{note}</span>}
               </span>
               <ChosenMark place={place} />
             </Command.Item>
@@ -113,6 +115,12 @@ export function ModelChoices({ chosen, list, saveFailed, onAdd, onRemove }: Mode
       )}
     </Command>
   );
+}
+
+/** Models the app can say something good about come first, those that can't judge a message last. Sorting keeps the service's order otherwise. */
+function usefulness(name: string): number {
+  if (isUnsuited(name)) return 2;
+  return isKnown(name) ? 0 : 1;
 }
 
 function titleOf(name: string, offersAny: boolean): string {

@@ -11,7 +11,21 @@ const OVERRIDE_COMMANDS: ReadonlySet<string> = new Set<OverrideCommand>(['pause'
 const MAX_FEEDBACK_NOTE_LENGTH = 500;
 const FEEDBACK_KINDS: ReadonlySet<unknown> = new Set<FeedbackKind>(['false_positive', 'false_negative', 'confirmed_flag', 'confirmed_pass']);
 
-const DEMO_API_MODELS = ['auto', 'gemini-3.5-flash', 'gemini-3.5-flash-lite', 'gpt-oss-120b', 'gpt-oss-20b', 'llama-3.3-70b-versatile', 'mistral-small-latest', 'qwen3-235b', 'qwen3.8-27b'];
+const DEMO_API_MODELS = [
+  'auto',
+  'deepseek-v4.1-flash',
+  'gemini-3.5-flash',
+  'gemini-3.5-flash-lite',
+  'gemini-3.8-flash-tts',
+  'gemma-4-26b',
+  'gpt-oss-120b',
+  'gpt-oss-20b',
+  'llama-3.3-70b-versatile',
+  'mistral-small-latest',
+  'qwen3.5-9b',
+  'qwen3.8-27b',
+  'whisper-large-v3',
+];
 
 function fromResult(result: CommandResult, status = 200): DemoResponse {
   return result.ok ? { status, body: result.body } : { status: result.status, body: { error: result.error } };
