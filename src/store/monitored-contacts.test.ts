@@ -4,7 +4,7 @@ import { rmSync } from 'node:fs';
 
 process.env.DB_PATH = 'data/test-monitored-contacts.test.sqlite';
 
-const { listMonitored, isMonitored, getMonitored, addMonitored, removeMonitored, setEscalationEnabled, isEscalationEnabled, setContext } =
+const { listMonitored, isMonitored, getMonitored, addMonitored, removeMonitored, setEscalationEnabled, isEscalationEnabled, setContext, setAbout } =
   await import('./monitored-contacts.ts');
 
 after(() => {
@@ -87,6 +87,20 @@ test('setContext stores and clears a contact\'s moderation context', () => {
 
   assert.equal(setContext(contact, null), true);
   assert.equal(getMonitored(contact).context, null);
+});
+
+test('setAbout stores who a contact is next to their rules, trimmed, and clears it', () => {
+  const contact = 'heidi@s.whatsapp.net';
+  addMonitored(contact);
+  setContext(contact, 'Flag insults.');
+
+  assert.equal(setAbout(contact, ' My landlord. '), true);
+  assert.equal(getMonitored(contact)?.about, 'My landlord.');
+  assert.equal(getMonitored(contact)?.context, 'Flag insults.');
+
+  setAbout(contact, ' ');
+  assert.equal(getMonitored(contact)?.about, null);
+  assert.equal(setAbout('nobody@s.whatsapp.net', 'x'), false);
 });
 
 test('setContext normalizes an empty/whitespace string to null', () => {

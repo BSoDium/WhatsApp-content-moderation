@@ -41,7 +41,7 @@ for (const row of incoming) {
     .sort((a, b) => b.created_at - a.created_at)
     .slice(0, HISTORY_LIMIT);
   const result = await classifyMessage(
-    { message: row.message, history: toConversationHistory(history, row.created_at - REMOVED_CONTEXT_WINDOW_MS), model: MODEL, contactContext },
+    { message: row.message, sentAt: row.created_at, history: toConversationHistory(history, row.created_at - REMOVED_CONTEXT_WINDOW_MS), model: MODEL, contactContext },
     { client, policy },
   );
   const now = result.ok ? result.flagged : null;

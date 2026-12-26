@@ -85,14 +85,14 @@ function makeProfilePhotos(photos = {}) {
 }
 
 function makeMonitoredContacts(initial = []) {
-  const roster = new Map(initial.map((row) => [row.contactId, { context: null, callNuisanceThreshold: null, blockBackoffMaxMs: null, ...row }]));
+  const roster = new Map(initial.map((row) => [row.contactId, { context: null, about: null, callNuisanceThreshold: null, blockBackoffMaxMs: null, ...row }]));
   return {
     list: () => Array.from(roster.values()),
     isMonitored: (contactId) => roster.has(contactId),
     get: (contactId) => roster.get(contactId),
     add: (contactId) => {
       if (!roster.has(contactId))
-        roster.set(contactId, { contactId, escalationEnabled: true, addedAt: Date.now(), context: null, callNuisanceThreshold: null, blockBackoffMaxMs: null });
+        roster.set(contactId, { contactId, escalationEnabled: true, addedAt: Date.now(), context: null, about: null, callNuisanceThreshold: null, blockBackoffMaxMs: null });
     },
     remove: (contactId) => roster.delete(contactId),
     setEscalationEnabled: (contactId, enabled) => {
@@ -107,6 +107,12 @@ function makeMonitoredContacts(initial = []) {
       // Mirrors the real store's normalization (monitored-contacts.ts) so
       // this fixture doesn't mask a regression in it.
       row.context = context?.trim() ? context.trim() : null;
+      return true;
+    },
+    setAbout: (contactId, about) => {
+      const row = roster.get(contactId);
+      if (!row) return false;
+      row.about = about?.trim() || null;
       return true;
     },
     setCallNuisanceThreshold: (contactId, threshold) => {
@@ -512,6 +518,7 @@ test('GET /api/roster returns one aggregate entry per monitored contact', async 
         name: 'Alice',
         escalationEnabled: false,
         context: null,
+        about: null,
         paused: false,
         strikeCount: 2,
         block: null,
@@ -859,6 +866,23 @@ test('POST /api/roster/:contactId/context sets and clears a contact\'s moderatio
     assert.equal(clear.status, 200);
     assert.deepEqual(await clear.json(), { context: null });
     assert.equal(monitoredContacts.get('alice@s.whatsapp.net').context, null);
+  });
+});
+
+test('POST /api/roster/:contactId/about saves who the contact is, within its limit', async () => {
+  const monitoredContacts = makeMonitoredContacts([{ contactId: 'alice@s.whatsapp.net', escalationEnabled: true, addedAt: 1 }]);
+  await withServer({ monitoredContacts }, async (base) => {
+    const post = (contactId: string, body: object) =>
+      fetch(`${base}/api/roster/${encodeURIComponent(contactId)}/about`, { method: 'POST', headers: authHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify(body) });
+
+    const saved = await post('alice@s.whatsapp.net', { about: 'My landlord.' });
+    assert.deepEqual(await saved.json(), { about: 'My landlord.' });
+    assert.equal(monitoredContacts.get('alice@s.whatsapp.net').context, null);
+
+    assert.equal((await post('alice@s.whatsapp.net', { about: 'x'.repeat(2001) })).status, 400);
+    assert.equal((await post('alice@s.whatsapp.net', { context: 'wrong field' })).status, 400);
+    assert.equal((await post('nobody@s.whatsapp.net', { about: 'hi' })).status, 404);
+    assert.equal(monitoredContacts.get('alice@s.whatsapp.net').about, 'My landlord.');
   });
 });
 

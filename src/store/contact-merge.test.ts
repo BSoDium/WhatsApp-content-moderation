@@ -11,7 +11,7 @@ const { createBlock, getActiveBlock, getActiveBlocks } = await import('./blocks.
 const { getCallState, recordCallStrike, recordUnansweredCall } = await import('./call-strikes.ts');
 const { markCorrection } = await import('./corrections.ts');
 const { findIncident } = await import('./incidents.ts');
-const { addMonitored, getMonitored, isMonitored, setContext, setEscalationEnabled } = await import('./monitored-contacts.ts');
+const { addMonitored, getMonitored, isMonitored, setAbout, setContext, setEscalationEnabled } = await import('./monitored-contacts.ts');
 const { getStrikeCount, recordStrike } = await import('./strikes.ts');
 
 after(() => {
@@ -69,18 +69,20 @@ test('what the other number earns while merged goes with it', () => {
   assert.equal(getStrikeCount(other), 1);
 });
 
-test('merging keeps the settings of the contact merged into and both contexts', () => {
+test('merging keeps the settings of the contact merged into and both texts of each kind', () => {
   const [person, other] = newPair();
   for (const contactId of [person, other]) addMonitored(contactId);
   setEscalationEnabled(person, false);
   setContext(person, 'Jokes a lot.');
   setContext(other, 'Work number.');
+  setAbout(other, 'My landlord.');
 
   mergeContacts(person, other);
 
   assert.equal(isMonitored(other), false);
   assert.equal(getMonitored(person)?.escalationEnabled, false);
   assert.equal(getMonitored(person)?.context, 'Jokes a lot.\nWork number.');
+  assert.equal(getMonitored(person)?.about, 'My landlord.');
 
   separateNumber(other);
   assert.equal(getMonitored(other)?.escalationEnabled, false);

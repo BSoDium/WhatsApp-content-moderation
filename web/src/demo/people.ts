@@ -6,6 +6,7 @@ export interface DemoPerson {
   kind: PersonKind;
   monitored: boolean;
   context?: string;
+  about?: string;
   portraitUrl: string | null;
 }
 
@@ -44,9 +45,9 @@ function portraitUrl(gender: PortraitGender): string {
   return `${PORTRAIT_BASE_URL}/${gender}/${index}.jpg`;
 }
 
-function person(suffix: number, name: string, kind: PersonKind, monitored: boolean, context?: string): DemoPerson {
+function person(suffix: number, name: string, kind: PersonKind, monitored: boolean, context?: string, about?: string): DemoPerson {
   const gender = PORTRAIT_GENDER_BY_SUFFIX[suffix];
-  return { id: jid(suffix), name, kind, monitored, context, portraitUrl: gender ? portraitUrl(gender) : null };
+  return { id: jid(suffix), name, kind, monitored, context, about, portraitUrl: gender ? portraitUrl(gender) : null };
 }
 
 export const DEMO_PEOPLE: DemoPerson[] = [
@@ -64,10 +65,10 @@ export const DEMO_PEOPLE: DemoPerson[] = [
   person(12, 'Atelier Lumière', 'shop', true, 'Small framing shop. Order numbers, invoice links and pickup reminders from them are expected, not spam.'),
   person(13, 'Boulangerie du Coin', 'shop', false),
   person(14, 'Dr. Pauline Morel', 'stranger', false),
-  person(20, 'Valentin Roche', 'harasser', true, 'Ex-flatmate. Keeps reopening the deposit dispute after being asked to stop.'),
+  person(20, 'Valentin Roche', 'harasser', true, 'Flag every message about the deposit or the flat.', 'Ex-flatmate. The deposit was settled, and I asked him twice to stop writing about it.'),
   person(21, 'Jordan B.', 'harasser', true),
   person(22, 'Océane Lacroix', 'harasser', true),
-  person(23, 'Marc (Leboncoin)', 'stranger', true, 'Buyer of a sofa. Messages about pickup times are fine; repeated price haggling after a refusal is not.'),
+  person(23, 'Marc (Leboncoin)', 'stranger', true, 'Messages about pickup times are fine; repeated price haggling after a refusal is not.', 'Buyer of a sofa. I already refused to lower the price.'),
   person(30, 'Crypto Gains Team', 'spammer', true),
   person(31, 'Promo Flash -70%', 'spammer', true),
   person(32, 'Lucas Martel', 'spammer', true),

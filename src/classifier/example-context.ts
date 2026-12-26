@@ -1,5 +1,5 @@
 import { toConversationHistory } from '../pipeline/history.ts';
-import { getAuditLog } from '../store/audit-log.ts';
+import { getMessages } from '../store/audit-log.ts';
 import { getCorrectionsByAuditLogId } from '../store/corrections.ts';
 import { getNumberSetting } from '../store/settings.ts';
 import type { ConversationMessage } from './classifier.ts';
@@ -10,7 +10,7 @@ import type { ConversationMessage } from './classifier.ts';
  * sees what the classifier would see.
  */
 export function conversationBefore({ contactId, auditLogId, createdAt }: { contactId: string; auditLogId: number; createdAt: number }, limit = getNumberSetting('CLASSIFIER_HISTORY_LIMIT')): ConversationMessage[] {
-  const rows = getAuditLog(contactId, limit + 1, createdAt)
+  const rows = getMessages(contactId, limit + 1, createdAt)
     .filter((row) => row.id < auditLogId)
     .slice(0, limit);
   const corrections = [...getCorrectionsByAuditLogId(rows.map((row) => row.id)).values()];

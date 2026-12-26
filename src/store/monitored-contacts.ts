@@ -10,6 +10,7 @@ export interface MonitoredContact {
   escalationEnabled: boolean;
   addedAt: number;
   context: string | null;
+  about: string | null;
   callNuisanceThreshold: number | null;
   blockBackoffMaxMs: number | null;
 }
@@ -20,6 +21,7 @@ function toMonitoredContact(row: MonitoredContactRecord): MonitoredContact {
     escalationEnabled: Boolean(row.escalation_enabled),
     addedAt: row.added_at,
     context: row.context,
+    about: row.about,
     callNuisanceThreshold: row.call_nuisance_threshold,
     blockBackoffMaxMs: row.block_backoff_max_ms,
   };
@@ -103,10 +105,18 @@ export function setEscalationEnabled(contactId: string, enabled: boolean): boole
  * @returns {boolean} whether contactId was on the roster to update
  */
 export function setContext(contactId: string, context: string | null): boolean {
-  const normalized = context?.trim() ? context.trim() : null;
+  return setText(contactId, 'context', context);
+}
+
+/** Sets or clears who the contact is to the user, stored like setContext stores its text. */
+export function setAbout(contactId: string, about: string | null): boolean {
+  return setText(contactId, 'about', about);
+}
+
+function setText(contactId: string, field: 'context' | 'about', text: string | null): boolean {
   const { changes } = getOrm()
     .update(monitoredContacts)
-    .set({ context: normalized })
+    .set({ [field]: text?.trim() || null })
     .where(eq(monitoredContacts.contact_id, contactId))
     .run();
   if (changes > 0) emitControlEvent('roster');

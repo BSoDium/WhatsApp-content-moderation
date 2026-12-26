@@ -2735,3 +2735,30 @@ meant, and which of two groups mattered.
   limit, strikes are only counted ("4 strikes").
 - **Settings draws the same marks** under the two strike limits, one per strike up to the
   block. It also settles whether the third strike or the one after it blocks.
+
+## Contact rules that the model actually follows
+
+Suggested rules kept failing their own test. Replayed on a small local model, the main
+cause was our own prompt: it said a message not aimed at the user is never flagged, and
+its examples let people ask for help. A contact's rule about a topic or a third person
+said the opposite, and lost, even when the model's reason quoted it.
+
+- **A contact's rule comes first, and is asked about before the verdict.** The answer
+  names what the message says, then what the contact's rules say about it, and only
+  then the target and the flag. Saying so in the prompt alone was not enough.
+- **A local model's flag that rests on those rules is checked by short questions of its
+  own**, with and without the conversation. Once the rules came first, `llama3.2:3b` found
+  one in almost any message and flagged small talk. Asked about the rules alone, it rarely
+  does. When the check disagrees, the message is judged once more without the rules
+  coming first, since the policy may still forbid it.
+- **An API model is not checked.** `qwen3.8-27b` made no such mistake, and followed contact
+  rules under the old prompt too: the contradiction only misled the small model.
+- **The history holds messages only, with their age.** Calls could fill eight of its ten
+  lines. The age is one line above the messages it covers, not a label on each.
+- **Who the contact is has its own field.** Written among the rules, background such as
+  "my former landlord" was read as something to flag or allow. It goes with every
+  message, so it is kept short.
+- **A rule test uses one model from start to finish.** Behind a router, one test was
+  judged by six models and compared their opinions rather than the rules. The model that
+  answers first is asked for by name afterwards, and never replaced. When it stops
+  answering, the rest is reported as not checked.

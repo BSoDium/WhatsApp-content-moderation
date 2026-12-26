@@ -6,6 +6,7 @@ import { extractJsonReply } from './json-reply.ts';
 import { asLive, createBackgroundClient } from './background-client.ts';
 import { parseModelList, withModelChain } from './model-chain.ts';
 import { usableReply } from './usable-reply.ts';
+import { createSingleModelClient } from './single-model-client.ts';
 import { createLogger } from '../cli/logger.ts';
 import { getBoolSetting, getNumberSetting, getRawSetting } from '../store/settings.ts';
 import type { ModelExchange, ModelSource } from '../types.ts';
@@ -107,6 +108,16 @@ export function createBackgroundLlmClient(options: Omit<ConfiguredClientOptions,
   const gapMs = configuredProvider() === 'openai' ? BACKGROUND_API_GAP_MS : 0;
   const { chat } = createBackgroundClient((signal) => createConfiguredClient({ ...options, signal }), cancelled, { gapMs });
   return { chat, listModels: () => createConfiguredClient(options).listModels() };
+}
+
+/** Like createBackgroundLlmClient, with every reply from the model that gave the first one. */
+export function createSingleModelLlmClient(timeoutMs: number, cancelled: AbortSignal): LlmClient {
+  const first = createBackgroundLlmClient({ timeoutMs }, cancelled);
+  const clientFor = (backend: ModelSource['backend']) =>
+    backend === 'api'
+      ? createBackgroundClient((signal) => createProviderClient('openai', getNumberSetting('LLM_TIMEOUT_MS'), signal), cancelled, { gapMs: BACKGROUND_API_GAP_MS })
+      : createBackgroundClient((signal) => createProviderClient('ollama', timeoutMs, signal), cancelled);
+  return { ...createSingleModelClient(first, clientFor, { cancelled }), listModels: first.listModels };
 }
 
 function errorMessage(err: unknown): string {

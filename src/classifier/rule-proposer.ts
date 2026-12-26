@@ -16,6 +16,8 @@ export interface RuleExample {
 export interface RuleProposalInput {
   scope: RuleKind;
   currentRule: string;
+  // Who the contact is to the user, for a contact's rule.
+  about?: string;
   examples: RuleExample[];
   // The longest rule the setter behind this scope accepts.
   maxLength: number;
@@ -122,8 +124,9 @@ function formatExamples(examples: RuleExample[]): string[] {
   });
 }
 
-function buildUserPrompt({ currentRule, examples }: RuleProposalInput): string {
+function buildUserPrompt({ currentRule, about, examples }: RuleProposalInput): string {
   return [
+    ...(about ? ['# Who the contact is, written by the user as background', about, ''] : []),
     '# Current rule',
     currentRule.trim() || '(empty)',
     '',

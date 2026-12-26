@@ -176,23 +176,25 @@ export function useControlData(initialSelectedId: string | null = null) {
   );
 
   // Doesn't report to the save pill, because the Save button that was pressed shows the outcome itself.
-  const setContext = useCallback(
-    async function setContext(contactId: string, context: string): Promise<SaveResult<void>> {
+  const saveText = useCallback(
+    async function saveText(contactId: string, field: 'context' | 'about', text: string): Promise<SaveResult<void>> {
       try {
-        await apiFetch(`/api/roster/${encodeURIComponent(contactId)}/context`, {
+        await apiFetch(`/api/roster/${encodeURIComponent(contactId)}/${field}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ context }),
+          body: JSON.stringify({ [field]: text }),
         });
         await refreshRoster();
         return { ok: true, value: undefined };
       } catch (error: unknown) {
-        console.error('Could not save the moderation context', error);
+        console.error(`Could not save the contact's ${field}`, error);
         return { ok: false, reason: errorMessage(error) };
       }
     },
     [refreshRoster],
   );
+  const setContext = useCallback((contactId: string, context: string) => saveText(contactId, 'context', context), [saveText]);
+  const setAbout = useCallback((contactId: string, about: string) => saveText(contactId, 'about', about), [saveText]);
 
   const setCallNuisanceThreshold = useCallback(
     async function setCallNuisanceThreshold(contactId: string, threshold: number | null): Promise<boolean> {
@@ -273,6 +275,7 @@ export function useControlData(initialSelectedId: string | null = null) {
     blockContact,
     setEscalation,
     setContext,
+    setAbout,
     setCallNuisanceThreshold,
     setBlockBackoffMax,
     mergeContact,

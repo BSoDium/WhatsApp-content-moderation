@@ -1,0 +1,1 @@
+ALTER TABLE `monitored_contacts` ADD `about` text;

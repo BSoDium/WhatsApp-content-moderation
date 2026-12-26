@@ -36,6 +36,7 @@ import {
   removeMonitored,
   setEscalationEnabled,
   setContext,
+  setAbout,
   setCallNuisanceThreshold,
   setBlockBackoffMax,
 } from './src/store/monitored-contacts.ts';
@@ -45,6 +46,7 @@ import { removeCorrection } from './src/store/corrections.ts';
 import { createFeedback } from './src/override/feedback.ts';
 import { viewFeedback } from './src/override/feedback-view.ts';
 import { createRuleSuggestions } from './src/classifier/rule-suggestions.ts';
+import { resolveUserNames } from './src/classifier/user-names.ts';
 import { listMergedNumbers, personOf } from './src/store/contact-links.ts';
 import { refileAfterMerge } from './src/store/contact-merge.ts';
 import { createContactMerging } from './src/override/contact-merging.ts';
@@ -151,7 +153,7 @@ const contactMerging = createContactMerging({
   resume: (contactId) => manualOverride.runCommand(contactId, 'resume'),
 });
 const contactDirectory = createContactDirectory();
-const ruleSuggestions = createRuleSuggestions();
+const ruleSuggestions = createRuleSuggestions({ userNames: () => resolveUserNames(sock?.user?.name) });
 const feedback = createFeedback({
   sendToSelf: (text) => sendToSelf(currentSocket(), text),
   deleteForEveryone: (jid, waMessageId) => deleteForEveryone(currentSocket(), jid, waMessageId),
@@ -179,6 +181,7 @@ const monitoredContacts = {
   remove: removeMonitored,
   setEscalationEnabled,
   setContext,
+  setAbout,
   setCallNuisanceThreshold,
   setBlockBackoffMax,
 };

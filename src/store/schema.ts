@@ -94,6 +94,8 @@ export const monitoredContacts = sqliteTable('monitored_contacts', {
   escalation_enabled: integer().notNull().default(1),
   added_at: integer().notNull(),
   context: text(),
+  // Who they are to the user and what they were already told. Background for the model, not a rule.
+  about: text(),
   // null = use the global NUISANCE_CALL_THRESHOLD setting.
   call_nuisance_threshold: integer(),
   // null = use the global BLOCK_BACKOFF_MAX_MS setting.

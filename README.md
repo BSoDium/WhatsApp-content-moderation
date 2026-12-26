@@ -150,18 +150,20 @@ docker compose exec -u node -e EVAL_HARD=1 -e EVAL_MODELS=gpt-oss-120b app npm r
 
 A free tier may not last the whole run: about 80 messages used up a day of `gpt-oss-120b`. Messages that arrive after that are judged by the local model.
 
-Each verdict is structured JSON: who the message targets, whether it's mutual banter, and the flag itself. Mutual banter (the user teased first and the contact answered in kind) is let through, except for real threats, sexually explicit messages, pressure after a clear refusal, and any continuation of a message moderation already removed. The last few messages (**Earlier messages to read**, 10 by default) are sent as context, including the user's own and earlier warnings.
+Each verdict is structured JSON: who the message targets, whether it's mutual banter, and the flag itself. Mutual banter (the user teased first and the contact answered in kind) is let through, except for real threats, sexually explicit messages, pressure after a clear refusal, and any continuation of a message moderation already removed. The last few messages (**Earlier messages to read**, 10 by default) are sent as context, including the user's own and earlier warnings, with how long ago they were sent. Calls are left out.
+
+A contact's page has two texts for the model. **Rules for this contact** win over the policy and over the general instructions, in both directions: a topic named there is flagged even when the message isn't about you. When the local model flags a message because of them, it is asked again with short questions of their own, which takes a little longer. An API model is not, so it costs no extra requests. **Who is this person?** is background, such as who they are to you and what you already told them. It is never a rule, and never sent to them.
 
 **Fails open**: any Ollama error, timeout, or malformed response returns `{ ok: false }` rather than a guessed verdict — the message is left alone, never deleted, warned, or struck.
 
 #### Writing rules the classifier can follow
 
-A small model like `llama3.2:3b` matches concrete criteria and misses abstract ones. This applies to both the global policy and a contact's moderation context, so a rule that reads clearly to you can still never fire.
+A small model like `llama3.2:3b` matches concrete criteria and misses abstract ones. This applies to both the global policy and a contact's own rules, so a rule that reads clearly to you can still never fire.
 
 - Name the topics, words and requests to flag, including the words the contact would actually use (`mom, maman, mère`).
 - Describe what the message *does* ("asks me to call her", "asks for moral support") rather than what it is *related to* or *feels like*.
 - Keep each criterion separate, and say what to leave alone if a neighbouring topic keeps false-flagging.
-- Let the app write a first version: rate some verdicts in the activity list, then press **Suggest** under the policy or a contact's moderation context (see [Rule suggestions](#rule-suggestions)).
+- Let the app write a first version: rate some verdicts in the activity list, then press **Suggest** under the policy or a contact's rules (see [Rule suggestions](#rule-suggestions)).
 - Test in shadow mode: send or replay real messages and read the Activity page's verdict and reason before turning real actions on.
 - When a verdict makes no sense, turn on **Debug mode** in Settings, under **AI model → More options**. Each new message in Activity then gets a button that shows exactly what the model was sent and what it answered.
 
@@ -207,7 +209,7 @@ The classifier also learns from it, per contact (`src/classifier/feedback-match.
 
 ### Rule suggestions
 
-**Suggest**, on the Policy page or under a contact's moderation context, has the model write a rule from up to 20 messages you rated: every contact's for the policy, that contact's own otherwise. The real classifier then judges those messages with the new rule, plus up to 12 other recent messages, and you see both scores, what is still wrong and what else would change. To save calls, your saved rule is only tried again where the new one disagrees with the verdict saved at the time or gets a rated message wrong. So if your rule has changed since a message you haven't rated arrived, a change on that message can go unnoticed. **Use as draft** puts the rule in the editor; only **Save** changes anything.
+**Suggest**, on the Policy page or under a contact's rules, has the model write a rule from up to 20 messages you rated: every contact's for the policy, that contact's own otherwise. The real classifier then judges those messages with the new rule, plus up to 12 other recent messages, and you see both scores, what is still wrong and what else would change. One model judges the whole test, the one that gave its first answer: with a router such as FreeLLMAPI set to `auto`, each message could otherwise get a different one. If that model stops answering, the messages left count as not checked. To save calls, your saved rule is only tried again where the new one disagrees with the verdict saved at the time or gets a rated message wrong. So if your rule has changed since a message you haven't rated arrived, a change on that message can go unnoticed. **Use as draft** puts the rule in the editor; only **Save** changes anything.
 
 A suggestion runs on the server, so you can close the page. On a CPU it takes several minutes, and it always gives way: a message that needs judging cuts off the call in progress, which starts over once moderation has been quiet for three seconds. The **Rule suggestion model** setting picks a larger Ollama model for the writing, which is worth it: in tests `qwen2.5:7b` wrote relevant rules, though not always better scoring ones, and `llama3.2:3b` mostly poor ones. With an API checking messages, your rules, the rated messages with your notes, some other recent ones and the conversation around each go to that API, and the page names the host before you press the button. For the policy that covers every contact you rated, including ones no longer moderated. Calls to an API start at least four seconds apart, which leaves its rate limit to live moderation. They count against the same quota, though: the page says roughly how much a suggestion takes, at most about as much as checking 47 new messages.
 

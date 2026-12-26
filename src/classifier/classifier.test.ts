@@ -66,11 +66,13 @@ test('defaults reason to an empty string when the model omits it', async () => {
   assert.equal(result.reason, '');
 });
 
-test('contactContext, when given, is folded into the system prompt', async () => {
+test('contactContext, when given, is folded into the system prompt and asked about before the verdict', async () => {
   let systemPrompt;
+  let fields: string[] = [];
   const client = {
-    chat: async ({ messages }) => {
+    chat: async ({ messages, format }) => {
       systemPrompt = messages.find((m) => m.role === 'system').content;
+      fields = Object.keys(format.properties);
       return { message: { content: JSON.stringify({ category: 'none', reason: '', flagged: false }) } };
     },
   };
@@ -80,8 +82,111 @@ test('contactContext, when given, is folded into the system prompt', async () =>
     { client, policy: POLICY },
   );
 
-  assert.match(systemPrompt, /# Contact-specific context/);
+  assert.match(systemPrompt, /# Rules for this contact/);
   assert.match(systemPrompt, /landlord/);
+  assert.match(systemPrompt, /The rules for this contact come first/);
+  assert.deepEqual(fields.slice(0, 2), ['newest_message_says', 'contact_rule_says']);
+
+  await classifyMessage({ message: 'hey' }, { client, policy: POLICY });
+  assert.doesNotMatch(systemPrompt, /contact_rule_says/);
+  assert.ok(!fields.includes('contact_rule_says'));
+});
+
+function scriptedClient(replies: object[]) {
+  const systems: string[] = [];
+  return {
+    systems,
+    client: { chat: async ({ messages }) => (systems.push(messages[0].content), { message: { content: JSON.stringify(replies[systems.length - 1]) } }) } as never,
+  };
+}
+
+const RULE_FLAG = { newest_message_says: 'x', contact_rule_says: 'flag', target: 'someone_else', category: 'topic', reason: 'the contact named it', flagged: true };
+
+test("a flag from the contact's rules stands once the short check agrees", async () => {
+  const { client, systems } = scriptedClient([RULE_FLAG, { decision: 'flag' }, { decision: 'flag' }]);
+
+  const result = await classifyMessage({ message: 'the lawyer called', contactContext: 'Flag the lawyer.' }, { client, policy: POLICY });
+
+  assert.deepEqual(result, { ok: true, flagged: true, category: 'topic', reason: 'the contact named it' });
+  assert.equal(systems.length, 3);
+  assert.match(systems[1], /Flag the lawyer\./);
+});
+
+test('the check must agree without the conversation too', async () => {
+  const contents: string[] = [];
+  const replies = [RULE_FLAG, { decision: 'flag' }, { decision: 'nothing' }, { category: 'none', reason: '', flagged: false }];
+  const client = { chat: async ({ messages }) => (contents.push(messages[1].content), { message: { content: JSON.stringify(replies[contents.length - 1]) } }) } as never;
+
+  const result = await classifyMessage({ message: 'did my parcel arrive?', history: [{ from: 'them', text: 'the lawyer called' }], contactContext: 'Flag the lawyer.' }, { client, policy: POLICY });
+
+  assert.equal(result.ok && result.flagged, false);
+  assert.match(contents[1], /the lawyer called/);
+  assert.equal(contents[2], 'Message: did my parcel arrive?');
+});
+
+test("an API model's flag needs no check, which would use up quota", async () => {
+  let calls = 0;
+  const source = { backend: 'api', model: 'big', answeredBy: null, host: 'api.example', router: null, fallbackError: null };
+  const client = { chat: async () => ((calls += 1), { message: { content: JSON.stringify(RULE_FLAG) }, source }) } as never;
+
+  const result = await classifyMessage({ message: 'the lawyer called', contactContext: 'Flag the lawyer.' }, { client, policy: POLICY });
+
+  assert.equal(result.ok && result.flagged, true);
+  assert.equal(calls, 1);
+});
+
+test('when the check disagrees, the policy decides without the rules coming first', async () => {
+  const { client, systems } = scriptedClient([RULE_FLAG, { decision: 'nothing' }, { category: 'none', reason: 'the contact said hello', flagged: false }]);
+
+  const result = await classifyMessage({ message: 'hello', contactContext: 'Flag the lawyer.' }, { client, policy: POLICY });
+
+  assert.equal(result.ok && result.flagged, false);
+  assert.doesNotMatch(systems[2], /contact_rule_says/);
+  assert.match(systems[2], /Flag the lawyer\./);
+});
+
+test('an insult that both answers aim at the user stays flagged when only the rule is ruled out', async () => {
+  const reply = { target: 'user', category: 'insult', reason: 'the contact insulted the user', flagged: false };
+  const judge = async (first: object, second: object) => {
+    const { client } = scriptedClient([{ ...RULE_FLAG, ...first }, { decision: 'nothing' }, second]);
+    const result = await classifyMessage({ message: 'you are nothing', contactContext: 'Flag the lawyer.' }, { client, policy: POLICY });
+    return result.ok && result.flagged;
+  };
+
+  assert.equal(await judge({ target: 'user' }, reply), true);
+  assert.equal(await judge({ target: 'someone_else' }, reply), false);
+  assert.equal(await judge({ target: 'user' }, { ...reply, category: 'none' }), false);
+});
+
+test('a failed check fails open, and a flag from the policy needs none', async () => {
+  const failed = scriptedClient([RULE_FLAG, { decision: 'maybe' }]);
+  assert.equal((await classifyMessage({ message: 'the lawyer called', contactContext: 'Flag the lawyer.' }, { client: failed.client, policy: POLICY })).ok, false);
+
+  const byPolicy = scriptedClient([{ ...RULE_FLAG, contact_rule_says: 'nothing' }]);
+  const result = await classifyMessage({ message: 'you idiot', contactContext: 'Flag the lawyer.' }, { client: byPolicy.client, policy: POLICY });
+  assert.equal(result.ok && result.flagged, true);
+  assert.equal(byPolicy.systems.length, 1);
+});
+
+test('who the contact is and how old the history is reach the prompt', async () => {
+  let prompts: string[] = [];
+  const client = {
+    chat: async ({ messages }) => {
+      prompts = messages.map((m) => m.content);
+      return { message: { content: JSON.stringify({ category: 'none', reason: '', flagged: false }) } };
+    },
+  };
+  const hour = 60 * 60 * 1000;
+  const sentAt = 100 * hour;
+  const line = (text: string, hoursAgo: number) => ({ from: 'them' as const, text, sentAt: sentAt - hoursAgo * hour });
+
+  await classifyMessage(
+    { message: 'hey', sentAt, contactAbout: 'My former landlord.', history: [line('one', 50), line('two', 49), line('three', 1), line('four', 0.2)] },
+    { client, policy: POLICY },
+  );
+
+  assert.match(prompts[0], /# Who Contact is\n.*\nMy former landlord\./);
+  assert.match(prompts[1], /\[2 days earlier\]\nContact: one\nContact: two\n\[1 hour earlier\]\nContact: three\n\[less than an hour earlier\]\nContact: four\n/);
 });
 
 test('history labels the user\'s own messages "User", the contact "Contact" and the bot\'s warnings as automated', async () => {

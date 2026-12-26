@@ -4,7 +4,7 @@ import type { ConversationMessage } from '../classifier/classifier.ts';
 import { generateWarningMessage } from '../classifier/warning-message.ts';
 import type { WarningReason } from '../classifier/warning-message.ts';
 import { getStrikeCount, recordStrike } from '../store/strikes.ts';
-import { logMessage, getAuditLog, getLastActionAt, setLoggedAction } from '../store/audit-log.ts';
+import { logMessage, getMessages, getLastActionAt, setLoggedAction } from '../store/audit-log.ts';
 import { saveClassifierTrace } from '../store/classifier-traces.ts';
 import { atomically } from '../store/atomically.ts';
 import { getCorrectionsByAuditLogId, undoStrikeRecordedLate } from '../store/corrections.ts';
@@ -61,7 +61,7 @@ interface Incident {
  * counts as one if it is recent enough to still be the live topic.
  */
 function loadHistory(contactId: string, burstStart: number): ConversationMessage[] {
-  const rows = getAuditLog(contactId, getNumberSetting('CLASSIFIER_HISTORY_LIMIT'), burstStart);
+  const rows = getMessages(contactId, getNumberSetting('CLASSIFIER_HISTORY_LIMIT'), burstStart);
   const corrections = [...getCorrectionsByAuditLogId(rows.map((row) => row.id)).values()];
   const wronglyRemoved = new Set(corrections.filter(({ kind }) => kind === 'false_positive').map((correction) => correction.audit_log_id));
   return toConversationHistory(rows, burstStart - getNumberSetting('REMOVED_CONTEXT_WINDOW_MS'), wronglyRemoved);
@@ -156,7 +156,9 @@ async function runBurst(
   let strikeCount = getStrikeCount(contactId);
   // Read once per burst, not once per message — a contact's context can't
   // change mid-burst since edits go through the roster, not this loop.
-  const contactContext = getMonitored(contactId)?.context ?? undefined;
+  const monitored = getMonitored(contactId);
+  const contactContext = monitored?.context ?? undefined;
+  const contactAbout = monitored?.about ?? undefined;
   const userNames = resolveUserNames(profileName());
   const reviewed = loadFeedbackExamples(contactId);
   // Same reasoning: read once so the warning text ("N strikes remain") and
@@ -185,8 +187,8 @@ async function runBurst(
     };
 
     const onExchange = getBoolSetting('CLASSIFIER_DEBUG') ? (exchange: ClassifierExchange) => exchanges.push(exchange) : undefined;
-    const classification = await classify({ message: text, history, contactContext, userNames, reviewed }, { onExchange });
-    history.push({ from: 'them', text, removedAs: classification.ok && classification.flagged && !getBoolSetting('SHADOW_MODE') ? classification.category : undefined });
+    const classification = await classify({ message: text, sentAt: timestamp, history, contactContext, contactAbout, userNames, reviewed }, { onExchange });
+    history.push({ from: 'them', text, sentAt: timestamp, removedAs: classification.ok && classification.flagged && !getBoolSetting('SHADOW_MODE') ? classification.category : undefined });
 
     if (!classification.ok) {
       logger.warn({ contactId, error: classification.error }, 'classification failed; fail-open, no action taken');

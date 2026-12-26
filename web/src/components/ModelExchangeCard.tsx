@@ -9,6 +9,7 @@ import { Rows } from './RowGroup';
 
 const PURPOSE_TITLES: Record<ClassifierExchange['purpose'], string> = {
   verdict: 'Verdict',
+  contact_rule: 'Check against the contact’s rules',
   feedback: 'Comparison with your feedback',
 };
 const FAILED_TITLE = 'Failed attempt';
