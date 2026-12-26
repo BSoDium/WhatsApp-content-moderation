@@ -51,6 +51,9 @@ function handleRoster(backend: DemoBackend, method: string, segments: string[], 
   if (action === 'context') {
     return typeof body.context === 'string' ? fromResult(backend.setContext(contactId, body.context)) : badRequest('context must be a string');
   }
+  if (action === 'about') {
+    return typeof body.about === 'string' ? fromResult(backend.setAbout(contactId, body.about)) : badRequest('about must be a string');
+  }
   if (action === 'call-nuisance-threshold') {
     const { threshold } = body;
     const valid = threshold === null || (typeof threshold === 'number' && Number.isInteger(threshold) && threshold >= 0);

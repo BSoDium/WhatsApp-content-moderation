@@ -17,6 +17,7 @@ export interface ContactState {
   monitored: boolean;
   escalationEnabled: boolean;
   context: string | null;
+  about: string | null;
   paused: boolean;
   strikeCount: number;
   lastStrikeAt: number | null;
@@ -38,6 +39,7 @@ export type NewAuditEntry = Omit<AuditLogEntry, 'id' | 'contactName'>;
 const DEFAULT_AUDIT_PAGE_LIMIT = 50;
 const MAX_AUDIT_PAGE_LIMIT = 200;
 const MAX_CONTEXT_LENGTH = 500;
+const MAX_ABOUT_LENGTH = 2_000;
 const MAX_POLICY_LENGTH = 8000;
 const FLAGGED_DELETED_ACTIONS: ReadonlySet<string> = new Set(['delete+warn', 'delete']);
 const CLASSIFIED_ACTIONS: ReadonlySet<string> = new Set(['delete+warn', 'delete', 'shadow', 'none', 'classifier_error']);
@@ -76,6 +78,7 @@ export class DemoBackend {
         monitored: person.monitored,
         escalationEnabled: true,
         context: person.context ?? null,
+        about: person.about ?? null,
         paused: false,
         strikeCount: 0,
         lastStrikeAt: null,
@@ -133,6 +136,7 @@ export class DemoBackend {
     Object.assign(person, {
       monitored: person.monitored || other.monitored,
       context: person.context && other.context ? `${person.context}\n${other.context}` : (person.context ?? other.context),
+      about: person.about && other.about ? `${person.about}\n${other.about}` : (person.about ?? other.about),
       strikeCount: person.strikeCount + other.strikeCount,
       callStrikes: person.callStrikes + other.callStrikes,
       callUnanswered: person.callUnanswered + other.callUnanswered,
@@ -158,7 +162,7 @@ export class DemoBackend {
       else if (entry.contactId === person.person.id && !severalLeft) entry.chatId = null;
     }
     const strikeCount = Math.min(own.strikeCount, person.strikeCount);
-    Object.assign(own, { monitored: person.monitored, escalationEnabled: person.escalationEnabled, context: person.context, paused: person.paused, block: person.block, blockHistory: [...person.blockHistory], strikeCount });
+    Object.assign(own, { monitored: person.monitored, escalationEnabled: person.escalationEnabled, context: person.context, about: person.about, paused: person.paused, block: person.block, blockHistory: [...person.blockHistory], strikeCount });
     person.strikeCount -= strikeCount;
     this.announceNumbers();
     return { ok: true, body: { numbers: this.numbersOf(person.person.id) } };
@@ -244,6 +248,7 @@ export class DemoBackend {
       name: state.person.name,
       escalationEnabled: state.escalationEnabled,
       context: state.context,
+      about: state.about,
       paused: state.paused,
       strikeCount: state.strikeCount,
       block: state.block,
@@ -489,6 +494,15 @@ export class DemoBackend {
     state.context = context.trim() === '' ? null : context.trim();
     this.emit('roster');
     return { ok: true, body: { context: state.context } };
+  }
+
+  setAbout(contactId: string, about: string): CommandResult {
+    const state = this.contact(contactId);
+    if (!state?.monitored) return { ok: false, status: 404, error: 'not monitored' };
+    if (about.length > MAX_ABOUT_LENGTH) return { ok: false, status: 400, error: `about must be at most ${MAX_ABOUT_LENGTH} characters` };
+    state.about = about.trim() || null;
+    this.emit('roster');
+    return { ok: true, body: { about: state.about } };
   }
 
   setCallThreshold(contactId: string, threshold: number | null): CommandResult {

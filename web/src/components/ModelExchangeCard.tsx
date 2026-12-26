@@ -6,6 +6,7 @@ import { FieldNote } from './FieldNote';
 
 const PURPOSE_TITLES: Record<ClassifierExchange['purpose'], string> = {
   verdict: 'Verdict',
+  contact_rule: 'Check against the contact’s rules',
   feedback: 'Comparison with your feedback',
 };
 

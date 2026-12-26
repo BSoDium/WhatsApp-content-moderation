@@ -24,7 +24,7 @@ import type { createContactDirectory } from '../whatsapp/contact-directory.ts';
 import type { createProfilePhotos } from '../whatsapp/profile-photos.ts';
 import type { listMonitored, getMonitored } from '../store/monitored-contacts.ts';
 import type { AuditLogPageFilter, AuditLogStats } from '../store/audit-log.ts';
-import { MAX_CONTEXT_LENGTH, MAX_POLICY_LENGTH } from '../store/rule-limits.ts';
+import { MAX_ABOUT_LENGTH, MAX_CONTEXT_LENGTH, MAX_POLICY_LENGTH } from '../store/rule-limits.ts';
 import type { CorrectionResult, RemovalResult } from '../store/corrections.ts';
 import type { FeedbackView } from '../override/feedback-view.ts';
 import type { AuditLogRecord, ClassifierExchange, CorrectionKind } from '../types.ts';
@@ -48,6 +48,7 @@ interface ControlServerDependencies {
     remove: (contactId: string) => boolean;
     setEscalationEnabled: (contactId: string, enabled: boolean) => boolean;
     setContext: (contactId: string, context: string | null) => boolean;
+    setAbout: (contactId: string, about: string | null) => boolean;
     setCallNuisanceThreshold: (contactId: string, threshold: number | null) => boolean;
     setBlockBackoffMax: (contactId: string, maxMs: number | null) => boolean;
   };
@@ -249,9 +250,10 @@ function rosterEntry(
     contactId,
     escalationEnabled,
     context,
+    about,
     callNuisanceThreshold,
     blockBackoffMaxMs,
-  }: { contactId: string; escalationEnabled: boolean; context: string | null; callNuisanceThreshold: number | null; blockBackoffMaxMs: number | null },
+  }: { contactId: string; escalationEnabled: boolean; context: string | null; about: string | null; callNuisanceThreshold: number | null; blockBackoffMaxMs: number | null },
   { contactDirectory, manualOverride }: Pick<ControlServerDependencies, 'contactDirectory' | 'manualOverride'>,
 ) {
   const { callNuisance, ...status } = manualOverride.getStatus(contactId);
@@ -260,6 +262,7 @@ function rosterEntry(
     name: contactDirectory.get(contactId).name,
     escalationEnabled,
     context,
+    about,
     ...status,
     callNuisance: { ...callNuisance, thresholdOverride: callNuisanceThreshold },
     blockBackoff: {
@@ -690,24 +693,26 @@ async function handleApi(
       return true;
     }
 
-    if (action === 'context') {
+    if (action === 'context' || action === 'about') {
+      const { maxLength, set } = action === 'context' ? { maxLength: MAX_CONTEXT_LENGTH, set: monitoredContacts.setContext } : { maxLength: MAX_ABOUT_LENGTH, set: monitoredContacts.setAbout };
       if (!requireJsonContentType(req, res)) return true;
       const body = await readValidatedJsonBody(req, res);
       if (body === undefined) return true;
-      if (typeof body !== 'object' || body === null || !('context' in body) || typeof body.context !== 'string') {
-        sendJson(res, 400, { error: 'context must be a string' });
+      const text = typeof body === 'object' && body !== null ? (body as Record<string, unknown>)[action] : undefined;
+      if (typeof text !== 'string') {
+        sendJson(res, 400, { error: `${action} must be a string` });
         return true;
       }
-      if (body.context.length > MAX_CONTEXT_LENGTH) {
-        sendJson(res, 400, { error: `context must be at most ${MAX_CONTEXT_LENGTH} characters` });
+      if (text.length > maxLength) {
+        sendJson(res, 400, { error: `${action} must be at most ${maxLength} characters` });
         return true;
       }
-      const updated = monitoredContacts.setContext(contactId, body.context);
+      const updated = set(contactId, text);
       if (!updated) {
         sendJson(res, 404, { error: 'not monitored' });
         return true;
       }
-      sendJson(res, 200, { context: monitoredContacts.get(contactId)?.context ?? null });
+      sendJson(res, 200, { [action]: monitoredContacts.get(contactId)?.[action] ?? null });
       return true;
     }
 
@@ -871,6 +876,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse, deps: Co
  *     remove: (contactId: string) => boolean,
  *     setEscalationEnabled: (contactId: string, enabled: boolean) => boolean,
  *     setContext: (contactId: string, context: string | null) => boolean,
+ *     setAbout: (contactId: string, about: string | null) => boolean,
  *     setCallNuisanceThreshold: (contactId: string, threshold: number | null) => boolean,
  *     setBlockBackoffMax: (contactId: string, maxMs: number | null) => boolean,
  *   },

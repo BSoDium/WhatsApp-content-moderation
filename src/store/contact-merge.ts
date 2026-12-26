@@ -23,7 +23,7 @@ function foldBlocks(fromId: string, personId: string): void {
   getOrm().update(blocks).set({ contact_id: personId }).where(eq(blocks.contact_id, fromId)).run();
 }
 
-function joinContexts(kept: string | null, added: string | null): string | null {
+function joinTexts(kept: string | null, added: string | null): string | null {
   if (!kept || !added || kept === added) return kept ?? added;
   return `${kept}\n${added}`;
 }
@@ -35,7 +35,7 @@ function foldRosterEntry(fromId: string, personId: string): void {
   const [from, kept] = [entryOf(fromId), entryOf(personId)];
   if (!from) return;
   if (kept) {
-    orm.update(monitoredContacts).set({ context: joinContexts(kept.context, from.context) }).where(eq(monitoredContacts.contact_id, personId)).run();
+    orm.update(monitoredContacts).set({ context: joinTexts(kept.context, from.context), about: joinTexts(kept.about, from.about) }).where(eq(monitoredContacts.contact_id, personId)).run();
     orm.delete(monitoredContacts).where(eq(monitoredContacts.contact_id, fromId)).run();
   } else {
     orm.update(monitoredContacts).set({ contact_id: personId }).where(eq(monitoredContacts.contact_id, fromId)).run();

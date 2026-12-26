@@ -3,7 +3,6 @@ import { ArrowLeft } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Separator } from '@/components/ui/separator';
-import { Textarea } from '@/components/ui/textarea';
 import { BlockSection } from './BlockSection';
 import { ContactChatLink } from './ContactChatLink';
 import { ContactNumbersSection } from './ContactNumbersSection';
@@ -12,16 +11,16 @@ import { FieldNote } from './FieldNote';
 import { GlassSwitch } from './GlassSwitch';
 import { OverlayScrollArea } from './OverlayScrollArea';
 import { PillButton } from './PillButton';
-import { SaveButton } from './SaveButton';
 import { SelfModerationNotice } from './SelfModerationNotice';
 import { SettingRow } from './SettingRow';
 import { StrikesRow } from './StrikesRow';
 import { SuggestRule } from './SuggestRule';
+import { TextDraftField } from './TextDraftField';
 import { moderationState } from '@/lib/contact';
 import { blockCapSaveKey, callThresholdSaveKey } from '@/lib/contactSaveKeys';
 import type { SaveResult } from '@/lib/saveFeedback';
-import { useSaveButton } from '@/lib/useSaveButton';
 import { useSaveFailure } from '@/lib/useSaveFeedback';
+import { useTextDraft } from '@/lib/useTextDraft';
 import { formatDuration } from '@/lib/duration';
 import type { StrikeLimits } from '@/lib/strikeLimits';
 import type { Contact, OverrideCommand, RosterEntry } from '@/lib/types';
@@ -38,6 +37,7 @@ interface ContactDetailPanelProps {
   onBlock: (contactId: string, unblockAt: number | null) => Promise<void>;
   onSetEscalation: (contactId: string, enabled: boolean) => Promise<void>;
   onSetContext: (contactId: string, context: string) => Promise<SaveResult<void>>;
+  onSetAbout: (contactId: string, about: string) => Promise<SaveResult<void>>;
   onSetCallNuisanceThreshold: (contactId: string, threshold: number | null) => Promise<boolean>;
   onSetBlockBackoffMax: (contactId: string, maxDurationMs: number | null) => Promise<boolean>;
   onMerge: (contactId: string, otherContactId: string) => Promise<boolean>;
@@ -46,7 +46,7 @@ interface ContactDetailPanelProps {
   contactName?: (contactId: string) => string | undefined;
 }
 
-// Lets App.tsx check for unsaved state before a remount would silently lose the moderation-context draft.
+// Lets App.tsx check for unsaved state before a remount would silently lose a text being edited.
 export interface ContactDetailPanelHandle {
   hasUnsavedChanges: () => boolean;
   save: () => Promise<boolean>;
@@ -55,10 +55,8 @@ export interface ContactDetailPanelHandle {
 
 const HOUR_MS = 60 * 60 * 1000;
 
-// Mirrors setContext in src/store/monitored-contacts.ts, which stores the trimmed value (all-whitespace as null, surfaced here as '').
-function normalizeContext(context: string): string {
-  return context.trim();
-}
+// Mirrors src/store/rule-limits.ts.
+const MAX_ABOUT_LENGTH = 2_000;
 
 function fieldNote(validationError: string | null, saveFailed: boolean) {
   if (validationError) return <FieldNote tone="error">{validationError}</FieldNote>;
@@ -214,42 +212,23 @@ function BlockBackoffMaxField({ contactId, maxDurationOverrideMs, effectiveMaxDu
 
 // Mounted with `key={contact.id}` so `message` resets on a new selection.
 export const ContactDetailPanel = forwardRef<ContactDetailPanelHandle, ContactDetailPanelProps>(function ContactDetailPanel(
-  { contact, contacts, entry, strikeLimits, onClose, onToggleMonitor, onRunCommand, onBlock, onSetEscalation, onSetContext, onSetCallNuisanceThreshold, onSetBlockBackoffMax, onMerge, onSeparate, onViewHistory, contactName },
+  { contact, contacts, entry, strikeLimits, onClose, onToggleMonitor, onRunCommand, onBlock, onSetEscalation, onSetContext, onSetAbout, onSetCallNuisanceThreshold, onSetBlockBackoffMax, onMerge, onSeparate, onViewHistory, contactName },
   ref,
 ) {
   const [message, setMessage] = useState('');
   const [pending, setPending] = useState(() => new Set());
-  const [contextDraft, setContextDraft] = useState(entry?.context ?? '');
-  const contextSave = useSaveButton();
-  // Same synced-value check as SettingsPanel/PolicyEditor, so a live update never clobbers a draft.
-  const lastSyncedContext = useRef(entry?.context ?? '');
-
   const savedContext = entry?.context ?? '';
-  const contextDirty = normalizeContext(contextDraft) !== savedContext;
+  const context = useTextDraft(savedContext, (text) => onSetContext(contact?.id ?? '', text));
+  const about = useTextDraft(entry?.about ?? '', (text) => onSetAbout(contact?.id ?? '', text));
 
-  useEffect(() => {
-    if (normalizeContext(contextDraft) === lastSyncedContext.current) setContextDraft(savedContext);
-    lastSyncedContext.current = savedContext;
-  }, [savedContext]);
-
-  async function saveContext(): Promise<boolean> {
-    if (!contact) return false;
-    return contextSave.run(() => onSetContext(contact.id, contextDraft));
-  }
-
-  useImperativeHandle(
-    ref,
-    () => ({
-      hasUnsavedChanges: () => contextDirty,
-      save: saveContext,
-      discard: () => {
-        contextSave.reset();
-        setContextDraft(savedContext);
-      },
-    }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- saveContext closes over contact/contextDraft, which are already covered by contact/contextDirty below
-    [contextDirty, savedContext, contact, contextDraft],
-  );
+  useImperativeHandle(ref, () => {
+    const unsaved = [about, context].filter(({ dirty }) => dirty);
+    return {
+      hasUnsavedChanges: () => unsaved.length > 0,
+      save: async () => (await Promise.all(unsaved.map(({ save }) => save()))).every(Boolean),
+      discard: () => unsaved.forEach(({ discard }) => discard()),
+    };
+  });
 
   if (!contact) return null;
 
@@ -349,40 +328,35 @@ export const ContactDetailPanel = forwardRef<ContactDetailPanelHandle, ContactDe
           <BlockSection block={block} canBlock={!contact.isSelf} onBlock={(unblockAt) => onBlock(contactId, unblockAt)} onUnblock={() => runAndReport('unblock')} />
 
           {monitored && (
-            <section aria-label="Rules for this contact" className="rounded-2xl bg-group px-4 py-3.5">
-              <p className="font-medium leading-6">Rules for this contact</p>
-              <p className="mt-0.5 text-sm text-foreground/70">Added to your policy, for this contact only. Name the exact words, topics or requests, e.g. "flag any mention of my mother (mom, maman)".</p>
-              <Textarea
-                id="moderation-context"
-                className="mt-3 bg-background"
-                rows={3}
-                placeholder="No extra rules."
-                aria-label="Rules for this contact"
-                value={contextDraft}
-                disabled={contextSave.state === 'saving'}
-                aria-describedby="moderation-context-status"
-                onChange={(e) => {
-                  setContextDraft(e.target.value);
-                  if (contextSave.state === 'error') contextSave.reset();
-                }}
+            <section aria-label="Who is this person?" className="rounded-2xl bg-group px-4 py-3.5">
+              <TextDraftField
+                title="Who is this person?"
+                description="Who they are to you, and what you have already told them. It helps the model understand their messages, and is never sent to them."
+                placeholder="e.g. My former landlord. I told him twice to stop writing about the deposit."
+                rows={2}
+                maxLength={MAX_ABOUT_LENGTH}
+                draft={about}
               />
-              <div className="mt-2 flex items-center justify-between gap-3">
-                <div id="moderation-context-status" className="min-h-[1.25em] min-w-0 text-sm text-muted-foreground">
-                  {contextSave.reason ? <FieldNote tone="error">Not saved. {contextSave.reason}</FieldNote> : contextDirty && contextSave.state !== 'saving' && 'Unsaved changes'}
-                </div>
-                <SaveButton state={contextSave.state} canSave={contextDirty} onClick={saveContext} />
-              </div>
+            </section>
+          )}
+
+          {monitored && (
+            <section aria-label="Rules for this contact" className="rounded-2xl bg-group px-4 py-3.5">
+              <TextDraftField
+                title="Rules for this contact"
+                description={'For this contact only. They win over your policy. Name the exact words, topics or requests, e.g. "flag any mention of my mother (mom, maman)".'}
+                placeholder="No extra rules."
+                rows={3}
+                draft={context}
+              />
               <Separator className="my-3.5" />
               <SuggestRule
                 scope={contact.id}
                 savedRule={savedContext}
-                disabled={contextSave.state === 'saving'}
-                draft={contextDirty ? contextDraft : null}
+                disabled={context.state === 'saving'}
+                draft={context.dirty ? context.text : null}
                 contactName={contactName}
-                onDraft={(rule) => {
-                  contextSave.reset();
-                  setContextDraft(rule);
-                }}
+                onDraft={context.replace}
               />
             </section>
           )}

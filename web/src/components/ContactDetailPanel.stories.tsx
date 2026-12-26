@@ -25,6 +25,7 @@ const meta = {
     onBlock: fn(async () => {}),
     onSetEscalation: fn(async () => {}),
     onSetContext: fn(async () => ({ ok: true as const, value: undefined })),
+    onSetAbout: fn(async () => ({ ok: true as const, value: undefined })),
     onSetCallNuisanceThreshold: fn(async () => true),
     onSetBlockBackoffMax: fn(async () => true),
     onMerge: fn(async () => true),

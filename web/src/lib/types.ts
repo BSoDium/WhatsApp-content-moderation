@@ -23,6 +23,8 @@ export interface RosterEntry {
   name: string;
   escalationEnabled: boolean;
   context: string | null;
+  // Who they are to the user, as background for the model.
+  about: string | null;
   paused: boolean;
   strikeCount: number;
   block: BlockState | null;
@@ -136,7 +138,7 @@ export interface ModelSource {
 
 // Matches ClassifierExchange in src/types.ts. What else a request holds depends on the backend.
 export interface ClassifierExchange {
-  purpose: 'verdict' | 'feedback';
+  purpose: 'verdict' | 'contact_rule' | 'feedback';
   backend: 'ollama' | 'api';
   request: { model: string; messages: { role: string; content: string }[]; [setting: string]: unknown };
   reply: string | null;

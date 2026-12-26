@@ -98,6 +98,7 @@ function App() {
     blockContact,
     setEscalation,
     setContext,
+    setAbout,
     setCallNuisanceThreshold,
     setBlockBackoffMax,
     mergeContact,
@@ -540,6 +541,7 @@ function App() {
             onBlock={blockContact}
             onSetEscalation={setEscalation}
             onSetContext={setContext}
+            onSetAbout={setAbout}
             onSetCallNuisanceThreshold={setCallNuisanceThreshold}
             onSetBlockBackoffMax={setBlockBackoffMax}
             onMerge={mergeContact}

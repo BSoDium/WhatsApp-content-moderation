@@ -97,7 +97,7 @@ const FULLY_MIGRATED_SHAPE = {
     indexes: ['audit_log_contact_cursor_idx(contact_id,id)', 'audit_log_contact_idx(contact_id,created_at)', 'audit_log_wa_message_idx(wa_message_id)'],
   },
   monitored_contacts: {
-    columns: ['added_at integer', 'block_backoff_max_ms integer', 'call_nuisance_threshold integer', 'contact_id text', 'context text', 'escalation_enabled integer'],
+    columns: ['about text', 'added_at integer', 'block_backoff_max_ms integer', 'call_nuisance_threshold integer', 'contact_id text', 'context text', 'escalation_enabled integer'],
     indexes: [],
   },
   push_subscriptions: {
@@ -412,6 +412,7 @@ test('every store module reads and writes an adopted up-to-date database correct
     escalationEnabled: true,
     addedAt: 1690000000000,
     context: ALICE_CONTEXT,
+    about: null,
     callNuisanceThreshold: null,
     blockBackoffMaxMs: null,
   });

@@ -28,8 +28,8 @@ export function UnsavedChangesDialog({ open, contactName, saving, onStay, onDisc
   return (
     <GlassDialog alert open={open} onOpenChange={(next, details) => handleOpenChange(next, details.returnValue)}>
       <GlassDialogContent {...(solid ? SOLID_PANEL_GLASS : PANEL_GLASS)}>
-        <GlassDialogTitle>Save the changes to {contactName}’s context?</GlassDialogTitle>
-        <GlassDialogDescription>If you don’t, your edit to the moderation context will be lost.</GlassDialogDescription>
+        <GlassDialogTitle>Save your changes for {contactName}?</GlassDialogTitle>
+        <GlassDialogDescription>If you don’t, what you wrote on their page will be lost.</GlassDialogDescription>
         <GlassDialogFooter>
           <GlassDialogClose disabled={saving}>Cancel</GlassDialogClose>
           <GlassDialogClose variant="destructive" value={DISCARD} disabled={saving}>

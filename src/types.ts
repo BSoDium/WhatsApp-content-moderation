@@ -34,7 +34,7 @@ export interface ModelExchange {
 
 // 'feedback' compares the message with an earlier one the user gave feedback on.
 export interface ClassifierExchange extends ModelExchange {
-  purpose: 'verdict' | 'feedback';
+  purpose: 'verdict' | 'contact_rule' | 'feedback';
 }
 
 export interface IncomingMessage {
@@ -85,6 +85,7 @@ export interface MonitoredContactRecord {
   escalation_enabled: number;
   added_at: number;
   context: string | null;
+  about: string | null;
   call_nuisance_threshold: number | null;
   block_backoff_max_ms: number | null;
 }
