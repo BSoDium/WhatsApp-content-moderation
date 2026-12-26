@@ -135,6 +135,19 @@ test('when the check disagrees, the policy decides without the rules coming firs
   assert.match(systems[2], /Flag the lawyer\./);
 });
 
+test('an insult that both answers aim at the user stays flagged when only the rule is ruled out', async () => {
+  const reply = { target: 'user', category: 'insult', reason: 'the contact insulted the user', flagged: false };
+  const judge = async (first: object, second: object) => {
+    const { client } = scriptedClient([{ ...RULE_FLAG, ...first }, { decision: 'nothing' }, second]);
+    const result = await classifyMessage({ message: 'you are nothing', contactContext: 'Flag the lawyer.' }, { client, policy: POLICY });
+    return result.ok && result.flagged;
+  };
+
+  assert.equal(await judge({ target: 'user' }, reply), true);
+  assert.equal(await judge({ target: 'someone_else' }, reply), false);
+  assert.equal(await judge({ target: 'user' }, { ...reply, category: 'none' }), false);
+});
+
 test('a failed check fails open, and a flag from the policy needs none', async () => {
   const failed = scriptedClient([RULE_FLAG, { decision: 'maybe' }]);
   assert.equal((await classifyMessage({ message: 'the lawyer called', contactContext: 'Flag the lawyer.' }, { client: failed.client, policy: POLICY })).ok, false);

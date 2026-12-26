@@ -228,6 +228,11 @@ function formatHistory(history: ConversationMessage[], sentAt: number | undefine
     .join('\n');
 }
 
+// A small model can name an insult to the user and still end on "flagged": false.
+function namesViolationOfUser({ target, category }: Record<string, unknown>): boolean {
+  return target === 'user' && typeof category === 'string' && !['', 'none'].includes(category.trim().toLowerCase());
+}
+
 // The reason can reach the contact through a generated warning, so it never carries the operator's private note.
 function overruled(verdict: Verdict): Verdict {
   return verdict.flagged
@@ -309,7 +314,11 @@ export async function classifyMessage(
     if (contactContext && judged.result.flagged && judged.result.contact_rule_says === 'flag') {
       const recentLines = history.slice(-RULE_CHECK_HISTORY).map((m) => `${speakerLabel(m)}: ${m.text}`);
       const confirmed = await rulesFlag(contactContext, message, recentLines, (request) => ollama.chat({ ...request, model, ...recordAs('contact_rule') }));
-      if (!confirmed) judged = await judge(false);
+      if (!confirmed) {
+        const first = judged;
+        judged = await judge(false);
+        if (first.result.target === 'user' && namesViolationOfUser(judged.result)) judged.result.flagged = true;
+      }
     }
     const { result, source } = judged;
 
