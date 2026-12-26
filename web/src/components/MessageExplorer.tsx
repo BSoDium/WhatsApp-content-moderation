@@ -14,7 +14,7 @@ import type { AuditLogEntry, Contact } from '@/lib/types';
 
 const ALL_CONTACTS = 'all';
 const ALL_ACTIONS = 'all';
-const COLUMN_COUNT = 4;
+const COLUMN_COUNT = 5;
 // The kit's greys are made for the page's own background, and fade into this one.
 const TABLE_SURFACE = 'bg-group [--muted-foreground:var(--group-muted-foreground)] [--muted:var(--group-selected)] [--secondary:var(--group-selected)]';
 
@@ -102,7 +102,8 @@ export function MessageExplorer({
             <TableRow className="hover:bg-transparent">
               <TableHead className="w-38 px-4">When</TableHead>
               <TableHead className="w-36 px-4">Contact</TableHead>
-              <TableHead className="w-44 px-4">Action</TableHead>
+              <TableHead className="w-42 px-4">Action</TableHead>
+              <TableHead className="w-44 px-4">Judged by</TableHead>
               <TableHead className="px-4">Message</TableHead>
             </TableRow>
           </TableHeader>

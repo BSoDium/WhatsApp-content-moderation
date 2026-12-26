@@ -92,3 +92,12 @@ export function layOutSettings(settings: Setting[]): SettingsGroup[][] {
   if (unplaced.length > 0) columns[columns.length - 1].push({ title: 'Other', settings: unplaced, more: [], moreAbout: '' });
   return columns;
 }
+
+function blankSetting(key: string): Setting {
+  return { key, value: '' } as Setting;
+}
+
+/** How many rows each group shows at first, column by column, before the settings are loaded: as if every choice were at its default. */
+export function outlineSettings(): number[][] {
+  return layOutSettings([...PLACED].map(blankSetting)).map((groups) => groups.map(({ settings, more }) => settings.length + (more.length > 0 ? 1 : 0)));
+}
