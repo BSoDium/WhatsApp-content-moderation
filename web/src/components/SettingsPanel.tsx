@@ -126,7 +126,8 @@ function SettingField({ setting, pending, modelLists, invalid, noteId, onSave, o
         value={draft}
         options={setting.options.map((option) => ({ value: option, label: OPTION_LABELS[option] ?? option }))}
         disabled={pending}
-        className="sm:w-72"
+        // Past the row's text on both sides: narrower than the settings it switches, it would not look like it controls them.
+        className="-mx-2 mt-3 w-[calc(100%+1rem)]"
         onValueChange={(next) => {
           setDraft(next);
           commit(next);
@@ -247,24 +248,27 @@ function SettingItem({ setting, pending, modelLists, firstBlock, onSave }: Setti
     return undefined;
   }
 
+  const field = (
+    <SettingField
+      setting={setting}
+      pending={pending}
+      modelLists={modelLists}
+      invalid={validationError !== undefined}
+      noteId={noteId}
+      onSave={onSave}
+      onValidationChange={setValidationError}
+    />
+  );
+  const fullWidth = setting.options !== undefined;
+
   return (
     <SettingRow
       title={setting.label}
       description={setting.description}
-      wideControl={setting.options !== undefined}
-      control={
-        <SettingField
-          setting={setting}
-          pending={pending}
-          modelLists={modelLists}
-          invalid={validationError !== undefined}
-          noteId={noteId}
-          onSave={onSave}
-          onValidationChange={setValidationError}
-        />
-      }
+      control={fullWidth ? undefined : field}
       note={renderNote()}
     >
+      {fullWidth && field}
       {STRIKE_LIMIT_KEYS.includes(setting.key) && <StrikeSteps limit={Number(setting.value)} blockMs={firstBlock.ms} blocksGrow={firstBlock.grows} />}
     </SettingRow>
   );

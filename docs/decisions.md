@@ -2053,11 +2053,13 @@ Selects are `GlassSelect`: a `GlassPill` that grows into its list, in the same g
 as the tabs and the profile menu. The kit's popup was tried first. It takes no
 `optics`, so its own shadow and rim showed as a second outline, and it brings the
 options in one by one after the glass, which took about a second on a slow device.
-Here the glass and the list are on screen together, within about a quarter of a
-second. The list lies over its capsule, so a mouse button let go where it was pressed
+A plain quarter-second opening was tried next and no longer felt like glass. It now
+wobbles and drifts like the profile menu, a little quicker, with the list readable in
+about 0.2 s. The list lies over its capsule, so a mouse button let go where it was pressed
 chooses nothing. The choice between this machine and an online service is a
-`SegmentedChoice` instead: it decides who gets to read the messages, so both answers
-are in view.
+`SegmentedChoice` instead, with the glass and lens of the app's tabs: it decides who
+gets to read the messages, so both answers are in view. It is a little wider than the
+settings below it, or it would not look like it switches them.
 
 The profile menu is `GlassMorph`, not the kit's popover. The popover hands over
 between the control's glass and the panel's, so the contents vanish, an empty
