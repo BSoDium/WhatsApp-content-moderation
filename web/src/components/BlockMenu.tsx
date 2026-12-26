@@ -3,6 +3,8 @@ import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover';
 import { Separator } from '@/components/ui/separator';
 import { BLOCK_PRESETS, daysFrom, describeEnd, NO_END_LABEL } from '@/lib/blockEnd';
+import { FLOATING_SURFACE } from '@/lib/floatingCard';
+import { cn } from '@/lib/utils';
 import { BlockUntilForm } from './BlockUntilForm';
 
 interface BlockMenuProps {
@@ -28,7 +30,7 @@ export function BlockMenu({ title, trigger, current, align = 'end', onBlock }: B
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>{trigger}</PopoverTrigger>
       {/* React bubbles these clicks to whatever holds the trigger, and a contact row opens on click. */}
-      <PopoverContent align={align} collisionPadding={16} aria-label={title} className="gap-1 rounded-2xl p-2" onClick={(event) => event.stopPropagation()}>
+      <PopoverContent align={align} collisionPadding={16} aria-label={title} className={cn('gap-1 rounded-2xl p-2', FLOATING_SURFACE)} onClick={(event) => event.stopPropagation()}>
         <PopoverTitle className="truncate px-2.5 pt-1 pb-0.5 text-muted-foreground">{title}</PopoverTitle>
         <BlockMenuOptions current={current} onChoose={choose} />
       </PopoverContent>

@@ -15,6 +15,8 @@ import { UndoSummary } from './UndoSummary';
 
 const MAX_NOTE_LENGTH = 500;
 const CONTROL_HEIGHT = 'h-9 pointer-coarse:h-11';
+// The quiet look of `GlassActionPill` with nothing to save.
+const NOTHING_TO_SAVE = 'disabled:bg-foreground/8 disabled:text-foreground/45 disabled:opacity-100';
 
 interface MistakePopoverProps {
   entry: AuditLogEntry;
@@ -164,7 +166,7 @@ function MistakeContent({ entry: latestEntry, marked: latestMarked, onSubmit, on
                 Remove feedback
               </ActionButton>
             )}
-            <ActionButton type="submit" working={busy === 'submit'} busy={busy !== null} disabled={marked && note.trim() === (entry.feedback?.note ?? '')}>
+            <ActionButton type="submit" className={NOTHING_TO_SAVE} working={busy === 'submit'} busy={busy !== null} disabled={marked && note.trim() === (entry.feedback?.note ?? '')}>
               {marked ? 'Save note' : submitLabel}
             </ActionButton>
           </div>

@@ -2,6 +2,7 @@ import { useRef, useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover';
 import { haveSameName, matchesQuery, numberLabel, numbersOf } from '@/lib/contact';
+import { FLOATING_SURFACE } from '@/lib/floatingCard';
 import type { Contact } from '@/lib/types';
 import { cn } from '@/lib/utils';
 import { ContactAvatar } from './ContactAvatar';
@@ -40,7 +41,7 @@ export function MergeMenu({ contact, candidates, trigger, onMerge }: MergeMenuPr
         align="end"
         collisionPadding={16}
         aria-label={`Merge ${contact.name} with another contact`}
-        className="h-96 max-h-(--radix-popover-content-available-height) w-80 max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl p-0"
+        className={cn('h-96 max-h-(--radix-popover-content-available-height) w-80 max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl p-0', FLOATING_SURFACE)}
         // On a touch screen, focus on the search field would bring up the keyboard over the list.
         onOpenAutoFocus={(event) => {
           if (!window.matchMedia(TOUCH_QUERY).matches) return;
@@ -111,7 +112,7 @@ function MergeSummary({ contact, chosen, onBack, onMerge }: { contact: Contact; 
     <div className={cn(STEP_IN, 'gap-4 overflow-y-auto p-4')}>
       <div className="my-auto flex flex-col items-center gap-3 text-center">
         <div className="flex -space-x-2.5" aria-hidden="true">
-          <ContactAvatar contact={contact} size="lg" className="z-10 ring-3 ring-popover" />
+          <ContactAvatar contact={contact} size="lg" className="z-10 ring-3 ring-popover dark:ring-group-selected" />
           <ContactAvatar contact={chosen} size="lg" />
         </div>
         <div className="flex w-full flex-col gap-1">

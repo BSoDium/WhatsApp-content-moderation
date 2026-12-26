@@ -2467,7 +2467,7 @@ blocks any individual contact for a few days, until a date, or with no end
   would need another column, and a contact blocked by hand has usually earned it.
 - **The presets block at one press.** They are the point of the feature, and Unblock
   appears in the same place.
-- **The date field is the browser's own**, which phones show as their native picker.
+- **The date and time fields are the browser's own**, which phones show as their native pickers.
   *Rejected: shadcn's calendar*, which adds a date library and still has no time field.
 
 ## Undoing a wrong removal

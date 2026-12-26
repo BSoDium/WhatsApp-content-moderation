@@ -1,15 +1,15 @@
 import { useRef, useState, type ComponentProps } from 'react';
-import { motion, useReducedMotion } from 'motion/react';
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover';
 import { formatTimestamp } from '@/lib/activity';
 import { BLOCK_PRESETS, daysFrom, NO_END_LABEL } from '@/lib/blockEnd';
+import { FLOATING_SURFACE } from '@/lib/floatingCard';
 import type { BlockState } from '@/lib/types';
-import { useElementSize } from '@/lib/useElementSize';
 import { cn } from '@/lib/utils';
 import { BlockMenu } from './BlockMenu';
 import { BlockUntilForm } from './BlockUntilForm';
 import { GlassActionPill } from './GlassActionPill';
 import { PillButton } from './PillButton';
+import { SmoothHeight } from './SmoothHeight';
 import { SettingRow } from './SettingRow';
 
 interface BlockSectionProps {
@@ -20,7 +20,6 @@ interface BlockSectionProps {
   onUnblock: () => Promise<void>;
 }
 
-const RESIZE_S = 0.25;
 const FADE_IN = 'animate-in fade-in-0 duration-250 motion-reduce:animate-none';
 
 function describe(block: BlockState | null): string {
@@ -31,8 +30,6 @@ function describe(block: BlockState | null): string {
 /** Whether a contact is blocked, and one-tap ways to change that. */
 export function BlockSection({ block, canBlock, onBlock, onUnblock }: BlockSectionProps) {
   const [pending, setPending] = useState(false);
-  const [choicesRef, choicesSize] = useElementSize();
-  const reduceMotion = useReducedMotion();
 
   async function run(action: () => Promise<void>): Promise<void> {
     setPending(true);
@@ -61,8 +58,8 @@ export function BlockSection({ block, canBlock, onBlock, onUnblock }: BlockSecti
         }
       />
       {canBlock && (
-        <motion.div initial={false} animate={{ height: choicesSize?.height ?? 'auto' }} transition={{ duration: reduceMotion ? 0 : RESIZE_S, ease: 'easeOut' }}>
-          <div ref={choicesRef} className="@container pb-4">
+        <SmoothHeight>
+          <div className="@container pb-4">
             {block ? (
               <div key="blocked" className={FADE_IN}>
                 <BlockMenu title="Change the end" align="start" current={block} onBlock={blockUntil} trigger={<Choice disabled={pending}>Change end…</Choice>} />
@@ -71,7 +68,7 @@ export function BlockSection({ block, canBlock, onBlock, onUnblock }: BlockSecti
               <BlockChoices key="choices" pending={pending} onBlock={(unblockAt) => void blockUntil(unblockAt)} />
             )}
           </div>
-        </motion.div>
+        </SmoothHeight>
       )}
     </section>
   );
@@ -100,7 +97,7 @@ function BlockChoices({ pending, onBlock }: { pending: boolean; onBlock: (unbloc
           align="start"
           collisionPadding={16}
           aria-label="Block until a date"
-          className="rounded-2xl p-3"
+          className={cn('rounded-2xl p-3', FLOATING_SURFACE)}
           // Focus on the first field would mark its month as if it were being edited.
           onOpenAutoFocus={(event) => {
             event.preventDefault();
