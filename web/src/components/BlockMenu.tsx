@@ -54,7 +54,8 @@ function BlockMenuOptions({ current, onChoose }: { current: BlockMenuProps['curr
         </Button>
       )}
       <Separator className="my-1" />
-      <div className="px-2.5 pt-1 pb-1.5">
+      <div className="flex flex-col gap-2 px-2 pt-1 pb-1.5">
+        <p className="px-0.5 font-medium text-muted-foreground">Or pick a date</p>
         <BlockUntilForm currentEnd={current?.unblockAt} submitLabel={current ? 'Change end' : 'Block until then'} onSubmit={onChoose} />
       </div>
     </>
