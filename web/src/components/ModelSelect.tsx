@@ -27,10 +27,12 @@ export function ModelSelect({ value, models, inheritsClassifier, disabled, onCha
       </SelectTrigger>
       <SelectContent>
         {inheritsClassifier && <SelectItem value={INHERIT}>Same as classifier</SelectItem>}
-        {isMissing && <SelectItem value={value}>{value} (not installed)</SelectItem>}
+        {isMissing && <SelectItem value={value}>
+            <span className="truncate">{value} (not installed)</span>
+          </SelectItem>}
         {models.map((model) => (
           <SelectItem key={model.name} value={model.name}>
-            {model.sizeBytes === null ? model.name : `${model.name} · ${formatSize(model.sizeBytes)}`}
+            <span className="truncate">{model.sizeBytes === null ? model.name : `${model.name} · ${formatSize(model.sizeBytes)}`}</span>
           </SelectItem>
         ))}
       </SelectContent>
