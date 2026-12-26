@@ -2232,8 +2232,12 @@ width hook went with it.
   discard it, but nobody expects switching tabs to.
 - The `openPanel` query parameter keeps its name so existing links still work.
 - A page opened over a contact is laid out at its final width from the first frame
-  (`--page-width`), and the moving pane uncovers it. Following the pane instead wrapped
-  the long Settings descriptions again on every frame, about 20 layouts in half a second.
+  (`--page-width`), because following the pane wrapped the long Settings descriptions
+  again on every frame, about 20 layouts in half a second. Having the pane uncover it
+  looked abrupt, so it now waits out of sight behind ghosts (`GhostSwap`): shapes
+  without text that do follow the pane. They give way after 400 ms, when the pane has
+  covered 98% of its way. Activity's tiles follow the pane themselves, and stay where
+  they were on the Contacts page. Switching tabs with no contact open shows no ghosts.
 
 ## Two contact columns on wide screens
 
@@ -2322,10 +2326,18 @@ draw the page under the window buttons. Without it the installed app has an empt
 title bar above a header that already looks like one. Safari has no equivalent and
 keeps its own title bar.
 
-- **From 1024 px the profile pill and the tabs sit in the title bar**, in a slimmer
-  size, because the bar is shorter than the pills. `web/src/lib/titleBar.ts` moves an
-  end of the row in only when it would run under the window buttons, so the row stays
-  in line with the content wherever it can.
+- **From 1024 px the profile pill and the tabs sit in the title bar**.
+  `web/src/lib/titleBar.ts` moves an end of the row in only when it would run under the
+  window buttons, so the row stays in line with the content wherever it can.
+- **The pills are 40 px tall, taller than the bar itself allows.** At 32 px they fitted
+  it but looked shrunk. Only the sides of the bar are taken by the window buttons, so
+  the row may hang below it, 6 px below the buttons' centre on a Mac. The area that
+  drags the window grows with it. Text and icons keep their normal size, and the
+  profile shows one line, since two would touch the pill's edges.
+- **The header changes size and place as one when the title bar is switched on or
+  off.** The row moves with Motion and the pills resize with CSS transitions of the
+  same time and curve (`paneMotion.ts`), only during the switch, or they would trail
+  behind a window being resized.
 - **Narrower windows and the contact pane start below the bar.** Their top corners
   hold a page title and a back button, not a toolbar.
 - **The free area is read in JavaScript, not from `env(titlebar-area-*)`**, because
@@ -2467,7 +2479,7 @@ blocks any individual contact for a few days, until a date, or with no end
   would need another column, and a contact blocked by hand has usually earned it.
 - **The presets block at one press.** They are the point of the feature, and Unblock
   appears in the same place.
-- **The date field is the browser's own**, which phones show as their native picker.
+- **The date and time fields are the browser's own**, which phones show as their native pickers.
   *Rejected: shadcn's calendar*, which adds a date library and still has no time field.
 
 ## Undoing a wrong removal
@@ -2566,6 +2578,12 @@ The local target is a small CPU-only machine, where `llama3.2:3b` is about the l
   It can be turned off, for a machine that can't run a local model. The API has a shorter
   timeout of its own, so a hanging provider doesn't hold a message for the 90 seconds
   local inference may need.
+- **Backup API models are a plain ordered list** (`withModelChain`). A free plan caps each
+  model, so one name alone runs out, and a router's automatic choice may be slow. The
+  list lives in the app, not in the router, so that it works with any API. Which models
+  are good and still free changes monthly and differs between accounts, so none is
+  built in and no online ranking is consulted. They share one time limit, so more
+  backups never make a message wait longer.
 - **A reply is judged on `flagged` alone.** Requiring every field of the schema would drop a
   strong model's verdict over an unused one and ask the weaker model instead. The
   reply must otherwise be that one object and nothing else: one found by searching the text
@@ -2632,6 +2650,9 @@ can come from very different models. Each verdict in Activity says where it came
   would relabel old verdicts after every change. Older messages have no label.
 - **FreeLLMAPI is recognised by its `X-Routed-Via` header**, since its address says nothing. The
   header also names the provider it used.
+- **It has its own column on desktop.** Under the action's badge, bare text sat against a pill
+  with nothing to line up with. The column takes room from the message, so tables under
+  1024 px use the phone's rows, which put the label beside the badge.
 
 ## The classifier knows the user's name
 
@@ -2696,6 +2717,24 @@ page led with counters. Both made sense to whoever built them.
 - **A second level grows the card it is on**, so what opens reads as part of it. Closing it
   moves the scroll position along with the height (`useDisclosure.ts`): left to the
   browser, a page scrolled far down is cut short in a single frame.
+
+## Showing strikes
+
+Strikes were rows of dots behind a message or a phone icon, both in the list and on the
+contact page. Reading one took knowing what each icon stood for, what the empty dots
+meant, and which of two groups mattered.
+
+- **Words first.** A list row says "2 of 3 strikes". The mark beside it is a dial that
+  fills up inside the same circle as the blocked sign, so a contact goes from one to the
+  other. A segmented ring came first and looked like a loading spinner at that size.
+- **The list shows one counter**, the one with the fewest strikes left before a block, and
+  names it when it is calls. Both are on the contact page, with what will lead to a block
+  spelled out. The text darkens when the next strike blocks.
+- **No strikes on a blocked row.** The block is what they led to.
+- **No limit where there is none.** With automatic blocking off for a contact, or past the
+  limit, strikes are only counted ("4 strikes").
+- **Settings draws the same marks** under the two strike limits, one per strike up to the
+  block. It also settles whether the third strike or the one after it blocks.
 
 ## Contact rules that the model actually follows
 

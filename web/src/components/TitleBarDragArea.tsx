@@ -1,3 +1,5 @@
+import type { CSSProperties } from 'react';
+import { titleBarRowHeight } from '@/lib/titleBar';
 import { useTitleBarArea } from '@/lib/useTitleBarArea';
 
 /**
@@ -8,5 +10,7 @@ import { useTitleBarArea } from '@/lib/useTitleBarArea';
 export function TitleBarDragArea() {
   const area = useTitleBarArea();
   if (!area) return null;
-  return <div aria-hidden="true" className="fixed inset-x-0 top-0 [app-region:drag]" style={{ height: area.height }} />;
+  // The header's row is only in the title bar from `lg:` up. Below that, the page's own controls start right under the bar.
+  const heights = { '--bar': `${area.height}px`, '--row': `${titleBarRowHeight(area)}px` } as CSSProperties;
+  return <div aria-hidden="true" className="fixed inset-x-0 top-0 h-(--bar) lg:h-(--row) [app-region:drag]" style={heights} />;
 }

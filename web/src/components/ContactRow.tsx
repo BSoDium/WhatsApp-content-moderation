@@ -1,11 +1,12 @@
 import { memo } from 'react';
-import { Ban, MessageSquareWarning, PhoneMissed } from 'lucide-react';
+import { Ban } from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
+import { closestToBlock } from '@/lib/strikes';
 import { cn } from '@/lib/utils';
 import { compactRelativeTime, moderationState, timeUntil } from '@/lib/contact';
 import { BlockButton } from './BlockButton';
 import { ContactAvatar } from './ContactAvatar';
-import { StrikeCounter } from './StrikeCounter';
+import { StrikeStatus } from './StrikeStatus';
 import { ModerationSwitch } from './ModerationSwitch';
 import { RowAction } from './RowAction';
 import { UnblockButton } from './UnblockButton';
@@ -53,8 +54,10 @@ export const ContactRow = memo(function ContactRow({ contact, monitored, entry, 
   // Only blocks turning it ON: an already-monitored self (TEST_ALLOW_SELF turned back off) must stay switch-off-able.
   const selfBlocked = contact.isSelf && !contact.allowSelf && !monitored;
   const { strikeCount, block } = moderationState(contact, entry);
-  const callStrikeCount = entry?.callNuisance.strikeCount ?? 0;
-  const hasStrikes = strikeCount > 0 || callStrikeCount > 0;
+  const strikes = closestToBlock([
+    { kind: 'message', count: strikeCount, limit: strikeLimits.messageThreshold },
+    { kind: 'call', count: entry?.callNuisance.strikeCount ?? 0, limit: strikeLimits.callThreshold },
+  ]);
 
   return (
     <li
@@ -89,18 +92,19 @@ export const ContactRow = memo(function ContactRow({ contact, monitored, entry, 
                     'Blocked'
                   ) : (
                     <>
-                      {/* The icon says it where the row is too narrow for both, or for the strikes as well. */}
-                      <span className={cn('@max-[23rem]:sr-only', hasStrikes && '@max-lg:sr-only')}>Blocked, </span>
+                      {/* The icon says it where the row is too narrow for both. */}
+                      <span className="@max-[23rem]:sr-only">Blocked, </span>
                       {timeUntil(block.unblockAt)} left
                     </>
                   )}
                 </span>
               </span>
             ) : (
-              <span className="h-5 truncate first-letter:uppercase">{compactRelativeTime(contact.lastMessageAt)}</span>
+              <>
+                <span className="h-5 truncate first-letter:uppercase">{compactRelativeTime(contact.lastMessageAt)}</span>
+                {strikes && <StrikeStatus strikes={strikes} blocks={entry?.escalationEnabled ?? true} />}
+              </>
             )}
-            {strikeCount > 0 && <StrikeCounter icon={MessageSquareWarning} label="Message strikes" count={strikeCount} limit={strikeLimits.messageThreshold} />}
-            {callStrikeCount > 0 && <StrikeCounter icon={PhoneMissed} label="Call strikes" count={callStrikeCount} limit={strikeLimits.callThreshold} />}
           </div>
           <div className={cn(ACTIONS_OVERLAY, REVEALED_ON_HOVER)}>
             <RowAction className="@max-lg:w-16" aria-label={`View message history for ${contact.name}`} onClick={() => onViewHistory(contact.id)}>

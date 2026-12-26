@@ -55,8 +55,8 @@ const COLUMNS: GroupPlan[][] = [
     {
       title: 'AI model',
       main: ['LLM_PROVIDER', 'LLM_BASE_URL', 'LLM_API_KEY', 'LLM_MODEL', 'OLLAMA_MODEL'],
-      more: ['LLM_FALLBACK', 'OLLAMA_MODEL', 'LLM_TIMEOUT_MS', 'CLASSIFIER_TIMEOUT_MS', 'OLLAMA_HOST', 'RULE_PROPOSER_MODEL', 'RULE_PROPOSER_TIMEOUT_MS', 'CLASSIFIER_DEBUG'],
-      moreAbout: 'Time limits, rule suggestions and debugging.',
+      more: ['LLM_BACKUP_MODELS', 'LLM_FALLBACK', 'OLLAMA_MODEL', 'LLM_TIMEOUT_MS', 'CLASSIFIER_TIMEOUT_MS', 'OLLAMA_HOST', 'RULE_PROPOSER_MODEL', 'RULE_PROPOSER_TIMEOUT_MS', 'CLASSIFIER_DEBUG'],
+      moreAbout: 'Backup models, time limits, rule suggestions and debugging.',
     },
   ],
 ];
@@ -91,4 +91,13 @@ export function layOutSettings(settings: Setting[]): SettingsGroup[][] {
   const unplaced = settings.filter(({ key }) => !PLACED.has(key));
   if (unplaced.length > 0) columns[columns.length - 1].push({ title: 'Other', settings: unplaced, more: [], moreAbout: '' });
   return columns;
+}
+
+function blankSetting(key: string): Setting {
+  return { key, value: '' } as Setting;
+}
+
+/** How many rows each group shows at first, column by column, before the settings are loaded: as if every choice were at its default. */
+export function outlineSettings(): number[][] {
+  return layOutSettings([...PLACED].map(blankSetting)).map((groups) => groups.map(({ settings, more }) => settings.length + (more.length > 0 ? 1 : 0)));
 }

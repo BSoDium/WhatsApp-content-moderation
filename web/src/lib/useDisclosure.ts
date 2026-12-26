@@ -17,10 +17,12 @@ interface Disclosure {
  * Opens and closes a block of content by its height. When closing leaves less
  * to scroll than the current position, the position glides to where it will end
  * up along with the height; the browser alone would cut it short in one frame.
+ * With `initiallyOpen` the content is there from the start, without the animation.
  */
-export function useDisclosure(): Disclosure {
-  const [open, setOpen] = useState(false);
-  const [rendered, setRendered] = useState(false);
+export function useDisclosure(initiallyOpen = false): Disclosure {
+  const [open, setOpen] = useState(initiallyOpen);
+  const [rendered, setRendered] = useState(initiallyOpen);
+  const appearsOpen = useRef(initiallyOpen);
   const contentRef = useRef<HTMLDivElement>(null);
   const reduceMotion = useReducedMotion();
 
@@ -52,6 +54,11 @@ export function useDisclosure(): Disclosure {
       content!.style.overflow = '';
     }
 
+    if (appearsOpen.current) {
+      appearsOpen.current = false;
+      finish();
+      return;
+    }
     content.style.overflow = 'hidden';
     if (reduceMotion) {
       step(1);

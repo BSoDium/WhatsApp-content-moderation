@@ -13,6 +13,8 @@ import { useViewportWidth } from '@/lib/useViewportWidth';
 import { browsingListPane, detailPaneTarget, isWideViewport, listPaneTarget, PANE_SIDE_PADDING_PX } from '@/lib/paneLayout';
 import { useAppUpdate } from '@/lib/useAppUpdate';
 import { useAnimatePanes } from '@/lib/useAnimatePanes';
+import { useJustChanged } from '@/lib/useJustChanged';
+import { EMPHASIZED_DECELERATE_EASE, PANE_MOVE_S, TITLE_BAR_MORPH } from '@/lib/paneMotion';
 import { titleBarRowInsets, titleBarRowTop, type TitleBarArea } from '@/lib/titleBar';
 import { useMeta } from '@/lib/useMeta';
 import { useShadowMode } from '@/lib/useShadowMode';
@@ -47,17 +49,23 @@ import { UnsavedChangesDialog } from '@/components/UnsavedChangesDialog';
 // Matches Tailwind's `lg:` breakpoint, where list/detail split side by side.
 const DESKTOP_QUERY = '(min-width: 1024px)';
 
-const HEADER_PT_BROWSING = '5rem';
-const HEADER_PT_OPEN = '1.5rem';
-const HEADER_PT_MOBILE = '1rem';
+// In pixels, like the title bar's offsets: Motion can't move between two units, and would jump.
+const HEADER_PT_BROWSING = 80;
+const HEADER_PT_OPEN = 24;
+const HEADER_PT_MOBILE = 16;
 const FADE_RANGE_PX = 32;
 // The small title fades in over this much scrolling, around the point where the large one leaves the screen.
 const TITLE_FADE_RANGE_PX = 16;
 
-// Material 3's "emphasized decelerate" curve.
-const EMPHASIZED_DECELERATE_EASE: [number, number, number, number] = [0.19, 0, 0, 1];
-const MOVE_TRANSITION = { duration: 0.5, ease: EMPHASIZED_DECELERATE_EASE };
-const FADE_TRANSITION = { duration: 0.5, ease: EMPHASIZED_DECELERATE_EASE };
+const MOVE_TRANSITION = { duration: PANE_MOVE_S, ease: EMPHASIZED_DECELERATE_EASE };
+const FADE_TRANSITION = { duration: PANE_MOVE_S, ease: EMPHASIZED_DECELERATE_EASE };
+// A little longer than the move, so that nothing is cut short on a dropped frame.
+const TITLE_BAR_SWITCH_MS = PANE_MOVE_S * 1000 + 100;
+// By now a closing contact has covered 98% of its way, and waiting for the rest would only feel slow.
+const GHOSTS_MS = 400;
+// Not its side margins: Motion moves those, and a transition on top would trail behind it.
+const ROW_MORPH = cn(TITLE_BAR_MORPH, 'in-data-title-bar-switching:transition-[margin-bottom]');
+const TITLE_BAR_OFFSET_MORPH = `margin-top ${PANE_MOVE_S}s cubic-bezier(${EMPHASIZED_DECELERATE_EASE.join()}), padding-top ${PANE_MOVE_S}s cubic-bezier(${EMPHASIZED_DECELERATE_EASE.join()})`;
 const INSTANT_TRANSITION = { duration: 0 };
 
 type PageName = PanelName | 'contacts';
@@ -223,6 +231,10 @@ function App() {
     if (panelOpen || !isDesktop) setPaneBesidePage(isDesktop && panelOpen);
   }, [panelOpen, isDesktop]);
 
+  // Set in the render that opens a page over a contact, and until the pane is out of the way.
+  const paneClosing = isDesktop && paneBesidePage && !panelOpen;
+  const ghosted = useJustChanged(panelOpen, GHOSTS_MS) && paneClosing;
+
   const listPaneRef = useRef<HTMLElement>(null);
   const headerRef = useRef<HTMLDivElement>(null);
   // `--fade` lives on the sticky block, not the scroller: a custom property is inherited, so setting it higher up restyles every contact row on each frame.
@@ -344,7 +356,8 @@ function App() {
 
   const moveTransition = reduceMotion ? INSTANT_TRANSITION : MOVE_TRANSITION;
   // Pane geometry also changes on viewport resizes, which must track the window rather than lag behind it; only an open/close is worth animating.
-  const paneTransition = useAnimatePanes(panelOpen, viewportWidth) ? moveTransition : INSTANT_TRANSITION;
+  const paneTransition = useAnimatePanes(panelOpen, titleBar !== null, viewportWidth) ? moveTransition : INSTANT_TRANSITION;
+  const titleBarSwitching = useJustChanged(titleBar !== null, TITLE_BAR_SWITCH_MS);
   // Banners present with the first data are part of the settled layout; only later ones animate.
   const initialDataSettled = contactsLoaded && metaSettled && shadowModeSettled;
   const fadeTransition = reduceMotion ? INSTANT_TRANSITION : FADE_TRANSITION;
@@ -367,7 +380,7 @@ function App() {
       ? titleBarRowInsets(titleBar, listPane.marginLeft + PANE_SIDE_PADDING_PX, listPane.marginLeft + listPane.width - PANE_SIDE_PADDING_PX)
       : NO_INSETS;
 
-  // A page opened over a contact has its final width from the first frame and the pane uncovers it, so its text doesn't wrap again on every frame.
+  // What a page's text is laid out at behind its ghosts while a contact closes, see `GhostSwap`.
   const pageWidth = { '--page-width': `${browsingListPane(viewportWidth).width}px` } as CSSProperties;
 
   const heading = (isDesktop ? PAGE_HEADINGS : PHONE_HEADINGS)[openPanel ?? 'contacts'];
@@ -383,12 +396,13 @@ function App() {
             initial={false}
             animate={listPane}
             transition={paneTransition}
-            style={titleBar && !isDesktop ? { marginTop: titleBar.height, height: `calc(100vh - ${titleBar.height}px)` } : undefined}
+            style={{ ...(titleBar && !isDesktop && { marginTop: titleBar.height, height: `calc(100vh - ${titleBar.height}px)` }), ...(titleBarSwitching && { transition: TITLE_BAR_OFFSET_MORPH }) }}
             className="isolate mt-(--safe-top) flex h-[calc(100vh-var(--safe-top))] w-full flex-col overflow-x-hidden overflow-y-auto scroll-pb-(--keyboard-height) pr-(--safe-right) pl-(--safe-left) [overflow-anchor:none] lg:min-w-[500px] lg:overflow-visible"
           >
             {!isDesktop && <PhoneTitleBar ref={titleBarRef} title={heading.title} />}
             <motion.div
               ref={headerRef}
+              data-title-bar-switching={titleBarSwitching ? '' : undefined}
               initial={false}
               animate={headerPaddingTarget(isDesktop, panelOpen || isWide, titleBar)}
               transition={paneTransition}
@@ -400,7 +414,7 @@ function App() {
                     initial={false}
                     animate={{ marginLeft: rowInsets.left }}
                     transition={paneTransition}
-                    className={cn('col-start-2 row-start-1 flex min-w-0 self-center lg:col-start-1 lg:mb-4', inTitleBar && 'lg:mb-6')}
+                    className={cn('col-start-2 row-start-1 flex min-w-0 self-center lg:col-start-1 lg:mb-4', ROW_MORPH, inTitleBar && 'lg:mb-6')}
                   >
                     {/* Its own box, as wide as the pill: the rest of the cell must still move the window. */}
                     <div className="flex min-w-0 [app-region:no-drag]">
@@ -410,7 +424,10 @@ function App() {
                 )}
                 <h1
                   ref={titleRef}
-                  className="col-start-1 row-start-1 min-w-0 truncate text-[2.125rem] leading-tight font-bold tracking-tight lg:col-span-2 lg:row-start-2 lg:mb-1 lg:text-2xl lg:font-semibold lg:tracking-normal"
+                  className={cn(
+                    'col-start-1 row-start-1 min-w-0 truncate text-[2.125rem] leading-tight font-bold tracking-tight lg:col-span-2 lg:row-start-2 lg:mb-1 lg:text-2xl lg:font-semibold lg:tracking-normal',
+                    paneClosing && openPanel !== null && 'animate-in duration-200 fade-in-0',
+                  )}
                 >
                   {heading.title}
                 </h1>
@@ -418,7 +435,9 @@ function App() {
                   className={cn(
                     'col-span-2 col-start-1 row-start-2 text-[0.9375rem] leading-snug text-muted-foreground lg:row-start-3 lg:text-base lg:leading-relaxed',
                     isWide && openPanel === null && 'max-w-[35.5rem]',
-                    openPanel !== null && 'lg:w-[calc(var(--page-width)-4rem)]',
+                    openPanel !== null && 'lg:w-[calc(var(--page-width)-4rem)] transition-opacity duration-250',
+                    // Too long for the narrow page, and with the ghosts it would be the only text there.
+                    openPanel !== null && ghosted && 'opacity-0 duration-0',
                   )}
                 >
                   {heading.description}
@@ -428,9 +447,9 @@ function App() {
                     initial={false}
                     animate={{ marginRight: rowInsets.right }}
                     transition={paneTransition}
-                    className={cn('col-start-2 row-start-1 mb-4 flex justify-end', inTitleBar && 'mb-6 [app-region:no-drag]')}
+                    className={cn('col-start-2 row-start-1 mb-4 flex justify-end', ROW_MORPH, inTitleBar && 'mb-6 [app-region:no-drag]')}
                   >
-                    <PanelToolbar placement={inTitleBar ? 'title-bar' : 'header'} openPanel={openPanel} onSelect={(panel) => (panel ? showPanel(panel) : closePanel())} />
+                    <PanelToolbar placement={inTitleBar ? 'title-bar' : 'header'} morphing={titleBarSwitching} openPanel={openPanel} onSelect={(panel) => (panel ? showPanel(panel) : closePanel())} />
                   </motion.div>
                 )}
                 {/* Takes what the description leaves, up to the width of the tab bar above it. */}
@@ -464,7 +483,7 @@ function App() {
                 role="tabpanel"
                 aria-label="Contacts"
                 inert={openPanel !== null}
-                className={cn('px-4 lg:absolute lg:inset-0 lg:flex lg:flex-col lg:px-8', openPanel && 'max-lg:hidden lg:opacity-0')}
+                className={cn('px-4 lg:absolute lg:inset-0 lg:flex lg:flex-col lg:px-8', openPanel && 'max-lg:hidden lg:opacity-0', openPanel && paneClosing && 'transition-opacity duration-150')}
               >
                 <div ref={overviewRef} className="flex-none pb-4">
                   <OverviewStats stats={stats} error={statsError} onRetry={refreshStats} />
@@ -487,9 +506,9 @@ function App() {
                   searchSlot={searchSlot}
                 />
               </div>
-              {openPanel === 'settings' && <SettingsPanel isDesktop={isDesktop} />}
-              {openPanel === 'policy' && <PolicyEditor isDesktop={isDesktop} draft={policyDraft} onDraftChange={setPolicyDraft} contactName={contactName} />}
-              {openPanel === 'activity' && <ActivityPanel key={activitySeq} isDesktop={isDesktop} initialContactId={activityContactId} contacts={contacts} stats={stats} statsError={statsError} onRefreshStats={refreshStats} />}
+              {openPanel === 'settings' && <SettingsPanel isDesktop={isDesktop} ghosted={ghosted} />}
+              {openPanel === 'policy' && <PolicyEditor isDesktop={isDesktop} ghosted={ghosted} draft={policyDraft} onDraftChange={setPolicyDraft} contactName={contactName} />}
+              {openPanel === 'activity' && <ActivityPanel key={activitySeq} isDesktop={isDesktop} ghosted={ghosted} initialContactId={activityContactId} contacts={contacts} stats={stats} statsError={statsError} onRefreshStats={refreshStats} />}
             </div>
             <div aria-hidden="true" className="h-(--keyboard-height) flex-none lg:hidden" />
           </motion.section>
@@ -515,7 +534,7 @@ function App() {
             if (panelOpen) setDesktopDetailReady(true);
             else setPaneBesidePage(false);
           }}
-          style={titleBar ? { paddingTop: titleBar.height } : undefined}
+          style={{ ...(titleBar && { paddingTop: titleBar.height }), ...(titleBarSwitching && { transition: TITLE_BAR_OFFSET_MORPH }) }}
           data-glass-skip=""
           aria-label="Contact details"
           aria-hidden={!detailInteractive}

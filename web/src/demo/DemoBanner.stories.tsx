@@ -7,7 +7,7 @@ const meta = {
   parameters: { layout: 'fullscreen' },
   decorators: [
     (Story) => (
-      <div className="h-40">
+      <div className="h-60">
         <Story />
       </div>
     ),

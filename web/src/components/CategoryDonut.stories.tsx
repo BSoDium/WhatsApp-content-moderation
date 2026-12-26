@@ -30,3 +30,7 @@ export const Highlighted: Story = {
 export const Empty: Story = {
   args: { slices: [] },
 };
+
+export const Loading: Story = {
+  args: { slices: null },
+};
