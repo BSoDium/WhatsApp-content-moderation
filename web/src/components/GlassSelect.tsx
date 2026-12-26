@@ -10,17 +10,33 @@ import { cn } from '@/lib/utils';
 
 const CAPSULE_HEIGHT_PX = 32;
 const OPEN_RADIUS_PX = 22;
+// Width lags height and bounces more, like the profile menu, only quicker: a list is opened far more often.
 const OPEN_SPRINGS = {
-  width: { type: 'spring', visualDuration: 0.2, bounce: 0.24 },
-  height: { type: 'spring', visualDuration: 0.17, bounce: 0.22 },
+  width: { type: 'spring', visualDuration: 0.33, bounce: 0.42 },
+  height: { type: 'spring', visualDuration: 0.28, bounce: 0.36 },
 } as const;
-const CLOSE_TWEEN = { duration: 0.16, ease: [0.3, 0, 0.2, 1] } as const;
+const CLOSE_SPRINGS = {
+  width: { type: 'spring', visualDuration: 0.26, bounce: 0.36 },
+  height: { type: 'spring', visualDuration: 0.23, bounce: 0.3 },
+} as const;
+// By now the last of the wobble is under a pixel, and the capsule takes over from the list's glass.
+const CLOSED_AFTER_MS = 500;
+// While it grows the glass drifts back past the capsule, then comes into its place a moment behind its size.
+const DRIFT_PX = 14;
+const DRIFT_SPRING = { type: 'spring', visualDuration: 0.38, bounce: 0.4, delay: 0.06 } as const;
+// One leaves before the other comes, or their texts would lie over each other.
+const OPEN_FADES = { label: { duration: 0.07 }, list: { duration: 0.16, delay: 0.06 } } as const;
+const CLOSE_FADES = { label: { duration: 0.14, delay: 0.08 }, list: { duration: 0.09 } } as const;
+const FADE_BLUR_PX = 6;
+const LIST_START_SCALE = 0.86;
 const INSTANT = { duration: 0 } as const;
-// The kit removes the list once no animation runs on it, and can't see those made here. This one outlasts CLOSE_TWEEN by a frame or two.
-const STAY_WHILE_CLOSING = 'data-ending-style:animate-[stay_200ms_linear]';
-
+// The kit removes the list once no animation runs on it, and can't see those made here. This one outlasts CLOSED_AFTER_MS, with room for a slow device.
+const STAY_WHILE_CLOSING = 'data-ending-style:pointer-events-none data-ending-style:animate-[stay_1200ms_linear]';
 // Further than this, a held mouse is on its way to an option.
 const DRAG_START_PX = 6;
+
+const CAPSULE_CONTENT = 'flex min-w-0 flex-1 items-center justify-between gap-2';
+const CHEVRON = 'size-3.5 shrink-0 stroke-[2.4] text-foreground/60';
 
 const MotionGlassPill = motion.create(GlassPill);
 
@@ -46,6 +62,7 @@ interface GlassSelectProps {
 /** A capsule of glass that grows into its list, as the profile pill grows into its menu. */
 export function GlassSelect({ label, value, options, disabled, describedBy, align = 'end', className, onValueChange }: GlassSelectProps) {
   const [open, setOpen] = useState(false);
+  const chosen = options.find((option) => option.value === value)?.label;
   const capsuleRef = useRef<HTMLDivElement>(null);
   const capsuleOpacity = useMotionValue(1);
   const [pressed, holdPress] = usePressInPlace();
@@ -65,14 +82,14 @@ export function GlassSelect({ label, value, options, disabled, describedBy, alig
       <SelectLabel className="sr-only">{label}</SelectLabel>
       <ChoiceCapsule ref={capsuleRef} disabled={disabled} glassOpacity={capsuleOpacity} className={className}>
         <SelectTrigger data-glass-skip="" aria-describedby={describedBy} className={CHOICE_CAPSULE} onPointerDown={holdPress}>
-          <span className={cn('flex min-w-0 flex-1 items-center justify-between gap-2 transition-opacity', open ? 'opacity-0 duration-75' : 'duration-150')}>
-            <SelectValue className="min-w-0 truncate">{options.find((option) => option.value === value)?.label}</SelectValue>
-            <ChevronsUpDown className="size-3.5 shrink-0 stroke-[2.4] text-foreground/60" aria-hidden="true" />
-          </span>
+          <motion.span className={CAPSULE_CONTENT} style={{ opacity: capsuleOpacity }}>
+            <SelectValue className="min-w-0 truncate">{chosen}</SelectValue>
+            <ChevronsUpDown className={CHEVRON} aria-hidden="true" />
+          </motion.span>
         </SelectTrigger>
       </ChoiceCapsule>
       <SelectContent align={align} sideOffset={-CAPSULE_HEIGHT_PX} collisionPadding={12} className={cn('min-w-(--anchor-width) overflow-visible bg-transparent max-w-[min(20rem,calc(100vw-1.5rem))] text-sm text-foreground outline-none', STAY_WHILE_CLOSING, pressed && 'pointer-events-none')}>
-        <GrowingList open={open} capsuleRef={capsuleRef} capsuleOpacity={capsuleOpacity} options={options} />
+        <GrowingList open={open} capsuleRef={capsuleRef} capsuleOpacity={capsuleOpacity} chosen={chosen} options={options} />
       </SelectContent>
     </Select>
   );
@@ -105,6 +122,7 @@ interface GrowingListProps {
   open: boolean;
   capsuleRef: RefObject<HTMLDivElement | null>;
   capsuleOpacity: MotionValue<number>;
+  chosen?: string;
   options: GlassSelectOption[];
 }
 
@@ -121,7 +139,17 @@ function mix(from: number, to: number, progress: number): number {
   return from + (to - from) * progress;
 }
 
-function GrowingList({ open, capsuleRef, capsuleOpacity, options }: GrowingListProps) {
+/** Past shut, the spring dips by a share of the capsule, not of the much larger distance to the list. */
+function sizeAt(capsule: number, list: number, progress: number): number {
+  return progress < 0 ? capsule * (1 + progress) : mix(capsule, list, progress);
+}
+
+/** Keeps the capsule centred while it dips. */
+function edgeAt(edge: number, capsule: number, progress: number): number {
+  return progress < 0 ? edge - (capsule * progress) / 2 : mix(edge, 0, progress);
+}
+
+function GrowingList({ open, capsuleRef, capsuleOpacity, chosen, options }: GrowingListProps) {
   const reducedMotion = useReducedMotion();
   const frameRef = useRef<HTMLDivElement>(null);
   const glassRef = useRef<HTMLDivElement>(null);
@@ -132,11 +160,22 @@ function GrowingList({ open, capsuleRef, capsuleOpacity, options }: GrowingListP
   const down = useMotionValue(0);
   const shown = useMotionValue(0);
   const listOpacity = useMotionValue(0);
+  const labelOpacity = useMotionValue(1);
+  const settled = useMotionValue(0);
+  const originX = useMotionValue(1);
+  const originY = useMotionValue(0);
 
-  const left = useTransform(() => mix(start.current.left, 0, across.get()));
-  const top = useTransform(() => mix(start.current.top, 0, down.get()));
-  const width = useTransform(() => mix(start.current.width, full.current.width, across.get()));
-  const height = useTransform(() => mix(start.current.height, full.current.height, down.get()));
+  const left = useTransform(() => edgeAt(start.current.left, start.current.width, across.get()));
+  const top = useTransform(() => edgeAt(start.current.top, start.current.height, down.get()));
+  const width = useTransform(() => sizeAt(start.current.width, full.current.width, across.get()));
+  const height = useTransform(() => sizeAt(start.current.height, full.current.height, down.get()));
+  const x = useTransform(() => (originX.get() * 2 - 1) * DRIFT_PX * 0.5 * (across.get() - settled.get()));
+  const y = useTransform(() => (originY.get() * 2 - 1) * DRIFT_PX * (down.get() - settled.get()));
+  const listScale = useTransform(() => mix(LIST_START_SCALE, 1, across.get()));
+  const listFilter = useTransform(() => (listOpacity.get() < 1 ? `blur(${(1 - listOpacity.get()) * FADE_BLUR_PX}px)` : 'none'));
+  const capsuleLeft = useMotionValue(0);
+  const capsuleTop = useMotionValue(0);
+  const capsuleWidth = useMotionValue(0);
   const borderRadius = useTransform(() => Math.min(height.get() / 2, mix(CAPSULE_HEIGHT_PX / 2, OPEN_RADIUS_PX, Math.min(Math.max(down.get(), 0), 1))));
   const clipPath = useTransform(() => {
     const right = full.current.width - left.get() - width.get();
@@ -146,6 +185,7 @@ function GrowingList({ open, capsuleRef, capsuleOpacity, options }: GrowingListP
 
   useEffect(() => {
     let controls: { stop: () => void }[] = [];
+    let handover: number | undefined;
     // The list gets its place on the page after this effect.
     const frame = requestAnimationFrame(() => {
       const list = frameRef.current?.getBoundingClientRect();
@@ -153,26 +193,36 @@ function GrowingList({ open, capsuleRef, capsuleOpacity, options }: GrowingListP
       if (!list || !capsule) return;
       full.current = { left: 0, top: 0, width: list.width, height: list.height };
       start.current = { left: capsule.left - list.left, top: capsule.top - list.top, width: capsule.width, height: capsule.height };
+      capsuleLeft.set(start.current.left);
+      capsuleTop.set(start.current.top);
+      capsuleWidth.set(capsule.width);
+      originX.set((capsule.left + capsule.width / 2 - list.left) * 2 < list.width ? 0 : 1);
+      originY.set((capsule.top + capsule.height / 2 - list.top) * 2 < list.height ? 0 : 1);
       const target = open ? 1 : 0;
+      const springs = open ? OPEN_SPRINGS : CLOSE_SPRINGS;
+      const fades = open ? OPEN_FADES : CLOSE_FADES;
       shown.set(1);
       capsuleOpacity.set(0);
-      const settle = animate(across, target, reducedMotion ? INSTANT : open ? OPEN_SPRINGS.width : CLOSE_TWEEN);
       controls = [
-        settle,
-        animate(down, target, reducedMotion ? INSTANT : open ? OPEN_SPRINGS.height : CLOSE_TWEEN),
-        animate(listOpacity, target, reducedMotion ? INSTANT : { duration: open ? 0.12 : 0.08 }),
+        animate(across, target, reducedMotion ? INSTANT : springs.width),
+        animate(down, target, reducedMotion ? INSTANT : springs.height),
+        animate(listOpacity, target, reducedMotion ? INSTANT : fades.list),
+        animate(labelOpacity, 1 - target, reducedMotion ? INSTANT : fades.label),
+        animate(settled, target, reducedMotion ? INSTANT : open ? DRIFT_SPRING : springs.height),
       ];
-      void settle.then(() => {
-        if (open || across.get() !== 0) return;
+      if (open) return;
+      handover = window.setTimeout(() => {
         capsuleOpacity.set(1);
         shown.set(0);
-      });
+      }, reducedMotion ? 0 : CLOSED_AFTER_MS);
     });
     return () => {
       cancelAnimationFrame(frame);
+      window.clearTimeout(handover);
       for (const control of controls) control.stop();
     };
-  }, [open, reducedMotion, capsuleRef, capsuleOpacity, across, down, shown, listOpacity]);
+    // Motion values never change identity.
+  }, [open, reducedMotion, capsuleRef, capsuleOpacity]);
 
   useEffect(() => () => capsuleOpacity.set(1), [capsuleOpacity]);
 
@@ -180,14 +230,31 @@ function GrowingList({ open, capsuleRef, capsuleOpacity, options }: GrowingListP
   const redrawGlass = () => queueMicrotask(() => glassRef.current?.dispatchEvent(new Event('glass-measure')));
   useMotionValueEvent(width, 'change', redrawGlass);
   useMotionValueEvent(height, 'change', redrawGlass);
+  useMotionValueEvent(x, 'change', redrawGlass);
+  useMotionValueEvent(y, 'change', redrawGlass);
 
   return (
-    <motion.div ref={frameRef} className="relative" style={{ opacity: shown }}>
-      <MotionGlassPill ref={glassRef} placement="panel" data-glass-skip="" className="absolute! shadow-lg" style={{ left, top, width, height, borderRadius }} />
-      <motion.div data-glass-skip="" className="relative" style={{ opacity: listOpacity, clipPath }}>
-        <Choices options={options} />
+    <div ref={frameRef}>
+      <motion.div className="relative" style={{ x, y, opacity: shown }}>
+        <MotionGlassPill ref={glassRef} placement="panel" data-glass-skip="" className="absolute! shadow-lg" style={{ left, top, width, height, borderRadius }} />
+        <motion.div
+          aria-hidden="true"
+          data-glass-skip=""
+          className="pointer-events-none absolute flex h-8 pr-2.5 pl-3.5 font-medium whitespace-nowrap"
+          style={{ left: capsuleLeft, top: capsuleTop, width: capsuleWidth, opacity: labelOpacity }}
+        >
+          <span className={CAPSULE_CONTENT}>
+            <span className="min-w-0 truncate">{chosen}</span>
+            <ChevronsUpDown className={CHEVRON} />
+          </span>
+        </motion.div>
+        <motion.div data-glass-skip="" className="relative" style={{ opacity: listOpacity, clipPath }}>
+          <motion.div style={{ scale: listScale, originX, originY, filter: listFilter }}>
+            <Choices options={options} />
+          </motion.div>
+        </motion.div>
       </motion.div>
-    </motion.div>
+    </div>
   );
 }
 
