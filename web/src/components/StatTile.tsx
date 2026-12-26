@@ -23,7 +23,7 @@ export function StatTile({ def, value, shared = false }: StatTileProps) {
   return (
     <div data-shared-tile={shared ? def.key : undefined} className="relative flex flex-col rounded-2xl bg-group p-3">
       <dt className="flex flex-1 flex-col justify-between gap-2 text-[0.9375rem] leading-5 font-medium text-muted-foreground">
-        <span className={cn('flex size-9 items-center justify-center rounded-full text-white', def.tone && value ? BADGE_TONES[def.tone] : NEUTRAL_BADGE)} aria-hidden="true">
+        <span className={cn('flex size-9 items-center justify-center rounded-full text-white transition-colors duration-300', def.tone && value ? BADGE_TONES[def.tone] : NEUTRAL_BADGE)} aria-hidden="true">
           <Icon className="size-5" strokeWidth={2.25} />
         </span>
         <span className="truncate">{def.label}</span>
