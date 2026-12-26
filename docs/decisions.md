@@ -2592,10 +2592,8 @@ The local target is a small CPU-only machine, where `llama3.2:3b` is about the l
   local inference may need.
 - **Backup API models are a plain ordered list** (`withModelChain`). A free plan caps each
   model, so one name alone runs out, and a router's automatic choice may be slow. The
-  list lives in the app, not in the router, so that it works with any API. Which models
-  are good and still free changes monthly and differs between accounts, so none is
-  built in and no online ranking is consulted. They share one time limit, so more
-  backups never make a message wait longer.
+  list lives in the app, not in the router, so that it works with any API. They share one
+  time limit, so more backups never make a message wait longer.
 - **The chain is edited as one list.** `LLM_MODEL` and `LLM_BACKUP_MODELS` stay two settings, so
   nothing has to migrate, but Settings shows them as one ordered list (`ModelChain`), picked from what
   the service offers. As a first model plus a comma-separated text, the recommended setup meant typing
@@ -2603,8 +2601,16 @@ The local target is a small CPU-only machine, where `llama3.2:3b` is about the l
   a failure halfway through a reorder would lose a model.
 - **`auto` stays last when models are added**, because it always finds some model, and nothing after it
   would get a turn. It can still be moved by hand.
-- **The picker ranks and recommends nothing.** The app only knows the names a service lists, not how
-  fast, good or used up each model is.
+- **Ready-made lists guide whoever doesn't know the models** (`modelPresets.ts`). The picker first
+  recommended nothing, because which models are good and free changes monthly. That left most people
+  choosing between names that meant nothing to them. A preset is therefore a recipe of model families,
+  filled with the newest version the person's own service offers, and hidden when fewer than two are
+  known. It is copied into the list once: a later version never replaces a model on its own.
+- **The notes on models say only what is known** (`modelGuide.ts`). `gpt-oss-120b` is the only API model
+  measured on this app's messages. General rankings are no substitute: they put it far below models such
+  as Gemini Flash. The other notes describe size and price, and no free limit is quoted, since those change.
+  Model families that hung or never answered when tried (GLM, Gemma 4) are in no preset.
+- **A list made by hand is kept when a preset is chosen**, on that device only, so trying one loses nothing.
 - **A reply is judged on `flagged` alone.** Requiring every field of the schema would drop a
   strong model's verdict over an unused one and ask the weaker model instead. The
   reply must otherwise be that one object and nothing else: one found by searching the text

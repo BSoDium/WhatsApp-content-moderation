@@ -2,9 +2,13 @@ import { useRef, useState, type KeyboardEvent } from 'react';
 import { Reorder, useDragControls } from 'motion/react';
 import { GripVertical, X } from 'lucide-react';
 import { addModels, ANY_MODEL, moveModel } from '@/lib/modelChain';
+import { noteOn } from '@/lib/modelGuide';
 import type { ModelList } from '@/lib/useInstalledModels';
 import { cn } from '@/lib/utils';
+import { CrossFade } from './CrossFade';
 import { ModelPicker } from './ModelPicker';
+import { ModelPresets } from './ModelPresets';
+import { SmoothHeight } from './SmoothHeight';
 
 const SETTLE = { type: 'spring', visualDuration: 0.3, bounce: 0.2 } as const;
 const KEY_MOVES: Record<string, number> = { ArrowUp: -1, ArrowDown: 1 };
@@ -23,6 +27,8 @@ interface ModelChainProps {
 export function ModelChain({ models, list, saveFailed, onChange }: ModelChainProps) {
   // The order while a row is held. It is saved when the row is let go.
   const [dragged, setDragged] = useState<string[] | null>(null);
+  // Counts the lists chosen as a whole. Their rows fade in together: gliding to their new places, they would cross over each other.
+  const [listsChosen, setListsChosen] = useState(0);
   const [announcement, setAnnouncement] = useState('');
   const rootRef = useRef<HTMLDivElement>(null);
   const order = dragged ?? models;
@@ -49,26 +55,38 @@ export function ModelChain({ models, list, saveFailed, onChange }: ModelChainPro
     focusLater(neighbour === undefined ? '[aria-haspopup=dialog]' : `[data-model="${CSS.escape(neighbour)}"] [data-remove]`);
   }
 
+  function chooseList(next: string[]): void {
+    setListsChosen((count) => count + 1);
+    onChange(next);
+  }
+
   return (
     <div ref={rootRef} className="relative mt-1.5">
-      <Reorder.Group as="ol" axis="y" values={order} onReorder={setDragged} aria-label="Models, in the order they are asked">
-        {order.map((name, i) => (
-          <ModelRow
-            key={name}
-            name={name}
-            order={order}
-            place={i + 1}
-            isAny={name === ANY_MODEL && offered?.includes(ANY_MODEL) === true}
-            isUnlisted={offered !== undefined && !offered.includes(name)}
-            onDrop={() => {
-              if (dragged && dragged.join() !== models.join()) onChange(dragged);
-              setDragged(null);
-            }}
-            onMove={(by) => move(name, by)}
-            onRemove={() => remove(name)}
-          />
-        ))}
-      </Reorder.Group>
+      {offered && <ModelPresets models={models} offered={offered} onChange={chooseList} />}
+      <div className="relative mt-1.5">
+        <SmoothHeight openAtRest>
+          <CrossFade phase={String(listsChosen)}>
+            <Reorder.Group as="ol" axis="y" values={order} onReorder={setDragged} aria-label="Models, in the order they are asked">
+              {order.map((name, i) => (
+                <ModelRow
+                  key={name}
+                  name={name}
+                  order={order}
+                  place={i + 1}
+                  isAny={name === ANY_MODEL && offered?.includes(ANY_MODEL) === true}
+                  isUnlisted={offered !== undefined && !offered.includes(name)}
+                  onDrop={() => {
+                    if (dragged && dragged.join() !== models.join()) onChange(dragged);
+                    setDragged(null);
+                  }}
+                  onMove={(by) => move(name, by)}
+                  onRemove={() => remove(name)}
+                />
+              ))}
+            </Reorder.Group>
+          </CrossFade>
+        </SmoothHeight>
+      </div>
       <div className="pt-2.5">
         <ModelPicker chosen={models} list={list} saveFailed={saveFailed} onAdd={(names) => onChange(addModels(models, names))} onRemove={(name) => onChange(models.filter((other) => other !== name))} />
       </div>
@@ -93,7 +111,7 @@ interface ModelRowProps {
 function ModelRow({ name, order, place, isAny, isUnlisted, onDrop, onMove, onRemove }: ModelRowProps) {
   const controls = useDragControls();
   const [held, setHeld] = useState(false);
-  const detail = isAny ? name : isUnlisted ? "Not on this service's list" : undefined;
+  const detail = isAny ? `${name}: the service picks` : isUnlisted ? "Not on this service's list" : noteOn(name);
 
   function moveByKey(event: KeyboardEvent): void {
     const by = KEY_MOVES[event.key];
