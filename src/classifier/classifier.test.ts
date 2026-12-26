@@ -103,26 +103,36 @@ function scriptedClient(replies: object[]) {
 const RULE_FLAG = { newest_message_says: 'x', contact_rule_says: 'flag', target: 'someone_else', category: 'topic', reason: 'the contact named it', flagged: true };
 
 test("a flag from the contact's rules stands once the short check agrees", async () => {
-  const { client, systems } = scriptedClient([RULE_FLAG, { decision: 'flag' }]);
+  const { client, systems } = scriptedClient([RULE_FLAG, { decision: 'flag' }, { decision: 'flag' }]);
 
   const result = await classifyMessage({ message: 'the lawyer called', contactContext: 'Flag the lawyer.' }, { client, policy: POLICY });
 
   assert.deepEqual(result, { ok: true, flagged: true, category: 'topic', reason: 'the contact named it' });
-  assert.equal(systems.length, 2);
+  assert.equal(systems.length, 3);
   assert.match(systems[1], /Flag the lawyer\./);
 });
 
-test('a local model must confirm the flag without the conversation too', async () => {
+test('the check must agree without the conversation too', async () => {
   const contents: string[] = [];
   const replies = [RULE_FLAG, { decision: 'flag' }, { decision: 'nothing' }, { category: 'none', reason: '', flagged: false }];
-  const source = { backend: 'ollama', model: 'small', answeredBy: null, host: null, router: null, fallbackError: null };
-  const client = { chat: async ({ messages }) => (contents.push(messages[1].content), { message: { content: JSON.stringify(replies[contents.length - 1]) }, source }) } as never;
+  const client = { chat: async ({ messages }) => (contents.push(messages[1].content), { message: { content: JSON.stringify(replies[contents.length - 1]) } }) } as never;
 
   const result = await classifyMessage({ message: 'did my parcel arrive?', history: [{ from: 'them', text: 'the lawyer called' }], contactContext: 'Flag the lawyer.' }, { client, policy: POLICY });
 
   assert.equal(result.ok && result.flagged, false);
   assert.match(contents[1], /the lawyer called/);
   assert.equal(contents[2], 'Message: did my parcel arrive?');
+});
+
+test("an API model's flag needs no check, which would use up quota", async () => {
+  let calls = 0;
+  const source = { backend: 'api', model: 'big', answeredBy: null, host: 'api.example', router: null, fallbackError: null };
+  const client = { chat: async () => ((calls += 1), { message: { content: JSON.stringify(RULE_FLAG) }, source }) } as never;
+
+  const result = await classifyMessage({ message: 'the lawyer called', contactContext: 'Flag the lawyer.' }, { client, policy: POLICY });
+
+  assert.equal(result.ok && result.flagged, true);
+  assert.equal(calls, 1);
 });
 
 test('when the check disagrees, the policy decides without the rules coming first', async () => {

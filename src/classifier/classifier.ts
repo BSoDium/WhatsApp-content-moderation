@@ -258,9 +258,10 @@ async function applyFeedback(message: string, verdict: Verdict, isBanter: FirstV
  * timeout) returns { ok: false } rather than a guessed verdict, so callers
  * must never delete/block on ok: false — see AGENTS.md's "Error handling".
  *
- * A flag that rests on the contact's own rules is checked with a question of
- * its own. When that disagrees, the message is judged again without those
- * rules coming first.
+ * A local model's flag that rests on the contact's own rules is checked with
+ * a question of its own. When that disagrees, the message is judged again
+ * without those rules coming first. API models get this right at once, so they
+ * are spared the request.
  *
  * The operator's feedback is applied after the verdict, never shown to the
  * model beforehand: in the prompt it also made harmless messages look like
@@ -311,7 +312,8 @@ export async function classifyMessage(
     };
 
     let judged = await judge(true);
-    if (contactContext && judged.result.flagged && judged.result.contact_rule_says === 'flag') {
+    const isLocal = judged.source?.backend !== 'api';
+    if (contactContext && isLocal && judged.result.flagged && judged.result.contact_rule_says === 'flag') {
       const recentLines = history.slice(-RULE_CHECK_HISTORY).map((m) => `${speakerLabel(m)}: ${m.text}`);
       const confirmed = await rulesFlag(contactContext, message, recentLines, (request) => ollama.chat({ ...request, model, ...recordAs('contact_rule') }));
       if (!confirmed) {

@@ -21,7 +21,7 @@ Examples, for someone else whose only rules are "Flag anything about my sister J
 Answer with JSON.`;
 }
 
-async function decisionIsFlag(rules: string, content: string, ask: AskModel): Promise<{ flags: boolean; isLocal: boolean }> {
+async function decidesToFlag(rules: string, content: string, ask: AskModel): Promise<boolean> {
   const response = await ask({
     messages: [
       { role: 'system', content: question(rules) },
@@ -33,20 +33,18 @@ async function decisionIsFlag(rules: string, content: string, ask: AskModel): Pr
   });
   const reply = JSON.parse(response.message.content) as Record<string, unknown> | null;
   if (typeof reply?.decision !== 'string' || !DECISIONS.includes(reply.decision)) throw new Error(`malformed contact rule check: ${response.message.content}`);
-  return { flags: reply.decision === 'flag', isLocal: response.source?.backend === 'ollama' };
+  return reply.decision === 'flag';
 }
 
 /**
  * Asks on its own whether a contact's rules flag this message. Next to the
  * whole policy a small model finds a contact's rule in almost any message;
- * with nothing else to weigh, and a few examples, it rarely does. A local
- * model must also say so without the conversation, which costs no quota and
- * keeps earlier topics from rubbing off. Throws when the model fails.
+ * with nothing else to weigh, and a few examples, it rarely does. It must also
+ * say so without the conversation, which keeps earlier topics from rubbing
+ * off. Throws when the model fails.
  */
 export async function rulesFlag(rules: string, message: string, recentLines: string[], ask: AskModel): Promise<boolean> {
   // The message comes first: after the conversation, a small model mixes the two.
   const inContext = `Message: ${message}\n\nWhat was said before it, only for reference:\n${recentLines.join('\n') || '(nothing)'}`;
-  const { flags, isLocal } = await decisionIsFlag(rules, inContext, ask);
-  if (!flags || !isLocal) return flags;
-  return (await decisionIsFlag(rules, `Message: ${message}`, ask)).flags;
+  return (await decidesToFlag(rules, inContext, ask)) && (await decidesToFlag(rules, `Message: ${message}`, ask));
 }

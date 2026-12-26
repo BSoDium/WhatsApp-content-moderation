@@ -2707,12 +2707,13 @@ said the opposite, and lost, even when the model's reason quoted it.
 - **A contact's rule comes first, and is asked about before the verdict.** The answer
   names what the message says, then what the contact's rules say about it, and only
   then the target and the flag. Saying so in the prompt alone was not enough.
-- **A flag that rests on those rules is checked by a short question of its own.** Once
-  the rules came first, a small model found one in almost any message and flagged small
-  talk. Asked about the rules alone, without the policy, it rarely does. Only such flags
-  cost the extra call. When the check disagrees, the message is judged once more without
-  the rules coming first, since the policy may still forbid it. A local model has to say
-  so twice, the second time without the conversation, because that costs no quota.
+- **A local model's flag that rests on those rules is checked by short questions of its
+  own**, with and without the conversation. Once the rules came first, `llama3.2:3b` found
+  one in almost any message and flagged small talk. Asked about the rules alone, it rarely
+  does. When the check disagrees, the message is judged once more without the rules
+  coming first, since the policy may still forbid it.
+- **An API model is not checked.** `qwen3.8-27b` made no such mistake, and followed contact
+  rules under the old prompt too: the contradiction only misled the small model.
 - **The history holds messages only, with their age.** Calls could fill eight of its ten
   lines. The age is one line above the messages it covers, not a label on each.
 - **Who the contact is has its own field.** Written among the rules, background such as

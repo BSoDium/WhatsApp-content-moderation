@@ -11,15 +11,13 @@ export interface SuggestionCost {
 
 // Measured on real runs: the classifier's instructions, a short conversation and the answer, without the rules.
 const TOKENS_PER_REQUEST = 1800;
-const TOKENS_PER_RULE_CHECK = 450;
 const CHARACTERS_PER_TOKEN = 4;
 
 /**
  * Roughly what a suggestion will use, or null without feedback to learn from.
  * One request writes the rule and one judges each message. A good rule
  * overturns the verdicts marked as mistakes, and each of those takes one more
- * to ask today's rule. A contact's rule also has each of its flags checked by
- * a short question. Retries and a rule that changes more come on top.
+ * to ask today's rule. Retries and a rule that changes more come on top.
  */
 export function estimateSuggestionCost(scope: string): SuggestionCost | null {
   const isGlobal = scope === GLOBAL_SCOPE;
@@ -30,6 +28,5 @@ export function estimateSuggestionCost(scope: string): SuggestionCost | null {
   const requests = 1 + examples.length + unlabelledSample(examples).length + mistakes;
   const contactRule = isGlobal ? '' : (getMonitored(scope)?.context ?? '');
   const ruleTokens = Math.ceil((getPolicyText().length + contactRule.length) / CHARACTERS_PER_TOKEN);
-  const ruleChecks = isGlobal ? 0 : examples.filter(({ acceptable }) => !acceptable).length;
-  return { requests: requests + ruleChecks, tokens: requests * (TOKENS_PER_REQUEST + ruleTokens) + ruleChecks * TOKENS_PER_RULE_CHECK };
+  return { requests, tokens: requests * (TOKENS_PER_REQUEST + ruleTokens) };
 }
