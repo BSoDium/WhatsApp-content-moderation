@@ -1,10 +1,11 @@
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover';
 import { haveSameName, matchesQuery, numberLabel, numbersOf } from '@/lib/contact';
 import type { Contact } from '@/lib/types';
+import { cn } from '@/lib/utils';
 import { ContactAvatar } from './ContactAvatar';
+import { SearchField } from './SearchField';
 
 interface MergeMenuProps {
   contact: Contact;
@@ -17,6 +18,8 @@ interface MergeMenuProps {
 
 // Enough to scroll through; past that, searching is quicker.
 const MAX_SHOWN = 30;
+const TOUCH_QUERY = '(pointer: coarse)';
+const STEP_IN = 'flex min-h-0 flex-1 animate-in flex-col fade-in-0 duration-200 motion-reduce:animate-none';
 
 function describeNumbers(contact: Contact): string {
   const [first, ...others] = numbersOf(contact);
@@ -26,11 +29,25 @@ function describeNumbers(contact: Contact): string {
 /** Picks the contact that is the same person, then says what merging does before doing it. */
 export function MergeMenu({ contact, candidates, trigger, onMerge }: MergeMenuProps) {
   const [open, setOpen] = useState(false);
+  const contentRef = useRef<HTMLDivElement>(null);
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>{trigger}</PopoverTrigger>
-      <PopoverContent align="end" collisionPadding={16} aria-label={`Merge ${contact.name} with another contact`} className="w-80 max-w-[calc(100vw-2rem)] gap-2 rounded-2xl p-3">
+      {/* One height for every step and search, or it would shrink and switch sides of its button while in use. */}
+      <PopoverContent
+        ref={contentRef}
+        align="end"
+        collisionPadding={16}
+        aria-label={`Merge ${contact.name} with another contact`}
+        className="h-96 max-h-(--radix-popover-content-available-height) w-80 max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl p-0"
+        // On a touch screen, focus on the search field would bring up the keyboard over the list.
+        onOpenAutoFocus={(event) => {
+          if (!window.matchMedia(TOUCH_QUERY).matches) return;
+          event.preventDefault();
+          contentRef.current?.focus();
+        }}
+      >
         <MergeSteps
           contact={contact}
           candidates={candidates}
@@ -49,38 +66,24 @@ function MergeSteps({ contact, candidates, onMerge }: Omit<MergeMenuProps, 'trig
   const [query, setQuery] = useState('');
   const [chosen, setChosen] = useState<Contact | null>(null);
 
-  if (chosen) {
-    return (
-      <>
-        <PopoverTitle>{haveSameName(contact, chosen) ? `Merge both ${contact.name} contacts?` : `Merge ${chosen.name} into ${contact.name}?`}</PopoverTitle>
-        <p className="text-muted-foreground tabular-nums">
-          {describeNumbers(contact)} + {describeNumbers(chosen)}
-        </p>
-        <p className="text-muted-foreground">They share one history, their strikes add up, and a block on either covers both. This contact’s name and settings are kept. You can separate them later.</p>
-        <div className="mt-1 flex justify-end gap-2">
-          <Button variant="ghost" size="sm" onClick={() => setChosen(null)}>
-            Back
-          </Button>
-          <Button size="sm" autoFocus onClick={() => onMerge(chosen.id)}>
-            Merge
-          </Button>
-        </div>
-      </>
-    );
-  }
+  if (chosen) return <MergeSummary key="summary" contact={contact} chosen={chosen} onBack={() => setChosen(null)} onMerge={() => onMerge(chosen.id)} />;
 
   const matches = candidates.filter((candidate) => matchesQuery(candidate, query.trim().toLowerCase()));
   return (
-    <>
-      <PopoverTitle className="px-1">Merge with</PopoverTitle>
-      <Input type="search" placeholder="Search by name or number" aria-label="Search by name or number" value={query} onChange={(event) => setQuery(event.target.value)} />
+    <div key="search" className={STEP_IN}>
+      <div className="flex flex-col gap-2.5 p-3 pb-2">
+        <PopoverTitle className="px-1">Merge with</PopoverTitle>
+        <SearchField label="Search by name or number" value={query} onValueChange={setQuery} />
+      </div>
       {matches.length === 0 ? (
-        <p className="px-1 py-3 text-muted-foreground">No contact matches.</p>
+        <p role="status" className="flex flex-1 items-center justify-center px-4 pb-12 text-center text-muted-foreground">
+          No contact matches.
+        </p>
       ) : (
-        <ul className="-mx-1 max-h-72 overflow-y-auto overscroll-contain">
+        <ul className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-2">
           {matches.slice(0, MAX_SHOWN).map((candidate) => (
             <li key={candidate.id}>
-              <Button variant="ghost" className="h-12 w-full justify-start gap-3 rounded-lg px-2 font-normal" onClick={() => setChosen(candidate)}>
+              <Button variant="ghost" className="h-13 w-full justify-start gap-3 rounded-lg px-2 font-normal" onClick={() => setChosen(candidate)}>
                 <ContactAvatar contact={candidate} />
                 <span className="min-w-0 flex-1 text-left">
                   <span className="block truncate font-medium">{candidate.name}</span>
@@ -90,9 +93,55 @@ function MergeSteps({ contact, candidates, onMerge }: Omit<MergeMenuProps, 'trig
               </Button>
             </li>
           ))}
+          {matches.length > MAX_SHOWN && <li className="px-2 py-3 text-center text-xs text-muted-foreground">{matches.length - MAX_SHOWN} more. Search to find them.</li>}
         </ul>
       )}
-      {matches.length > MAX_SHOWN && <p className="px-1 text-xs text-muted-foreground">{matches.length - MAX_SHOWN} more. Search to find them.</p>}
-    </>
+    </div>
+  );
+}
+
+const CONSEQUENCES = [
+  { what: 'History and strikes', becomes: 'Added together' },
+  { what: 'Blocks', becomes: 'Cover both' },
+  { what: 'Name and settings', becomes: 'This contact’s' },
+];
+
+function MergeSummary({ contact, chosen, onBack, onMerge }: { contact: Contact; chosen: Contact; onBack: () => void; onMerge: () => void }) {
+  return (
+    <div className={cn(STEP_IN, 'gap-4 overflow-y-auto p-4')}>
+      <div className="my-auto flex flex-col items-center gap-3 text-center">
+        <div className="flex -space-x-2.5" aria-hidden="true">
+          <ContactAvatar contact={contact} size="lg" className="z-10 ring-3 ring-popover" />
+          <ContactAvatar contact={chosen} size="lg" />
+        </div>
+        <div className="flex w-full flex-col gap-1">
+          <PopoverTitle className="line-clamp-3 text-base font-semibold text-balance wrap-anywhere">
+            {haveSameName(contact, chosen) ? `Merge both ${contact.name} contacts?` : `Merge ${chosen.name} into ${contact.name}?`}
+          </PopoverTitle>
+          <p className="text-xs text-balance text-muted-foreground tabular-nums">
+            {describeNumbers(contact)} + {describeNumbers(chosen)}
+          </p>
+        </div>
+      </div>
+      <div>
+        <dl className="divide-y divide-border rounded-xl bg-foreground/5 px-3">
+          {CONSEQUENCES.map(({ what, becomes }) => (
+            <div key={what} className="flex min-h-10 items-center justify-between gap-3">
+              <dt>{what}</dt>
+              <dd className="text-right text-muted-foreground">{becomes}</dd>
+            </div>
+          ))}
+        </dl>
+        <p className="mt-2 text-center text-xs text-muted-foreground">You can separate them later.</p>
+      </div>
+      <div className="grid grid-cols-2 gap-2">
+        <Button variant="ghost" className="h-9 rounded-full bg-foreground/8 font-semibold hover:bg-foreground/12 dark:hover:bg-foreground/12" onClick={onBack}>
+          Back
+        </Button>
+        <Button autoFocus className="h-9 rounded-full font-semibold" onClick={onMerge}>
+          Merge
+        </Button>
+      </div>
+    </div>
   );
 }
