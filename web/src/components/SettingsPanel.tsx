@@ -6,7 +6,9 @@ import { Disclosure } from './Disclosure';
 import { DurationInput } from './DurationInput';
 import { ErrorBanner } from './ErrorBanner';
 import { FieldNote } from './FieldNote';
+import { GhostSwap } from './GhostSwap';
 import { Page } from './Page';
+import { SettingsGhost } from './PageGhosts';
 import { GlassSwitch } from './GlassSwitch';
 import { RowGroup, Rows } from './RowGroup';
 import { SettingRow } from './SettingRow';
@@ -27,6 +29,8 @@ import type { Setting } from '@/lib/types';
 
 interface SettingsPanelProps {
   isDesktop: boolean;
+  // See `GhostSwap`.
+  ghosted?: boolean;
 }
 
 const DURATION_SUFFIX = '_MS';
@@ -286,7 +290,7 @@ function SettingItem({ setting, pending, modelLists, firstBlock, onSave }: Setti
   );
 }
 
-export function SettingsPanel({ isDesktop }: SettingsPanelProps) {
+export function SettingsPanel({ isDesktop, ghosted = false }: SettingsPanelProps) {
   const { settings, loading, error, pendingKeys, secretSaves, refresh, save } = useSettingsList();
   const valueOf = (key: string) => settings.find((setting) => setting.key === key)?.value ?? '';
   const provider: LlmProvider = valueOf('LLM_PROVIDER') === 'openai' ? 'openai' : 'ollama';
@@ -325,15 +329,17 @@ export function SettingsPanel({ isDesktop }: SettingsPanelProps) {
   return (
     <Page label="Settings" isDesktop={isDesktop}>
       {error && <ErrorBanner error={{ title: "Couldn't load settings", description: error, retry: refresh }} />}
-      {!loading && (
-        <div className="grid flex-none items-start gap-6 @min-[75rem]:grid-cols-2 @min-[75rem]:gap-3">
-          {layOutSettings(settings).map((groups) => (
-            <div key={groups[0].title} className="flex min-w-0 flex-col gap-6">
-              {groups.map(renderGroup)}
-            </div>
-          ))}
-        </div>
-      )}
+      <GhostSwap ghosted={ghosted} ready={!loading} ghost={<SettingsGhost />}>
+        {!loading && (
+          <div className="grid flex-none animate-in duration-200 fade-in-0 items-start gap-6 @min-[75rem]:grid-cols-2 @min-[75rem]:gap-3">
+            {layOutSettings(settings).map((groups) => (
+              <div key={groups[0].title} className="flex min-w-0 flex-col gap-6">
+                {groups.map(renderGroup)}
+              </div>
+            ))}
+          </div>
+        )}
+      </GhostSwap>
     </Page>
   );
 }

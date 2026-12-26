@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DEMO_SETTINGS } from '@/demo/settings';
 import type { Setting } from './types';
-import { layOutSettings } from './settingsLayout';
+import { layOutSettings, outlineSettings } from './settingsLayout';
 
 function keysAt(level: 'settings' | 'more', settings: Setting[]): string[] {
   return layOutSettings(settings)
@@ -44,5 +44,12 @@ describe('layOutSettings', () => {
     const growing = keysAt('settings', withValues({ BLOCK_BACKOFF: '1' }));
     expect(growing).toContain('BLOCK_BACKOFF_BASE_MS');
     expect(growing).not.toContain('BLOCK_DURATION_MS');
+  });
+});
+
+describe('outlineSettings', () => {
+  it('has as many groups and rows as the page with its default settings', () => {
+    const rows = layOutSettings(withValues({ LLM_PROVIDER: 'ollama', BLOCK_BACKOFF: '0' })).map((groups) => groups.map(({ settings, more }) => settings.length + Math.min(more.length, 1)));
+    expect(outlineSettings()).toEqual(rows);
   });
 });
